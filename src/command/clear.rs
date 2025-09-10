@@ -1,6 +1,8 @@
 use glow::{self as GL, HasContext};
 use crate::framebuffer::Framebuffer;
 
+type Error = Box<dyn std::error::Error>;
+
 #[derive(Debug, Clone)]
 pub struct ClearColor {
     pub drawBuffer: u32,
@@ -27,7 +29,7 @@ impl<'a, GLContext: HasContext> Clear<'a, GLContext> {
          Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource, ..} = self;
 
         let framebuffer = resource.framebuffer.as_ref().map(|framebuffer| framebuffer.framebuffer);
@@ -52,5 +54,7 @@ impl<'a, GLContext: HasContext> Clear<'a, GLContext> {
         }
 
         unsafe { gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None); }
+
+        Ok(())
     }
 }

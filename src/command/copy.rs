@@ -1,5 +1,9 @@
-use glow::{self as GL, HasContext};
-use crate::{buffer::Buffer, framebuffer::{DrawBuffer, Framebuffer}, localarray::LocalArray, texture::{Texture, TextureCubeMapFace, TextureDataType, TextureFormat}, utils::{DisposableStack, Pack}};
+use std::sync::{Arc, RwLock};
+
+use glow::{self as GL, HasContext, PixelPackData, PixelUnpackData};
+use crate::{buffer::Buffer, framebuffer::{DrawBuffer, Framebuffer}, localarray::LocalArray, texture::{Texture, TextureCubeMapFace, TextureDataType, TextureFormat, TextureType, TEXTURE_FORMAT_MAPPING}, utils::{set_pack, set_unpack, DisposableStack, Pack}};
+
+type Error = Box<dyn std::error::Error>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlitFramebufferFilter {
@@ -47,7 +51,7 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource } = self;
     
         let mut cleanup = DisposableStack::new();
@@ -84,6 +88,8 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
         }
 
         unsafe { gl.blit_framebuffer(resource.srcX0, resource.srcY0, resource.srcX1, resource.srcY1, resource.dstX0, resource.dstY0, resource.dstX1, resource.dstY1, mask, resource.filter.into()); }
+
+        Ok(())
     }
 }
 
@@ -161,13 +167,14 @@ pub struct CreateReadPixels<'a, GLContext: HasContext> {
     drawBuffer: DrawBuffer,
     x: i32,
     y: i32,
-    width: isize,
-    height: isize,
+    width: i32,
+    height: i32,
     format: ReadPixelsFormat,
     datatype: ReadPixelsType,
     pack: Option<Pack>,
 
-    pixels: Option<LocalArray>,
+    // Arc used mainly for the clone
+    pixels: Option<Arc<RwLock<LocalArray>>>,
     dstOffset: u32,
 }
 
@@ -182,26 +189,37 @@ impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
-        let cleanup = DisposableStack::new();
+    pub fn run(&self) -> Result<(), Error> {
+        let Self { gl, resource, .. } = self;
+        let mut cleanup = DisposableStack::new();
 
-        waitForPrevCommands(gl);
+        // if there is no framebuffer then there is nothing to copy
+        let Some(framebuffer) = &resource.framebuffer else {
+            return Ok(());
+        };
 
-        let framebuffer = runtime.getFramebuffer(command.framebuffer);
-        gl.bindFramebuffer(GL::READ_FRAMEBUFFER, framebuffer.framebuffer);
+        waitForPrevCommands(*gl);
+
+        unsafe { gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(framebuffer.framebuffer)); }
+
         cleanup.defer(|| {
-            gl.bindFramebuffer(GL::READ_FRAMEBUFFER, None);
+            unsafe { gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None); }
         });
 
-        gl.readBuffer(command.drawBuffer);
+        unsafe { gl.read_buffer(resource.drawBuffer.into()); }
 
-        let localArray = resources.getLocalArray(command.pixels);
-
-        if (command.pack !== undefined) {
-            setPack(gl, command.pack);
+        if let Some(pack) = &resource.pack {
+            set_pack(*gl, pack);
         }
 
-        gl.readPixels(command.x, command.y, command.width, command.height, command.format, command.datatype, localArray.data, command.dstOffset);
+        // if there is no local array then there is nothing to copy the framebuffer to
+        let Some(Ok(mut pixels)) = resource.pixels.as_ref().map(|pixels| pixels.write()) else {
+            return Ok(());
+        };
+
+        unsafe { gl.read_pixels(resource.x, resource.y, resource.width, resource.height, resource.format.into(), resource.datatype.into(), glow::PixelPackData::Slice(Some(pixels.as_mut_u8_slice()))); }
+
+        Ok(())
     }
 }
 
@@ -211,14 +229,14 @@ pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
     drawBuffer: DrawBuffer,
     x: i32,
     y: i32,
-    width: isize,
-    height: isize,
+    width: i32,
+    height: i32,
     format: ReadPixelsFormat,
     datatype: ReadPixelsType,
     pack: Option<Pack>,
 
     buffer: Option<Buffer<'a, GLContext>>,
-    offset: i32,
+    offset: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -232,29 +250,40 @@ impl<'a, GLContext: HasContext> ReadPixelsBuffer<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource } = self;
-        let cleanup = DisposableStack::new();
+        let mut cleanup = DisposableStack::new();
+        
+        // if there is no framebuffer then there is nothing to copy
+        let Some(framebuffer) = &resource.framebuffer else {
+            return Ok(());
+        };
 
-        let runtimeFramebuffer = runtime.getFramebuffer(command.framebuffer);
-        gl.bindFramebuffer(GL::READ_FRAMEBUFFER, runtimeFramebuffer.framebuffer);
+        unsafe { gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(framebuffer.framebuffer)); }
+
         cleanup.defer(|| {
-            gl.bindFramebuffer(GL::READ_FRAMEBUFFER, None);
+            unsafe { gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None); }
         });
 
-        gl.readBuffer(command.drawBuffer);
+        unsafe { gl.read_buffer(resource.drawBuffer.into()); }
 
-        let runtimeBuffer = runtime.getBuffer(command.buffer);
-        gl.bindBuffer(GL::PIXEL_PACK_BUFFER, runtimeBuffer.buffer);
+        let Some(buffer) = &resource.buffer else {
+            return Ok(());
+        };
+
+        unsafe { gl.bind_buffer(GL::PIXEL_PACK_BUFFER, Some(buffer.buffer)); }
+
         cleanup.defer(|| {
-            gl.bindBuffer(GL::PIXEL_PACK_BUFFER, None);
+            unsafe { gl.bind_buffer(GL::PIXEL_PACK_BUFFER, None); }
         });
 
-        if (command.pack !== undefined) {
-            setPack(gl, command.pack);
+        if let Some(pack) = &resource.pack {
+            set_pack(*gl, pack);
         }
 
-        gl.readPixels(command.x, command.y, command.width, command.height, command.format, command.datatype, command.offset);
+        unsafe { gl.read_pixels(resource.x, resource.y, resource.width, resource.height, resource.format.into(), resource.datatype.into(), PixelPackData::BufferOffset(resource.offset)); }
+
+        Ok(())
     }
 }
 
@@ -267,10 +296,10 @@ pub struct CreateCopyTexSubImage<'a, GLContext: HasContext> {
     level: i32,
     x: i32,
     y: i32,
-    width: isize,
-    height: isize,
-    xoffset: i32,
-    yoffset: i32,
+    width: i32,
+    height: i32,
+    xoffset: Option<i32>,
+    yoffset: Option<i32>,
 
     // 3D/2DArray textures only
     zoffset: Option<i32>,
@@ -290,76 +319,53 @@ impl<'a, GLContext: HasContext> CopyTexSubImage<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource } = self;
-        let cleanup = DisposableStack::new();
+        let mut cleanup = DisposableStack::new();
+        
+        // if there is no framebuffer then there is nothing to copy
+        let Some(framebuffer) = &resource.framebuffer else {
+            return Ok(());
+        };
+
+        let Some(texture) = &resource.texture else {
+            return Ok(());
+        };
 
         // the calls we need to make differ based on the type of the tetxure
-        let textureResource = resources.getTexture(command.texture);
-        let runtimeTexture = runtime.getTexture(command.texture);
-
-        let runtimeFramebuffer = runtime.getFramebuffer(command.framebuffer);
-        gl.bindFramebuffer(GL::READ_FRAMEBUFFER, runtimeFramebuffer.framebuffer);
+        unsafe { gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(framebuffer.framebuffer)); }
 
         cleanup.defer(|| {
-            gl.bindFramebuffer(GL::READ_FRAMEBUFFER, None);
+            unsafe { gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None); }
         });
 
-        gl.readBuffer(command.buffer);
+        unsafe { gl.read_buffer(resource.buffer.into()); }
 
-        match textureResource.type {
-            "texture2D" => {
-                gl.bindTexture(GL::TEXTURE_2D, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_2D, None);
-                });
+        let texture_target = texture.resource.ty.target();
+        
+        unsafe { gl.bind_texture(texture_target, Some(texture.texture)); }
 
-                gl.copyTexSubImage2D(GL::TEXTURE_2D, command.level, command.xoffset ?? 0, command.yoffset ?? 0, command.x, command.y, command.width, command.height);
+        cleanup.defer(move || {
+            unsafe { gl.bind_texture(texture_target, None); }
+        });
 
-                
+        match texture.resource.ty {
+            TextureType::Texture2D(_) => {
+                unsafe { gl.copy_tex_sub_image_2d(GL::TEXTURE_2D, resource.level, resource.xoffset.unwrap_or_default(), resource.yoffset.unwrap_or_default(), resource.x, resource.y, resource.width, resource.height); }
             }
-            "textureCubemap" => {
-                let face = command.face;
-
-                if (face === undefined) {
-                    throw new Error("Face must be specified for textureCubmap");
-                }
-
-                let faceResource = textureResource.faces[face];
-                
-                if (faceResource === undefined) {
-                    throw new Error("Could not find face in texture resource");
-                }
-
-                gl.bindTexture(GL::TEXTURE_CUBE_MAP, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_CUBE_MAP, None);
-                });
-
-                gl.copyTexSubImage2D(TEXTURE_CUBE_MAP_FACE_MAPPING[face], command.level, command.xoffset ?? 0, command.yoffset ?? 0, command.x, command.y, command.width, command.height);
-                
+            TextureType::TextureCubeMap(_) => {
+                let face = resource.face.ok_or("Face must be specified for texture cube map")?;
+                unsafe { gl.copy_tex_sub_image_2d(face.into(), resource.level, resource.xoffset.unwrap_or_default(), resource.yoffset.unwrap_or_default(), resource.x, resource.y, resource.width, resource.height); }
             }
-            "texture3D" => {
-                gl.bindTexture(GL::TEXTURE_3D, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_3D, None);
-                });
-                
-                gl.copyTexSubImage3D(GL::TEXTURE_3D, command.level, command.xoffset ?? 0, command.yoffset ?? 0, command.zoffset ?? 0, command.x, command.y, command.width, command.height);
-
-                
+            TextureType::Texture3D(_) => {
+                unsafe { gl.copy_tex_sub_image_3d(GL::TEXTURE_3D, resource.level, resource.xoffset.unwrap_or_default(), resource.yoffset.unwrap_or_default(), resource.zoffset.unwrap_or_default(), resource.x, resource.y, resource.width, resource.height); }
             }
-            "texture2DArray" => {
-                gl.bindTexture(GL::TEXTURE_2D_ARRAY, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_2D_ARRAY, None);
-                });
-                gl.copyTexSubImage3D(GL::TEXTURE_2D_ARRAY, command.level, command.xoffset ?? 0, command.yoffset ?? 0, command.zoffset ?? 0, command.x, command.y, command.width, command.height);
-
-                
+            TextureType::Texture2DArray(_) => {
+                unsafe { gl.copy_tex_sub_image_3d(GL::TEXTURE_2D_ARRAY, resource.level, resource.xoffset.unwrap_or_default(), resource.yoffset.unwrap_or_default(), resource.zoffset.unwrap_or_default(), resource.x, resource.y, resource.width, resource.height); }
             }
-            
         }
+
+        Ok(())
     }
 }
 
@@ -370,7 +376,7 @@ pub struct CreateCopyBufferSubData<'a, GLContext: HasContext> {
     writeBuffer: Option<Buffer<'a, GLContext>>,
     readOffset: i32,
     writeOffset: i32,
-    size: isize,
+    size: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -384,24 +390,29 @@ impl<'a, GLContext: HasContext> CopyBufferSubData<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource } = self;
-        let cleanup = DisposableStack::new();
-        
-        let readBuffer = runtime.getBuffer(command.readBuffer);
-        let writeBuffer = runtime.getBuffer(command.writeBuffer);
+        let mut cleanup = DisposableStack::new();
 
-        gl.bindBuffer(gl.COPY_READ_BUFFER, readBuffer.buffer);
-        cleanup.defer(|| {
-            gl.bindBuffer(GL::COPY_READ_BUFFER, None);
-        });
+        let Some(read_buffer) = &resource.readBuffer else {
+            return Ok(());
+        };
+
+        let Some(write_buffer) = &resource.writeBuffer else {
+            return Ok(());
+        };
         
-        gl.bindBuffer(gl.COPY_WRITE_BUFFER, writeBuffer.buffer);
+        unsafe { gl.bind_buffer(GL::COPY_READ_BUFFER, Some(read_buffer.buffer)); }
+        unsafe { gl.bind_buffer(GL::COPY_WRITE_BUFFER, Some(write_buffer.buffer)); }
+
         cleanup.defer(|| {
-            gl.bindBuffer(GL::COPY_WRITE_BUFFER, None);
+            unsafe { gl.bind_buffer(GL::COPY_READ_BUFFER, None); }
+            unsafe { gl.bind_buffer(GL::COPY_WRITE_BUFFER, None); }
         });
 
-        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, command.readOffset, command.writeOffset, command.size);
+        unsafe { gl.copy_buffer_sub_data(GL::COPY_READ_BUFFER, GL::COPY_WRITE_BUFFER, resource.readOffset, resource.writeOffset, resource.size); }
+
+        Ok(())
     }
 }
 
@@ -410,9 +421,7 @@ impl<'a, GLContext: HasContext> CopyBufferSubData<'a, GLContext> {
 pub struct CreateGetBufferSubData<'a, GLContext: HasContext> {
     buffer: Option<Buffer<'a, GLContext>>,
     srcByteOffset: i32,
-    dstData: Option<LocalArray>,
-    dstOffset: u32,
-    length: u32,
+    dstData: Option<Arc<RwLock<LocalArray>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -426,21 +435,29 @@ impl<'a, GLContext: HasContext> GetBufferSubData<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
-            let Self { gl, resource } = self;
-        let cleanup = DisposableStack::new();
+    pub fn run(&self) -> Result<(), Error> {
+        let Self { gl, resource } = self;
+        let mut cleanup: DisposableStack<'_> = DisposableStack::new();
 
-        waitForPrevCommands(gl);
+        let Some(buffer) = &resource.buffer else {
+            return Ok(());
+        };
 
-        let runtimeBuffer = runtime.getBuffer(command.buffer);
-        let runtimeLocalArray = resources.getLocalArray(command.dstData);
+        waitForPrevCommands(*gl);
 
-        gl.bindBuffer(GL::ARRAY_BUFFER, runtimeBuffer.buffer);
+        unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, Some(buffer.buffer)); }
+
         cleanup.defer(|| {
-            gl.bindBuffer(GL::ARRAY_BUFFER, None);
+            unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, None); }
         });
         
-        gl.getBufferSubData(GL::ARRAY_BUFFER, command.srcByteOffset, runtimeLocalArray.data, command.dstOffset, command.length);
+        let Some(Ok(mut dst_data)) = resource.dstData.as_ref().map(|pixels| pixels.write()) else {
+            return Ok(());
+        };
+        
+        unsafe { gl.get_buffer_sub_data(GL::ARRAY_BUFFER, resource.srcByteOffset, dst_data.as_mut_u8_slice()); }
+
+        Ok(())
     }
 }
 
@@ -465,21 +482,29 @@ impl<'a, GLContext: HasContext> BufferSubData<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource } = self;
-        let cleanup = DisposableStack::new();
+        let mut cleanup = DisposableStack::new();
+        
+        let Some(buffer) = &resource.buffer else {
+            return Ok(());
+        };
 
-        waitForPrevCommands(gl);
+        waitForPrevCommands(*gl);
 
-        let runtimeBuffer = runtime.getBuffer(command.buffer);
-        let runtimeLocalArray = resources.getLocalArray(command.srcData);
-
-        gl.bindBuffer(GL::ARRAY_BUFFER, runtimeBuffer.buffer);
+        unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, Some(buffer.buffer)); }
+    
         cleanup.defer(|| {
-            gl.bindBuffer(GL::ARRAY_BUFFER, None);
+            unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, None); }
         });
+    
+        let Some(src_data) = &resource.srcData else {
+            return Ok(());
+        };
 
-        gl.bufferSubData(GL::ARRAY_BUFFER, command.dstByteOffset, runtimeLocalArray.data, command.srcOffset, command.length);
+        unsafe { gl.buffer_sub_data_u8_slice(GL::ARRAY_BUFFER, resource.dstByteOffset, src_data.as_u8_slice()); }
+
+        Ok(())
     }
 }
 
@@ -489,13 +514,13 @@ pub struct CreateTexSubImage<'a, GLContext: HasContext> {
     level: i32,
     xoffset: i32,
     yoffset: i32,
-    width: isize,
-    height: isize,
+    width: i32,
+    height: i32,
     srcData: Option<LocalArray>,
     
     // 3D/2DArray textures only
     zoffset: Option<i32>,
-    depth: Option<isize>,
+    depth: Option<i32>,
 
     // Cubemap texture only
     face: Option<TextureCubeMapFace>,
@@ -512,81 +537,63 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource } = self;
-        let cleanup = DisposableStack::new();
+        let mut cleanup = DisposableStack::new();
+        
+        let Some(texture) = &resource.texture else {
+            return Ok(());
+        };
 
-        waitForPrevCommands(gl);
+        let Some(src_data) = &resource.srcData else {
+            return Ok(());
+        };
 
-        let textureResource = resources.getTexture(command.texture);
-        let runtimeTexture = runtime.getTexture(command.texture);
-        let srcData = resources.getLocalArray(command.srcData);
+        waitForPrevCommands(*gl);
 
-        match textureResource.type {
-            "texture2D" => {
-                gl.bindTexture(GL::TEXTURE_2D, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_2D, None);
-                });
+        unsafe { gl.bind_texture(GL::TEXTURE_2D, Some(texture.texture)); }
+
+        cleanup.defer(|| {
+            unsafe { gl.bind_texture(GL::TEXTURE_2D, None); }
+        });
+
+        let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
+
+        match &texture.resource.ty {
+            TextureType::Texture2D(tex) => {
+                let level = tex.base.levels.get(resource.level as usize).ok_or_else(|| format!("Texture level does not exist for {}", resource.level))?;
 
                 // read the format and datatype associated to the texture level for now
-                let level = textureResource.levels[command.level];
-                let formatMapping = TEXTURE_FORMAT_MAPPING[level.internalformat];
+                let formatMapping = texture_format_mapping.get(&level.base.internalformat).ok_or("Invalid texture level internal format, no mapping")?;
 
-                setUnpack(gl, level.unpack);
-                gl.texSubImage2D(GL::TEXTURE_2D, command.level, command.xoffset, command.yoffset, command.width, command.height, formatMapping.format, level.datatype, srcData.data);
-
-                
+                set_unpack(*gl, level.base.unpack.as_ref());
+                unsafe { gl.tex_sub_image_2d(GL::TEXTURE_2D, resource.level, resource.xoffset, resource.yoffset, resource.width, resource.height, formatMapping.format.into(), level.base.datatype.into(), PixelUnpackData::Slice(Some(src_data.as_u8_slice()))); }
             }
-            "textureCubemap" => {
-                let face = command.face;
+            TextureType::TextureCubeMap(tex) => {
+                let face = resource.face.ok_or("A face must be provided for a cubemap texture")?;
+                let level = tex.face(&face).levels.get(resource.level as usize).ok_or("Could not find level for the cubemap face")?;
+                let formatMapping = texture_format_mapping.get(&level.base.internalformat).ok_or("Invalid texture level internal format, no mapping")?;
 
-                if (face === undefined) {
-                    throw new Error("A face must be provided for a cubemap texture");
-                }
-                
-                gl.bindTexture(GL::TEXTURE_CUBE_MAP, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_CUBE_MAP, None);
-                });
-
-                let level = textureResource.faces[face].levels[command.level];
-                let formatMapping = TEXTURE_FORMAT_MAPPING[level.internalformat];
-
-                setUnpack(gl, level.unpack);
-                gl.texSubImage2D(TEXTURE_CUBE_MAP_FACE_MAPPING[face], command.level, command.xoffset, command.yoffset, command.width, command.height, formatMapping.format, level.datatype, srcData.data);
-                
+                set_unpack(*gl, level.base.unpack.as_ref());
+                unsafe { gl.tex_sub_image_2d(face.into(), resource.level, resource.xoffset, resource.yoffset, resource.width, resource.height, formatMapping.format.into(), level.base.datatype.into(), PixelUnpackData::Slice(Some(src_data.as_u8_slice()))); }
             }
-            "texture3D" => {
-                gl.bindTexture(GL::TEXTURE_3D, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_3D, None);
-                });
+            TextureType::Texture3D(tex) => {
+                let level = tex.base.levels.get(resource.level as usize).ok_or_else(|| format!("Texture level does not exist for {}", resource.level))?;
+                let formatMapping = texture_format_mapping.get(&level.base.internalformat).ok_or("Invalid texture level internal format, no mapping")?;
 
-                let level = textureResource.levels[command.level];
-                let formatMapping = TEXTURE_FORMAT_MAPPING[level.internalformat];
-
-                setUnpack(gl, level.unpack);
-                gl.texSubImage3D(GL::TEXTURE_3D, command.level, command.xoffset, command.yoffset, command.zoffset ?? 0, command.width, command.height, command.depth ?? 0, formatMapping.format, level.datatype, srcData.data);
-
-                
+                set_unpack(*gl, level.base.unpack.as_ref());
+                unsafe { gl.tex_sub_image_3d(GL::TEXTURE_3D, resource.level, resource.xoffset, resource.yoffset, resource.zoffset.unwrap_or_default(), resource.width, resource.height, resource.depth.unwrap_or_default(), formatMapping.format.into(), level.base.datatype.into(), PixelUnpackData::Slice(Some(src_data.as_u8_slice()))); }
             }
-            "texture2DArray" => {
-                gl.bindTexture(GL::TEXTURE_2D_ARRAY, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_2D_ARRAY, None);
-                });
+            TextureType::Texture2DArray(tex) => {
+                let level = tex.base.levels.get(resource.level as usize).ok_or_else(|| format!("Texture level does not exist for {}", resource.level))?;
+                let formatMapping = texture_format_mapping.get(&level.base.internalformat).ok_or("Invalid texture level internal format, no mapping")?;
 
-                let level = textureResource.levels[command.level];
-                let formatMapping = TEXTURE_FORMAT_MAPPING[level.internalformat];
-
-                setUnpack(gl, level.unpack);
-                gl.texSubImage3D(GL::TEXTURE_2D_ARRAY, command.level, command.xoffset, command.yoffset, command.zoffset ?? 0, command.width, command.height, command.depth ?? 0, formatMapping.format, level.datatype, srcData.data);
-
-                
+                set_unpack(*gl, level.base.unpack.as_ref());
+                unsafe { gl.tex_sub_image_3d(GL::TEXTURE_2D_ARRAY, resource.level, resource.xoffset, resource.yoffset, resource.zoffset.unwrap_or_default(), resource.width, resource.height, resource.depth.unwrap_or_default(), formatMapping.format.into(), level.base.datatype.into(), PixelUnpackData::Slice(Some(src_data.as_u8_slice()))); }
             }
-            
         }
+    
+        Ok(())
     }
 }
 
@@ -594,18 +601,16 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
 pub struct CreateTexSubImageBuffer<'a, GLContext: HasContext> {
     texture: Option<Texture<'a, GLContext>>,
     level: i32,
-    xoffset: i32, 
-    yoffset: i32, 
-    width: isize, 
-    height: isize,
-    format: TextureFormat,
-    datatype: TextureDataType,
+    xoffset: i32,
+    yoffset: i32,
+    width: i32,
+    height: i32,
     buffer: Option<Buffer<'a, GLContext>>,
-    offset: i32,
-
+    offset: u32,
+    
     // 3D/2DArray textures only
     zoffset: Option<i32>,
-    depth: Option<isize>,
+    depth: Option<i32>,
 
     // Cubemap texture only
     face: Option<TextureCubeMapFace>,
@@ -622,60 +627,63 @@ impl<'a, GLContext: HasContext> TexSubImageBuffer<'a, GLContext> {
         Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource } = self;
-        let cleanup = DisposableStack::new();
+        let mut cleanup = DisposableStack::new();
 
-        let textureResource = resources.getTexture(command.texture);
-        let runtimeTexture = runtime.getTexture(command.texture);
-        let runtimeBuffer = runtime.getBuffer(command.buffer);
+        let Some(texture) = &resource.texture else {
+            return Ok(());
+        };
 
-        gl.bindBuffer(GL::PIXEL_UNPACK_BUFFER, runtimeBuffer.buffer);
+        let Some(buffer) = &resource.buffer else {
+            return Ok(());
+        };
+
+        unsafe { gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, Some(buffer.buffer)); }
+        unsafe { gl.bind_texture(GL::TEXTURE_2D, Some(texture.texture)); }
 
         cleanup.defer(|| {
-            gl.bindBuffer(GL::PIXEL_UNPACK_BUFFER, None);
+            unsafe { gl.bind_texture(GL::TEXTURE_2D, None); }
+            unsafe { gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, None); }
         });
 
-        match textureResource.type {
-            "texture2D" => {
-                gl.bindTexture(GL::TEXTURE_2D, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_2D, None);
-                });
+        let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
 
-                gl.texSubImage2D(GL::TEXTURE_2D, command.level, command.xoffset, command.yoffset, command.width, command.height, command.format, command.datatype, command.offset);
+        match &texture.resource.ty {
+            TextureType::Texture2D(tex) => {
+                let level = tex.base.levels.get(resource.level as usize).ok_or_else(|| format!("Texture level does not exist for {}", resource.level))?;
+
+                // read the format and datatype associated to the texture level for now
+                let formatMapping = texture_format_mapping.get(&level.base.internalformat).ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(*gl, level.base.unpack.as_ref());
+                unsafe { gl.tex_sub_image_2d(GL::TEXTURE_2D, resource.level, resource.xoffset, resource.yoffset, resource.width, resource.height, formatMapping.format.into(), level.base.datatype.into(), PixelUnpackData::BufferOffset(resource.offset)); }
             }
-            "textureCubemap" => {
-                let face = command.face;
+            TextureType::TextureCubeMap(tex) => {
+                let face = resource.face.ok_or("A face must be provided for a cubemap texture")?;
+                let level = tex.face(&face).levels.get(resource.level as usize).ok_or("Could not find level for the cubemap face")?;
+                let formatMapping = texture_format_mapping.get(&level.base.internalformat).ok_or("Invalid texture level internal format, no mapping")?;
 
-                if (face === undefined) {
-                    throw new Error("A face must be provided for a cubemap texture");
-                }
-                
-                gl.bindTexture(GL::TEXTURE_CUBE_MAP, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_CUBE_MAP, None);
-                });
-
-                gl.texSubImage2D(TEXTURE_CUBE_MAP_FACE_MAPPING[face], command.level, command.xoffset, command.yoffset, command.width, command.height, command.format, command.datatype, command.offset);
+                set_unpack(*gl, level.base.unpack.as_ref());
+                unsafe { gl.tex_sub_image_2d(face.into(), resource.level, resource.xoffset, resource.yoffset, resource.width, resource.height, formatMapping.format.into(), level.base.datatype.into(), PixelUnpackData::BufferOffset(resource.offset)); }
             }
-            "texture3D" => {
-                gl.bindTexture(GL::TEXTURE_3D, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_3D, None);
-                });
+            TextureType::Texture3D(tex) => {
+                let level = tex.base.levels.get(resource.level as usize).ok_or_else(|| format!("Texture level does not exist for {}", resource.level))?;
+                let formatMapping = texture_format_mapping.get(&level.base.internalformat).ok_or("Invalid texture level internal format, no mapping")?;
 
-                gl.texSubImage3D(GL::TEXTURE_3D, command.level, command.xoffset, command.yoffset, command.zoffset ?? 0, command.width, command.height, command.depth ?? 0, command.format, command.datatype, command.offset);
+                set_unpack(*gl, level.base.unpack.as_ref());
+                unsafe { gl.tex_sub_image_3d(GL::TEXTURE_3D, resource.level, resource.xoffset, resource.yoffset, resource.zoffset.unwrap_or_default(), resource.width, resource.height, resource.depth.unwrap_or_default(), formatMapping.format.into(), level.base.datatype.into(), PixelUnpackData::BufferOffset(resource.offset)); }
             }
-            "texture2DArray" => {
-                gl.bindTexture(GL::TEXTURE_2D_ARRAY, runtimeTexture.texture);
-                cleanup.defer(|| {
-                    gl.bindTexture(GL::TEXTURE_2D_ARRAY, None);
-                });
+            TextureType::Texture2DArray(tex) => {
+                let level = tex.base.levels.get(resource.level as usize).ok_or_else(|| format!("Texture level does not exist for {}", resource.level))?;
+                let formatMapping = texture_format_mapping.get(&level.base.internalformat).ok_or("Invalid texture level internal format, no mapping")?;
 
-                gl.texSubImage3D(GL::TEXTURE_2D_ARRAY, command.level, command.xoffset, command.yoffset, command.zoffset ?? 0, command.width, command.height, command.depth ?? 0, command.format, command.datatype, command.offset);
+                set_unpack(*gl, level.base.unpack.as_ref());
+                unsafe { gl.tex_sub_image_3d(GL::TEXTURE_2D_ARRAY, resource.level, resource.xoffset, resource.yoffset, resource.zoffset.unwrap_or_default(), resource.width, resource.height, resource.depth.unwrap_or_default(), formatMapping.format.into(), level.base.datatype.into(), PixelUnpackData::BufferOffset(resource.offset)); }
             }
         }
+
+        Ok(())
     }
 }
 

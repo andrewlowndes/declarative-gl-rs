@@ -497,6 +497,19 @@ pub struct TextureCubeMap {
     pub negativeZ: Texture2DBase,
 }
 
+impl TextureCubeMap {
+    pub fn face(&self, face: &TextureCubeMapFace) -> &Texture2DBase {
+        match face {
+            TextureCubeMapFace::PositiveX => &self.positiveX,
+            TextureCubeMapFace::NegativeX => &self.negativeX,
+            TextureCubeMapFace::PositiveY => &self.positiveY,
+            TextureCubeMapFace::NegativeY => &self.negativeY,
+            TextureCubeMapFace::PositiveZ => &self.positiveZ,
+            TextureCubeMapFace::NegativeZ => &self.negativeZ,
+        }
+    }
+}
+
 
 #[derive(Debug, Clone)]
 pub struct Texture3D {

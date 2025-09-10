@@ -1,12 +1,13 @@
 use glow::{self as GL, HasContext};
-use crate::texture::{MipmapHint, Texture, TextureType};
+use crate::texture::{MipmapHint, Texture};
+
+type Error = Box<dyn std::error::Error>;
 
 #[derive(Debug, Clone)]
 pub struct CreateGenerateMipmap<'a, GLContext: HasContext> {
     pub texture: Option<Texture<'a, GLContext>>,
     pub hint: Option<MipmapHint>,
 }
-
 
 #[derive(Debug, Clone)]
 pub struct GenerateMipmap<'a, GLContext: HasContext> {
@@ -19,12 +20,12 @@ impl <'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
          Self { gl, resource }
     }
 
-    pub fn run(&self) {
+    pub fn run(&self) -> Result<(), Error> {
         let Self { gl, resource, .. } = self;
 
         let Some(texture) = &resource.texture else {
             // nothing to do if there is no texture bound
-            return;
+            return Ok(());
         };
 
         if let Some(hint) = resource.hint {
@@ -36,5 +37,7 @@ impl <'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
         unsafe { gl.bind_texture(target, Some(texture.texture)); }
         unsafe { gl.generate_mipmap(target); }
         unsafe { gl.bind_texture(target, None); }
+
+        Ok(())
     }
 }
