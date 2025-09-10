@@ -1,7 +1,7 @@
 use glow::HasContext;
 
 mod clear;
-// mod copy;
+mod copy;
 mod draw;
 mod generate_mipmap;
 //mod swap;
@@ -12,7 +12,7 @@ pub enum Command<'a, GLContext: HasContext> {
     Clear(clear::Clear<'a, GLContext>),
     Draw(draw::Draw<'a, GLContext>),
     //Swap<Resource> // Fast swapping of contents associated to ids for resources
-    //Copy
+    Copy(copy::Copy<'a, GLContext>),
     GenerateMipmap(generate_mipmap::GenerateMipmap<'a, GLContext>),
     //Swap(swap::Swap), // swap is now essentially a transmute
 }

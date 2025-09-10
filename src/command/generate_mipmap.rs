@@ -31,12 +31,7 @@ impl <'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
             unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, hint.into()); }
         }
 
-        let target = match &texture.resource.ty {
-            TextureType::Texture2D(_) => GL::TEXTURE_2D,
-            TextureType::TextureCubeMap(_) => GL::TEXTURE_CUBE_MAP,
-            TextureType::Texture3D(_) => GL::TEXTURE_3D,
-            TextureType::Texture2DArray(_) => GL::TEXTURE_2D_ARRAY,
-        };
+        let target = texture.resource.ty.target();
 
         unsafe { gl.bind_texture(target, Some(texture.texture)); }
         unsafe { gl.generate_mipmap(target); }

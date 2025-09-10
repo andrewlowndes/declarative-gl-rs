@@ -1,3 +1,4 @@
+use std::fmt::Debug;
 use glow::{self as GL, HasContext};
 
 #[derive(Debug, Clone, Copy)]
@@ -137,5 +138,19 @@ impl<'a> Drop for DisposableStack<'a> {
         for func in self.cleanup.drain(..) {
             (func)();
         }
+    }
+}
+
+// A trait for interacting with referenced values managed elsewhere
+pub trait WithValue<T: Debug> {
+    // to erase the intermediate types and just deal with references we need to pass in functions so guards can be used properly
+    // need to use dyn Fn so the trait is dyn-compatible
+    fn with_value(&self, func: &dyn Fn(&T));
+}
+
+// literals can be used directly
+impl<T: Debug> WithValue<T> for T {
+    fn with_value(&self, func: &dyn Fn(&T)) {
+        func(&self)
     }
 }

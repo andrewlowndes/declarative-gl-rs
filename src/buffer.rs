@@ -50,21 +50,21 @@ impl From<u32> for BufferUsage {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/*#[derive(Debug, Clone)]
 pub struct BufferSource {
     pub data: LocalArray,
-    pub offset: u32,
-    pub length: Option<u32>,
-}
+    //pub offset: u32,
+    //pub length: Option<u32>,
+}*/
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct CreateBuffer {
-    pub source: Option<BufferSource>,
+    pub source: Option<LocalArray>,
     pub size: Option<i32>,
     pub usage: BufferUsage,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Buffer<'a, GLContext: HasContext> {
     gl: &'a GLContext,
     pub buffer: GLContext::Buffer,
@@ -92,17 +92,10 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
         });
 
         if let Some(source) = &resource.source {
-            let local_array = &source.data;
-
             unsafe {
                 gl.buffer_data_u8_slice(
                     GL::ARRAY_BUFFER,
-                    &local_array.data[(source.offset as usize)
-                        ..(source.offset as usize
-                            + source
-                                .length
-                                .map(|len| len as usize)
-                                .unwrap_or(local_array.data.len()))],
+                    source.as_u8_slice(),
                     resource.usage.into(),
                 );
             }

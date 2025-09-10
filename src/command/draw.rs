@@ -1,6 +1,6 @@
 use std::{collections::{HashMap, HashSet}, sync::LazyLock};
 use glow::{self as GL, HasContext};
-use crate::{buffer::Buffer, framebuffer::Framebuffer, localarray::LocalArray, shader::{ActiveUniformType, Shader, TransformFeedbackBufferMode}, texture::{Texture, TextureType}, utils::DisposableStack};
+use crate::{buffer::Buffer, command::clear, framebuffer::{ColorAttachmentName, DrawBuffer, Framebuffer, DRAW_BUFFERS}, localarray::LocalArray, shader::{ActiveUniformType, Shader, TransformFeedbackBufferMode}, texture::{Texture, TextureType, TEXTURE_UNITS}, utils::DisposableStack};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -20,8 +20,8 @@ pub struct SampleCoverage {
 pub struct ScissorTest {
     pub x: i32,
     pub y: i32,
-    pub width: isize,
-    pub height: isize,
+    pub width: i32,
+    pub height: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -133,8 +133,8 @@ pub struct DepthTest {
 pub struct Viewport {
     pub x: i32,
     pub y: i32,
-    pub width: isize,
-    pub height: isize,
+    pub width: i32,
+    pub height: i32,
 }
 
 
@@ -287,19 +287,19 @@ pub struct FramebufferDrawBuffer {
     pub invalidate: Option<bool>, // attachment will be invalidated after rendering
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct UniformLocalArray {
     pub value: Option<LocalArray>,
-    pub srcOffset: Option<u32>,
-    pub srcLength: Option<u32>,
+    //pub srcOffset: Option<u32>,
+    //pub srcLength: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct UniformMatrix {
     pub value: Option<LocalArray>,
     pub transpose: bool,
-    pub srcOffset: Option<u32>,
-    pub srcLength: Option<u32>,
+    //pub srcOffset: Option<u32>,
+    //pub srcLength: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -403,20 +403,20 @@ impl From<AttributeBindingUintType> for u32 {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AttributeBindingDataFloat {
     pub datatype: AttributeBindingFloatType,
-    pub default: Option<Vec<u8>>,
+    pub default: Option<Vec<f32>>,
     pub normalized: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AttributeBindingDataInt {
     pub datatype: AttributeBindingIntType,
-    pub default: Option<Vec<u8>>,
+    pub default: Option<[i32; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AttributeBindingDataUint {
     pub datatype: AttributeBindingUintType,
-    pub default: Option<Vec<u8>>,
+    pub default: Option<[u32; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -426,7 +426,7 @@ pub enum AttributeBindingData {
     Uint(AttributeBindingDataUint),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct AttributeBinding<'a, GLContext: HasContext> {
     pub buffer: Option<Buffer<'a, GLContext>>,
     pub size: u32,
@@ -437,14 +437,14 @@ pub struct AttributeBinding<'a, GLContext: HasContext> {
     pub enabled: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct UniformBlockBinding<'a, GLContext: HasContext> {
     pub buffer: Option<Buffer<'a, GLContext>>,
     pub offset: i32,
-    pub size: isize,
+    pub size: i32,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct TransformFeedbackVaryingsBinding<'a, GLContext: HasContext> {
     pub buffer: Option<Buffer<'a, GLContext>>,
     pub offset: Option<i32>,
@@ -585,12 +585,12 @@ impl From<ElementType> for u32 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Element<'a, GLContext: HasContext> {
     pub buffer: Option<Buffer<'a, GLContext>>,
     pub ty: ElementType,
-    pub start: Option<u32>,
-    pub end: Option<u32>,
+    //pub start: Option<u32>,
+    //pub end: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -610,13 +610,13 @@ impl From<DrawTransformFeedbackMode> for u32 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum DrawTransformFeedbackVaryings<'a, GLContext: HasContext> {
     Separate(HashMap<String, TransformFeedbackVaryingsBinding<'a, GLContext>>),
     Interleaved(TransformFeedbackVaryingsBinding<'a, GLContext>),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct DrawTransformFeedback<'a, GLContext: HasContext> {
     pub mode: DrawTransformFeedbackMode,
     pub varyings: DrawTransformFeedbackVaryings<'a, GLContext>,
@@ -635,7 +635,7 @@ pub struct DrawRasterize<'a, GLContext: HasContext> {
     pub stencilTest: Option<StencilTest>,
     pub depthTest: Option<DepthTest>,
     pub sampleAlphaToCoverage: Option<bool>,
-    pub viewport: Option<Viewport>,
+    pub viewport: Viewport,
     pub frontFace: Option<FrontFace>,
 }
 
@@ -643,9 +643,9 @@ pub struct DrawRasterize<'a, GLContext: HasContext> {
 pub struct CreateDraw<'a, GLContext: HasContext> {
     pub mode: DrawMode,
     pub element: Option<Element<'a, GLContext>>,
-    pub count: isize,
-    pub offset: Option<u32>,
-    pub instanceCount: Option<isize>, // only applicable where a range is not specified
+    pub count: i32,
+    pub offset: Option<i32>,
+    pub instanceCount: Option<i32>, // only applicable where a range is not specified
 
     pub program: Option<Shader<'a, GLContext>>,
     pub uniforms: HashMap<String, UniformBinding<'a, GLContext>>,
@@ -833,493 +833,441 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         Ok(Self { gl, vertexArrayObject, samplers, transformFeedback, resource })
     }
 
-    pub fn run(&self) {
-        /*
-        let Self { gl, resource } = self;
-        let cleanup = DisposableStack::new();
+    pub fn run(&self) -> Result<(), Error> {
+        let Self { gl, resource, .. } = self;
+        let mut cleanup = DisposableStack::new();
 
-        if (command.rasterize !== undefined) {
-            gl.disable(GL::RASTERIZER_DISCARD);
+        if let Some(rasterize) = &resource.rasterize {
+            // only pay a price when using something - once the state is changed it is changed back after the function is complete to revert the state
+            if rasterize.dither == Some(false) {
+                // dithering is true by default
+                unsafe { gl.disable(GL::DITHER); }
 
-            let rasterize = command.rasterize;
-
-            if (rasterize.dither) {
-                gl.enable(GL::DITHER);
-            } else {
-                gl.disable(GL::DITHER);
+                cleanup.defer(|| {
+                    unsafe { gl.enable(GL::DITHER); }
+                });
             }
 
-            if (rasterize.cullFace !== undefined) {
-                gl.enable(GL::CULL_FACE);
-                gl.cullFace(rasterize.cullFace);
-            } else {
-                gl.disable(GL::CULL_FACE);
+            if let Some(cullFace) = rasterize.cullFace {
+                unsafe { gl.enable(GL::CULL_FACE); }
+                unsafe { gl.cull_face(cullFace.into()); }
+
+                cleanup.defer(|| {
+                    unsafe { gl.disable(GL::CULL_FACE); }
+                });
             }
 
-            if (rasterize.polygonOffsetFill !== undefined) {
-                gl.enable(GL::POLYGON_OFFSET_FILL);
-                gl.polygonOffset(rasterize.polygonOffsetFill.factor, rasterize.polygonOffsetFill.units);
-            } else {
-                gl.disable(GL::POLYGON_OFFSET_FILL);
+            if let Some(polygonOffsetFill) = &rasterize.polygonOffsetFill {
+                unsafe { gl.enable(GL::POLYGON_OFFSET_FILL); }
+                unsafe { gl.polygon_offset(polygonOffsetFill.factor, polygonOffsetFill.units); }
+
+                cleanup.defer(|| {
+                    unsafe { gl.disable(GL::POLYGON_OFFSET_FILL); }
+                });
             }
 
-            if (rasterize.sampleCoverage !== undefined) {
-                gl.enable(GL::SAMPLE_COVERAGE);
-                gl.sampleCoverage(rasterize.sampleCoverage.value, rasterize.sampleCoverage.invert);
-            } else {
-                gl.disable(GL::SAMPLE_COVERAGE);
+            if let Some(sampleCoverage) = &rasterize.sampleCoverage {
+                unsafe { gl.enable(GL::SAMPLE_COVERAGE); }
+                unsafe { gl.sample_coverage(sampleCoverage.value, sampleCoverage.invert); }
+
+                cleanup.defer(|| {
+                    unsafe { gl.disable(GL::SAMPLE_COVERAGE); }
+                });
             }
 
-            if (rasterize.scissorTest !== undefined) {
-                let scissor = rasterize.scissorTest;
+            if let Some(scissor) = &rasterize.scissorTest {
+                unsafe { gl.enable(GL::SCISSOR_TEST); }
+                unsafe { gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height); }
 
-                gl.enable(GL::SCISSOR_TEST);
-                gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height);
-            } else {
-                gl.disable(GL::SCISSOR_TEST);
+                cleanup.defer(|| {
+                    unsafe { gl.disable(GL::SCISSOR_TEST); }
+                });
             }
 
-            if (rasterize.stencilTest !== undefined) {
-                let { front, back } = rasterize.stencilTest;
+            if let Some(StencilTest { front, back }) = &rasterize.stencilTest {
+                unsafe { gl.enable(GL::STENCIL_TEST); }
+                unsafe { gl.stencil_func_separate(GL::FRONT, front.func.into(), front.r#ref, front.mask); }
+                unsafe { gl.stencil_op_separate(GL::FRONT, front.fail.into(), front.zfail.into(), front.zpass.into()); }
+                unsafe { gl.stencil_func_separate(GL::BACK, back.func.into(), back.r#ref, back.mask); }
+                unsafe { gl.stencil_op_separate(GL::BACK, back.fail.into(), back.zfail.into(), back.zpass.into()); }
 
-                gl.enable(GL::STENCIL_TEST);
-                gl.stencilFuncSeparate(GL::FRONT, front.func, front.ref, front.mask);
-                gl.stencilOpSeparate(GL::FRONT, front.fail, front.zfail, front.zpass);
-                gl.stencilFuncSeparate(GL::BACK, back.func, back.ref, back.mask);
-                gl.stencilOpSeparate(GL::BACK, back.fail, back.zfail, back.zpass);
-            } else {
-                gl.disable(GL::STENCIL_TEST);
+                cleanup.defer(|| {
+                    unsafe { gl.disable(GL::STENCIL_TEST); }
+                });
             }
 
-            if (rasterize.sampleAlphaToCoverage) {
-                gl.enable(GL::SAMPLE_ALPHA_TO_COVERAGE);
-            } else {
-                gl.disable(GL::SAMPLE_ALPHA_TO_COVERAGE);
+            if rasterize.sampleAlphaToCoverage == Some(true) {
+                unsafe { gl.enable(GL::SAMPLE_ALPHA_TO_COVERAGE); }
+
+                cleanup.defer(|| {
+                    unsafe { gl.disable(GL::SAMPLE_ALPHA_TO_COVERAGE); }
+                });
             }
 
-            if (rasterize.depthTest) {
-                let depth = rasterize.depthTest;
-        
-                gl.enable(GL::DEPTH_TEST);
-                gl.depthFunc(depth.func);
-                gl.depthMask(depth.mask);
-                gl.depthRange(depth.zNear, depth.zFar);
-            } else {
-                gl.disable(GL::DEPTH_TEST);
+            if let Some(depth) = &rasterize.depthTest {        
+                unsafe { gl.enable(GL::DEPTH_TEST); }
+                unsafe { gl.depth_func(depth.func.into()); }
+                unsafe { gl.depth_mask(depth.mask); }
+                unsafe { gl.depth_range_f32(depth.zNear, depth.zFar); }
+
+                cleanup.defer(|| {
+                    unsafe { gl.disable(GL::DEPTH_TEST); }
+                });
             }
             
             //gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-            let viewport = rasterize.viewport ?? { x: 0, y: 0, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
-            gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
+            unsafe { gl.viewport(rasterize.viewport.x, rasterize.viewport.y, rasterize.viewport.width, rasterize.viewport.height); }
 
-            gl.frontFace(rasterize.frontFace ?? GL::CCW);
+            if let Some(frontFace) = rasterize.frontFace && frontFace != FrontFace::CCW {
+                unsafe { gl.front_face(frontFace.into()); }
+                
+                cleanup.defer(|| {
+                    unsafe { gl.front_face(GL::CCW); }
+                });
+            }
 
-            let framebuffer = rasterize.framebuffer !== undefined ? runtime.getFramebuffer(rasterize.framebuffer).framebuffer : None;
-            gl.bindFramebuffer(GL::DRAW_FRAMEBUFFER, framebuffer);
+            let framebuffer = rasterize.framebuffer.as_ref().map(|framebuffer| framebuffer.framebuffer);
+            unsafe { gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, framebuffer); }
 
             cleanup.defer(|| {
-                gl.bindFramebuffer(GL::DRAW_FRAMEBUFFER, None);
+                unsafe { gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None); }
             });
 
-            let drawBuffers: Vec<DrawBuffer> = [];
+            let mut drawBuffers = Vec::<DrawBuffer>::new();
             
             // for the default framebuffer only consider the first
-            if (rasterize.framebuffer === undefined) {
-                if (rasterize.drawBuffers === undefined || rasterize.drawBuffers[0].draw) {
-                    drawBuffers.push(GL::BACK);
+            if let Some(framebuffer) = &rasterize.framebuffer {
+                if rasterize.drawBuffers.is_none() || rasterize.drawBuffers.as_ref().and_then(|drawBuffers| drawBuffers.first()).is_some_and(|drawBuffer| drawBuffer.draw) {
+                    drawBuffers.push(DrawBuffer::BACK);
                 } else {
-                    drawBuffers.push(GL::NONE);
+                    drawBuffers.push(DrawBuffer::NONE);
                 }
 
-            } else if (rasterize.drawBuffers !== undefined) {
+            } else if let Some(framebuffer_drawBuffers) = &rasterize.drawBuffers {
                 // otherwise go through each color draw buffer and enable / setup the blending
-                for (const [drawBufferIndex, drawBuffer] of rasterize.drawBuffers.entries()) {
+                for (index, drawBuffer) in framebuffer_drawBuffers.iter().enumerate() {
                     if (drawBuffer.draw) {
-                        drawBuffers.push(DRAW_BUFFERS[drawBufferIndex]);
+                        drawBuffers.push(DrawBuffer::Color(DRAW_BUFFERS[index]));
                     } else {
-                        drawBuffers.push(GL::NONE);
+                        drawBuffers.push(DrawBuffer::NONE);
                     }
                     
-                    if (drawBuffer.blend !== undefined) {
-                        oesDrawBuffersIndexed.enableiOES(gl.BLEND, drawBufferIndex);
-                        oesDrawBuffersIndexed.blendEquationSeparateiOES(drawBufferIndex, drawBuffer.blend.equation, drawBuffer.blend.equationAlpha);
-                        oesDrawBuffersIndexed.blendFuncSeparateiOES(drawBufferIndex, drawBuffer.blend.func.src, drawBuffer.blend.func.dst, drawBuffer.blend.funcAlpha.src, drawBuffer.blend.funcAlpha.dst);
-                        oesDrawBuffersIndexed.colorMaskiOES(drawBufferIndex, drawBuffer.blend.mask.r, drawBuffer.blend.mask.g, drawBuffer.blend.mask.b, drawBuffer.blend.mask.a);
-                    } else {
-                        oesDrawBuffersIndexed.disableiOES(gl.BLEND, drawBufferIndex);
+                    if let Some(blend) = &drawBuffer.blend {
+                        let drawBufferIndex = index as u32;
+
+                        unsafe { gl.enable_draw_buffer(GL::BLEND, drawBufferIndex); }
+                        unsafe { gl.blend_equation_separate_draw_buffer(drawBufferIndex, blend.equation.into(), blend.equationAlpha.into()); }
+                        unsafe { gl.blend_func_separate_draw_buffer(drawBufferIndex, blend.func.src.into(), blend.func.dst.into(), blend.funcAlpha.src.into(), blend.funcAlpha.dst.into()); }
+                        unsafe { gl.color_mask_draw_buffer(drawBufferIndex, blend.mask.r, blend.mask.g, blend.mask.b, blend.mask.a); }
+
+                        cleanup.defer(move || {
+                            unsafe { gl.disable_draw_buffer(GL::BLEND, drawBufferIndex); }
+                        });
                     }
                 }
             } else {
-                drawBuffers.push(GL::COLOR_ATTACHMENT0);
+                drawBuffers.push(DrawBuffer::Color(ColorAttachmentName::COLOR_ATTACHMENT0));
             }
 
-            gl.drawBuffers(drawBuffers);
+            unsafe { gl.draw_buffers(&drawBuffers.into_iter().map(Into::into).collect::<Vec<_>>()); }
         } else {
-            gl.enable(GL::RASTERIZER_DISCARD);
+            unsafe { gl.enable(GL::RASTERIZER_DISCARD); }
+
+            cleanup.defer(|| {
+                unsafe { gl.disable(GL::RASTERIZER_DISCARD); }
+            });
         }
 
-        let runtimeProgram = runtime.getProgram(command.program);
-        gl.useProgram(runtimeProgram.program);
+        let Some(shader) = &self.resource.program else {
+            return Ok(());
+        };
+
+        // need a program set to render anything so skip if there is not one selected
+        unsafe { gl.use_program(Some(shader.program)); }
 
         // need to specify vertex defaults at render time since they are not stored in the VAO
-        for (let [name, activeAttribute] of runtimeProgram.activeAttributes.entries()) {
-            let attribResource = command.attributes?.[name];
+        for (name, activeAttribute) in &shader.activeAttributes {
+            let attribResource = resource.attributes.get(name).ok_or_else(|| format!("Could not find attribute resource for '{name}'"))?;
 
-            if (attribResource === undefined) {
-                throw new Error(`Could not find attribute resource for '${name}'`);
-            }
-
-            match attribResource.data.type {
-                'float' => {
-                    if (attribResource.data.default !== undefined) {
+            match &attribResource.data {
+                AttributeBindingData::Float(val) => {
+                    if let Some(default_val) = &val.default {
                         match attribResource.size {
                             1 => {
-                                gl.vertexAttrib1fv(activeAttribute.location, attribResource.data.default);
-                                
+                                unsafe { gl.vertex_attrib_1_f32_slice(activeAttribute.location, default_val.as_slice()); }
                             }
                             2 => {
-                                gl.vertexAttrib2fv(activeAttribute.location, attribResource.data.default);
-                                
+                                unsafe { gl.vertex_attrib_2_f32_slice(activeAttribute.location, default_val); }
                             }
                             3 => {
-                                gl.vertexAttrib3fv(activeAttribute.location, attribResource.data.default);
-                                
+                                unsafe { gl.vertex_attrib_3_f32_slice(activeAttribute.location, default_val); }
                             }
                             4 => {
-                                gl.vertexAttrib4fv(activeAttribute.location, attribResource.data.default);
-                                
+                                unsafe { gl.vertex_attrib_4_f32_slice(activeAttribute.location, default_val); }
                             }
-                            
+                            other => {
+                                Err(format!("Attribute resource size must be 1-4 only, received '{other}'"))?
+                            }
                         }
                     }
-
-                    
                 }
-                'int' => {
-                    if (attribResource.data.default !== undefined) {
-                        gl.vertexAttribI4iv(activeAttribute.location, attribResource.data.default);
+                AttributeBindingData::Int(val) => {
+                    if let Some([x, y, z, w]) = val.default {
+                        unsafe { gl.vertex_attrib_4_i32(activeAttribute.location, x, y, z, w); }
                     }
-
-                    
                 }
-                'uint' => {
-                    if (attribResource.data.default !== undefined) {
-                        gl.vertexAttribI4uiv(activeAttribute.location, attribResource.data.default);
+                AttributeBindingData::Uint(val) => {
+                    if let Some([x, y, z, w]) = val.default {
+                        unsafe { gl.vertex_attrib_4_u32(activeAttribute.location, x, y, z, w); }
                     }
-
-                    
                 }
-                
             }
         }
 
-        gl.bindVertexArray(runtimeCommand.vertexArrayObject);
+        unsafe { gl.bind_vertex_array(Some(self.vertexArrayObject)); }
 
         cleanup.defer(|| {
-            gl.bindVertexArray(None);
+            unsafe { gl.bind_vertex_array(None); }
         });
 
         // update uniforms at runtime
-        let texture_number = 0; // increment as we associate textures for a shader
+        let mut texture_number = 0; // increment as we associate textures for a shader
+    
+        for (name, activeUniform) in &shader.activeUniforms {
+            let uniformLocation = &activeUniform.location;
+            let uniform = resource.uniforms.get(name).ok_or_else(|| format!("Could not find uniform for '{name}'"))?;
 
-        for (const [name, activeUniform] of runtimeProgram.activeUniforms) {
-            let uniformLocation = activeUniform.location;
-            let uniform = command.uniforms?.[name];
+            match (activeUniform.ty, uniform) {
+                (ActiveUniformType::FLOAT, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Float32(value)) = &localArray.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-            if (uniform === undefined) {
-                throw new Error(`Could not find uniform for '${name}'`);
-            }
-
-            match activeUniform.type {
-                GL::FLOAT => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
-
-                    gl.uniform1fv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_1_f32_slice(Some(uniformLocation), &value); }
                 }
-                GL::FLOAT_VEC2 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_VEC2, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Float32(value)) = &localArray.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniform2fv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_2_f32_slice(Some(uniformLocation), &value); }
                 }
-                GL::FLOAT_VEC3 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_VEC3, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Float32(value)) = &localArray.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniform3fv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_3_f32_slice(Some(uniformLocation), &value); }
                 } 
-                GL::FLOAT_VEC4 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_VEC4, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Float32(value)) = &localArray.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniform4fv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_4_f32_slice(Some(uniformLocation), &value); }
                 }
-                GL::INT => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::INT, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Int32(value)) = &localArray.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                    gl.uniform1iv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_1_i32_slice(Some(uniformLocation), &value); }
                 }
-                GL::INT_VEC2 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::INT_VEC2, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Int32(value)) = &localArray.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                    gl.uniform2iv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_2_i32_slice(Some(uniformLocation), &value); }
                 }
-                GL::INT_VEC3 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::INT_VEC3, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Int32(value)) = &localArray.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                    gl.uniform3iv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_3_i32_slice(Some(uniformLocation), &value); }
                 }
-                GL::INT_VEC4 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::INT_VEC4, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Int32(value)) = &localArray.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                    gl.uniform4iv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_4_i32_slice(Some(uniformLocation), &value); }
                 }
-                GL::UNSIGNED_INT => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::BOOL | ActiveUniformType::UNSIGNED_INT, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Uint32(value)) = &localArray.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                    gl.uniform1uiv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_1_u32_slice(Some(uniformLocation), &value); }
                 }
-                GL::UNSIGNED_INT_VEC2 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::BOOL_VEC2 | ActiveUniformType::UNSIGNED_INT_VEC2, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Uint32(value)) = &localArray.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                    gl.uniform2uiv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_2_u32_slice(Some(uniformLocation), &value); }
                 }
-                GL::UNSIGNED_INT_VEC3 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::BOOL_VEC3 | ActiveUniformType::UNSIGNED_INT_VEC3, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Uint32(value)) = &localArray.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                    gl.uniform3uiv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_3_u32_slice(Some(uniformLocation), &value); }
                 }
-                GL::UNSIGNED_INT_VEC4 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::BOOL_VEC4 | ActiveUniformType::UNSIGNED_INT_VEC4, UniformBinding::LocalArray(localArray)) => {
+                    let Some(LocalArray::Uint32(value)) = &localArray.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                    gl.uniform4uiv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_4_u32_slice(Some(uniformLocation), &value); }
                 }
-                GL::BOOL => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT2, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniform1uiv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_2_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::BOOL_VEC2 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT3, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniform2uiv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_3_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::BOOL_VEC3 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT4, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniform3uiv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_4_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::BOOL_VEC4 => {
-                    if (uniform.type !== 'local_array') throw new Error(`Expected local array for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT2x3, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniform4uiv(uniformLocation, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_2x3_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::FLOAT_MAT2 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT2x4, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniformMatrix2fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_2x4_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::FLOAT_MAT3 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT3x2, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniformMatrix3fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_3x2_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::FLOAT_MAT4 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT3x4, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniformMatrix4fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_3x4_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::FLOAT_MAT2x3 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT4x2, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniformMatrix2x3fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_4x2_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::FLOAT_MAT2x4 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::FLOAT_MAT4x3, UniformBinding::Matrix(matrix)) => {
+                    let Some(LocalArray::Float32(value)) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                    gl.uniformMatrix2x4fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
+                    unsafe { gl.uniform_matrix_4x3_f32_slice(Some(uniformLocation), matrix.transpose, value); }
                 }
-                GL::FLOAT_MAT3x2 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                (ActiveUniformType::SAMPLER_2D |
+                ActiveUniformType::SAMPLER_2D_SHADOW |
+                ActiveUniformType::SAMPLER_2D_ARRAY |
+                ActiveUniformType::SAMPLER_2D_ARRAY_SHADOW |
+                ActiveUniformType::SAMPLER_3D |
+                ActiveUniformType::SAMPLER_CUBE |
+                ActiveUniformType::SAMPLER_CUBE_SHADOW |
+                ActiveUniformType::INT_SAMPLER_2D |
+                ActiveUniformType::INT_SAMPLER_2D_ARRAY |
+                ActiveUniformType::INT_SAMPLER_3D |
+                ActiveUniformType::INT_SAMPLER_CUBE |
+                ActiveUniformType::UNSIGNED_INT_SAMPLER_2D |
+                ActiveUniformType::UNSIGNED_INT_SAMPLER_2D_ARRAY |
+                ActiveUniformType::UNSIGNED_INT_SAMPLER_3D |
+                ActiveUniformType::UNSIGNED_INT_SAMPLER_CUBE, UniformBinding::Sampler(sampler)) => {
+                    // if there is no associated texture then we don't need to do anything with the sampler
+                    let Some(texture) = &sampler.value else {
+                        break;
+                    };
 
-                    gl.uniformMatrix3x2fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
-                }
-                GL::FLOAT_MAT3x4 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                    let texture_unit = *TEXTURE_UNITS.get(texture_number as usize).ok_or_else(|| format!("Invalid texture unit: {texture_number}"))?;
 
-                    gl.uniformMatrix3x4fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
-                }
-                GL::FLOAT_MAT4x2 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                    unsafe { gl.active_texture(texture_unit); }
 
-                    gl.uniformMatrix4x2fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
-                }
-                GL::FLOAT_MAT4x3 => {
-                    if (uniform.type !== 'matrix') throw new Error(`Expected matrix for uniform ${name}`);
-                    let localArray = resources.getLocalArray(uniform.value);
+                    let target = texture.resource.ty.target();
 
-                    gl.uniformMatrix4x3fv(uniformLocation, uniform.transpose, localArray.data, uniform.srcOffset, uniform.srcLength);
-                    
-                }
-                GL::SAMPLER_2D =>
-                GL::SAMPLER_2D_SHADOW =>
-                GL::SAMPLER_2D_ARRAY =>
-                GL::SAMPLER_2D_ARRAY_SHADOW =>
-                GL::SAMPLER_3D =>
-                GL::SAMPLER_CUBE =>
-                GL::SAMPLER_CUBE_SHADOW =>
-                GL::INT_SAMPLER_2D =>
-                GL::INT_SAMPLER_2D_ARRAY =>
-                GL::INT_SAMPLER_3D =>
-                GL::INT_SAMPLER_CUBE =>
-                GL::UNSIGNED_INT_SAMPLER_2D =>
-                GL::UNSIGNED_INT_SAMPLER_2D_ARRAY =>
-                GL::UNSIGNED_INT_SAMPLER_3D =>
-                GL::UNSIGNED_INT_SAMPLER_CUBE => {
-                    if (uniform.type !== 'sampler') throw new Error(`Expected sampler for uniform ${name}`);
+                    unsafe { gl.bind_texture(target, Some(texture.texture)); }
 
-                    let textureResource = resources.getTexture(uniform.value);
-                    let runtimeTexture = runtime.getTexture(uniform.value);
-                    let runtimeSampler = runtimeCommand.samplers.get(name);
+                    cleanup.defer(move || {
+                        unsafe { gl.bind_texture(target, None); }
+                    });
 
-                    /*
-                    if (runtimeSampler === undefined) {
-                        throw new Error(`No sampler found for uniform '${name}'`);
-                    }
-                    */
+                    let Some(sampler) = self.samplers.get(name) else {
+                        Err(format!("Missing sampler for uniform '{name}'"))?
+                    };
 
-                    gl.activeTexture(TEXTURE_UNITS[texture_number]);
+                    unsafe { gl.bind_sampler(texture_number, Some(*sampler)); }
 
-                    match textureResource.type {
-                        "texture2D" => {
-                            gl.bindTexture(GL::TEXTURE_2D, runtimeTexture.texture);
-                            cleanup.defer(|| {
-                                gl.bindTexture(GL::TEXTURE_2D, None);
-                            });
-                            
-                        }
-                        "textureCubemap" =>{
-                            gl.bindTexture(GL::TEXTURE_CUBE_MAP, runtimeTexture.texture);
-                            cleanup.defer(|| {
-                            gl.bindTexture(GL::TEXTURE_CUBE_MAP, None);
-                            });
-                            
-                        }
-                        "texture3D" =>{
-                            gl.bindTexture(GL::TEXTURE_3D, runtimeTexture.texture);
-                            cleanup.defer(|| {
-                                gl.bindTexture(GL::TEXTURE_3D, None);
-                            });
-                            
-                        }
-                        "texture2DArray" =>{
-                            gl.bindTexture(GL::TEXTURE_2D_ARRAY, runtimeTexture.texture);
-                            cleanup.defer(|| {
-                                gl.bindTexture(GL::TEXTURE_2D_ARRAY, None);
-                            });
-                            
-                        }
-                        
-                    }
+                    cleanup.defer(move || {
+                        unsafe { gl.bind_sampler(texture_number, None); }
+                    });
 
-                    if (runtimeSampler !== undefined) {
-                        gl.bindSampler(texture_number, runtimeSampler);
-                        cleanup.defer(|| {
-                            gl.bindSampler(texture_number, None);
-                        });
-                    }
-
-                    gl.uniform1i(uniformLocation, texture_number);
+                    unsafe { gl.uniform_1_i32(Some(uniformLocation), texture_number as i32); }
 
                     texture_number += 1;
-
-                    
                 }
-                
+                _ => {
+                    Err(format!("Incorrect value type provided for uniform {name}"))?
+                }
             }
         }
 
-        if (command.uniformBlocks !== undefined) {
-            for (const [name, uniformBlock] of Object.entries(command.uniformBlocks)) {
-                let activeUniformBlock = runtimeProgram.activeUniformBlocks.get(name);
+        for (name, uniformBlock) in &resource.uniformBlocks {
+            let activeUniformBlock = shader.activeUniformBlocks.get(name).ok_or_else(|| format!("Could not find uniform buffer for '{name}'"))?;
 
-                if (activeUniformBlock === undefined) {
-                    throw new Error(`Could not find uniform buffer for '${name}'`);
-                }
+            let buffer = uniformBlock.buffer.as_ref().map(|buffer| buffer.buffer);
 
-                // TODO: should update the buffer too with local array data if it is the source
-
-                let runtimeBuffer = runtime.getBuffer(uniformBlock.buffer);
-                gl.bindBufferRange(GL::UNIFORM_BUFFER, activeUniformBlock.index, runtimeBuffer.buffer, uniformBlock.offset, uniformBlock.size);
-            }
+            // TODO: should update the buffer too with local array data if it is the source
+            unsafe { gl.bind_buffer_range(GL::UNIFORM_BUFFER, activeUniformBlock.index, buffer, uniformBlock.offset, uniformBlock.size); }
         }
 
-        if (runtimeCommand.transformFeedback !== undefined && command.transformFeedback !== undefined) {
-            gl.bindTransformFeedback(GL::TRANSFORM_FEEDBACK, runtimeCommand.transformFeedback);
-            gl.beginTransformFeedback(command.transformFeedback.mode);
+        if let (Some(transform_feedback), Some(tf_resource)) = (self.transformFeedback, &self.resource.transformFeedback) {
+            unsafe { gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, Some(transform_feedback)); }
+            unsafe { gl.begin_transform_feedback(tf_resource.mode.into()); }
             
             cleanup.defer(|| {
-                gl.endTransformFeedback();
-                gl.bindTransformFeedback(GL::TRANSFORM_FEEDBACK, None);
+                unsafe { gl.end_transform_feedback(); }
+                unsafe { gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, None); }
             });
         }
 
-        if (command.element !== undefined) {
+        if let Some(element) = &resource.element {
             // draw elements since there is an element array buffer specified (assigned in the vertex array objects)
-            if (command.element.start !== undefined && command.element.end !== undefined) {
-                gl.drawRangeElements(command.mode, command.element.start, command.element.end, command.count, command.element.type, command.offset ?? 0);
-            } else {
-                gl.drawElementsInstanced(command.mode, command.count, command.element.type, command.offset ?? 0, command.instanceCount ?? 1);
-            }
+            /*if (resource.element.start !== undefined && resource.element.end !== undefined) {
+                gl.drawRangeElements(resource.mode, resource.element.start, resource.element.end, resource.count, resource.element.type, resource.offset ?? 0);
+            } else {*/
+                unsafe { gl.draw_elements_instanced(resource.mode.into(), resource.count, element.ty.into(), resource.offset.unwrap_or_default(), resource.instanceCount.unwrap_or(1)); }
+            //}
         } else {
-            gl.drawArraysInstanced(command.mode, command.offset ?? 0, command.count, command.instanceCount ?? 1);
+            unsafe { gl.draw_arrays_instanced(resource.mode.into(), resource.offset.unwrap_or_default(), resource.count, resource.instanceCount.unwrap_or(1)); }
         }
-        */
+
+        Ok(())
     }
 }
 

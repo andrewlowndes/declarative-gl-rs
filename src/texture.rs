@@ -358,7 +358,6 @@ pub enum TextureSource {
     TypedArray(Vec<u8>),
 }
 
-
 #[derive(Debug, Clone)]
 pub struct TextureLevelBase {
     pub internalformat: TextureInternalFormat,
@@ -388,7 +387,7 @@ impl TextureLevelBase {
 
         let data = if let Some(source) = &self.source {
             match source {
-                TextureSource::LocalArray(local_array) => Some(local_array.data.as_slice()),
+                TextureSource::LocalArray(local_array) => Some(local_array.as_u8_slice()),
                 TextureSource::TypedArray(items) => Some(items.as_slice()),
             }
         } else {
@@ -553,6 +552,17 @@ pub enum TextureType {
     Texture2DArray(Texture2DArray),
 }
 
+impl TextureType {
+    pub fn target(&self) -> u32 {
+        match self {
+            TextureType::Texture2D(_) => GL::TEXTURE_2D,
+            TextureType::TextureCubeMap(_) => GL::TEXTURE_2D_ARRAY,
+            TextureType::Texture3D(_) => GL::TEXTURE_3D,
+            TextureType::Texture2DArray(_) => GL::TEXTURE_CUBE_MAP,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct CreateTexture {
     pub ty: TextureType,
@@ -587,32 +597,25 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
 
         let texture = unsafe { gl.create_texture()? };
 
+        let target = resource.ty.target();
+
+        unsafe { gl.bind_texture(target, Some(texture)) };
+
+        cleanup.defer(move || {
+            unsafe { gl.bind_texture(target, None) };
+        });
+
         match &resource.ty {
             TextureType::Texture2D(tex) => {
-                unsafe { gl.bind_texture(GL::TEXTURE_2D, Some(texture)) };
-                cleanup.defer(|| {
-                    unsafe { gl.bind_texture(GL::TEXTURE_2D, None) };
-                });
-
                 for (index, level) in tex.base.levels.iter().enumerate() {
                     let (format, data) = level.base.texture_data(1)?;
 
                     set_unpack(gl, level.base.unpack.as_ref());
                     unsafe { gl.tex_image_2d(GL::TEXTURE_2D, index as i32, u32::from(level.base.internalformat) as i32, level.base.width as i32, level.base.height as i32, 0, format.into(), level.base.datatype.into(), data); }
                 }
-
-                if let Some(mipmap_hint) = resource.generate_mipmap.as_ref() {
-                    unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, (*mipmap_hint).into()) };
-                    unsafe { gl.generate_mipmap(GL::TEXTURE_2D) };
-                }
             }
             TextureType::TextureCubeMap(tex) => {
                 // same as texture 2d but for each cube face
-                unsafe { gl.bind_texture(GL::TEXTURE_CUBE_MAP, Some(texture)) };
-                cleanup.defer(|| {
-                    unsafe { gl.bind_texture(GL::TEXTURE_CUBE_MAP, None) };
-                });
-
                 let faces = [
                     (GL::TEXTURE_CUBE_MAP_NEGATIVE_X, &tex.negativeX),
                     (GL::TEXTURE_CUBE_MAP_POSITIVE_X, &tex.positiveX),
@@ -630,48 +633,28 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                         unsafe { gl.tex_image_2d(target, index as i32, u32::from(level.base.internalformat) as i32, level.base.width as i32, level.base.height as i32, 0, format.into(), level.base.datatype.into(), data) };
                     }
                 }
-
-                if let Some(mipmap_hint) = resource.generate_mipmap.as_ref() {
-                    unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, (*mipmap_hint).into()) };
-                    unsafe { gl.generate_mipmap(GL::TEXTURE_CUBE_MAP) };
-                }
             }
             TextureType::Texture3D(tex) => {
-                unsafe { gl.bind_texture(GL::TEXTURE_3D, Some(texture)) };
-                cleanup.defer(|| {
-                    unsafe { gl.bind_texture(GL::TEXTURE_3D, None) };
-                });
-
                 for (index, level) in tex.base.levels.iter().enumerate() {
                     let (format, data) = level.base.texture_data(level.depth as u32)?;
             
                     set_unpack(gl, level.base.unpack.as_ref());
                     unsafe { gl.tex_image_3d(GL::TEXTURE_3D, index as i32, u32::from(level.base.internalformat) as i32, level.base.width as i32, level.base.height as i32, level.depth as i32, 0, format.into(), level.base.datatype.into(), data) };
                 }
-
-                if let Some(mipmap_hint) = resource.generate_mipmap.as_ref() {
-                    unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, (*mipmap_hint).into()) };
-                    unsafe { gl.generate_mipmap(GL::TEXTURE_3D) };
-                }
             }
             TextureType::Texture2DArray(tex) => {
-                unsafe { gl.bind_texture(GL::TEXTURE_2D_ARRAY, Some(texture)) };
-                cleanup.defer(|| {
-                    unsafe { gl.bind_texture(GL::TEXTURE_2D_ARRAY, None) };
-                });
-
                 for (index, level) in tex.base.levels.iter().enumerate() {
                     let (format, data) = level.base.texture_data(level.depth as u32)?;
             
                     set_unpack(gl, level.base.unpack.as_ref());
                     unsafe { gl.tex_image_3d(GL::TEXTURE_2D_ARRAY, index as i32, u32::from(level.base.internalformat) as i32, level.base.width as i32, level.base.height as i32, level.depth as i32, 0, format.into(), level.base.datatype.into(), data) };
                 }
-
-                if let Some(mipmap_hint) = resource.generate_mipmap.as_ref() {
-                    unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, (*mipmap_hint).into()) };
-                    unsafe { gl.generate_mipmap(GL::TEXTURE_2D_ARRAY) };
-                }
             }
+        }
+
+        if let Some(mipmap_hint) = resource.generate_mipmap.as_ref() {
+            unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, (*mipmap_hint).into()) };
+            unsafe { gl.generate_mipmap(target) };
         }
 
         Ok(Self { gl, texture, resource })
@@ -684,12 +667,7 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
         // sampler info is stored outside of textures so only access texture info
         let active = unsafe { gl.is_texture(*texture) };
 
-        let target = match resource.ty {
-            TextureType::Texture2D(_) => GL::TEXTURE_2D,
-            TextureType::TextureCubeMap(_) => GL::TEXTURE_2D_ARRAY,
-            TextureType::Texture3D(_) => GL::TEXTURE_3D,
-            TextureType::Texture2DArray(_) => GL::TEXTURE_CUBE_MAP,
-        };
+        let target = resource.ty.target();
 
         unsafe { gl.bind_texture(target, Some(*texture)) };
         cleanup.defer(move || {
