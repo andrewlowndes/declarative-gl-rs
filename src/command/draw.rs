@@ -1,6 +1,6 @@
 use std::{collections::{HashMap, HashSet}, sync::LazyLock};
 use glow::{self as GL, HasContext};
-use crate::{buffer::Buffer, command::clear, framebuffer::{ColorAttachmentName, DrawBuffer, Framebuffer, DRAW_BUFFERS}, localarray::LocalArray, shader::{ActiveUniformType, Shader, TransformFeedbackBufferMode}, texture::{Texture, TextureType, TEXTURE_UNITS}, utils::DisposableStack};
+use crate::{buffer::Buffer, framebuffer::{ColorAttachmentName, DrawBuffer, Framebuffer, DRAW_BUFFERS}, localarray::LocalArray, shader::{ActiveUniformType, Shader, TransformFeedbackBufferMode}, texture::{Texture, TextureType, TEXTURE_UNITS}, utils::DisposableStack};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -833,8 +833,9 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         Ok(Self { gl, vertexArrayObject, samplers, transformFeedback, resource })
     }
 
-    pub fn run(&self) -> Result<(), Error> {
-        let Self { gl, resource, .. } = self;
+    pub fn run(&mut self) -> Result<(), Error> {
+        let gl = self.gl;
+        let resource = &mut self.resource;
         let mut cleanup = DisposableStack::new();
 
         if let Some(rasterize) = &resource.rasterize {
@@ -978,7 +979,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             });
         }
 
-        let Some(shader) = &self.resource.program else {
+        let Some(shader) = &resource.program else {
             return Ok(());
         };
 
@@ -1246,7 +1247,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             unsafe { gl.bind_buffer_range(GL::UNIFORM_BUFFER, activeUniformBlock.index, buffer, uniformBlock.offset, uniformBlock.size); }
         }
 
-        if let (Some(transform_feedback), Some(tf_resource)) = (self.transformFeedback, &self.resource.transformFeedback) {
+        if let (Some(transform_feedback), Some(tf_resource)) = (self.transformFeedback, &resource.transformFeedback) {
             unsafe { gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, Some(transform_feedback)); }
             unsafe { gl.begin_transform_feedback(tf_resource.mode.into()); }
             

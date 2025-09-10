@@ -20,7 +20,7 @@ impl <'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
          Self { gl, resource }
     }
 
-    pub fn run(&self) -> Result<(), Error> {
+    pub fn run(&mut self) -> Result<(), Error> {
         let Self { gl, resource, .. } = self;
 
         let Some(texture) = &resource.texture else {

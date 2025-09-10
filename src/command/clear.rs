@@ -29,8 +29,9 @@ impl<'a, GLContext: HasContext> Clear<'a, GLContext> {
          Self { gl, resource }
     }
 
-    pub fn run(&self) -> Result<(), Error> {
-        let Self { gl, resource, ..} = self;
+    pub fn run(&mut self) -> Result<(), Error> {
+        let gl = self.gl;
+        let resource = &self.resource;
 
         let framebuffer = resource.framebuffer.as_ref().map(|framebuffer| framebuffer.framebuffer);
         unsafe { gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, framebuffer); }

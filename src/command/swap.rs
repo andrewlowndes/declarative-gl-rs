@@ -5,7 +5,7 @@ pub struct Swap<T> {
 }
 
 impl<T> Swap<T> {
-    pub fn run(&self) -> Result<(), Error> {
+    pub fn run(&mut self) -> Result<(), Error> {
 
         // we need a level of indirection associated to the variables we are storing before we can swap them
         Ok(())
