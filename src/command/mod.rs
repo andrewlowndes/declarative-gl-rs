@@ -1,46 +1,31 @@
-use glow::HasContext;
-
 mod clear;
 mod copy;
 mod draw;
 mod generate_mipmap;
-//mod swap;
+mod swap;
+
+use glow::HasContext;
+use crate::utils::BoxedError;
 
 // run time operations
-#[derive(Debug, Clone)]
 pub enum Command<'a, GLContext: HasContext> {
     Clear(clear::Clear<'a, GLContext>),
     Draw(draw::Draw<'a, GLContext>),
-    //Swap<Resource> // Fast swapping of contents associated to ids for resources
     Copy(copy::Copy<'a, GLContext>),
     GenerateMipmap(generate_mipmap::GenerateMipmap<'a, GLContext>),
-    //Swap(swap::Swap), // swap is now essentially a transmute
+    Swap(swap::Swap<'a, GLContext>),
 }
 
-/*
-pub fn runCommand(runtimeCommand: RuntimeCommand, command: Command, ctx: Context) {
-    match command.command {
-        "clear" => {
-            runCommandClear(command, ctx);
-            
+impl<'a, GLContext: HasContext> Command<'a, GLContext> {
+    pub fn run(&mut self) -> Result<(), BoxedError> {
+        match self {
+            Command::Clear(clear) => clear.run()?,
+            Command::Draw(draw) => draw.run()?,
+            Command::Copy(copy) => copy.run()?,
+            Command::GenerateMipmap(generate_mipmap) => generate_mipmap.run()?,
+            Command::Swap(swap) => swap.run()?,
         }
-        "draw" => {
-            runCommandDraw(runtimeCommand as RuntimeDraw, command, ctx);
-            
-        }
-        "swap" => {
-            runCommandSwap(command, ctx);
-            
-        }
-        "copy" => {
-            runCommandCopy(command, ctx);
-            
-        }
-        "generate_mipmap" => {
-            runCommandGenerateMipmap(command, ctx);
-            
-        }
-        
+
+        Ok(())
     }
 }
-*/

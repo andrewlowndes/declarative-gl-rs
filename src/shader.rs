@@ -1,9 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use glow::{self as GL, HasContext};
+use crate::utils::BoxedError;
 
-type Error = Box<dyn std::error::Error>;
-
-#[derive(Debug, Clone)]
 pub struct ShaderStage {
     pub source: String,
 }
@@ -33,7 +31,7 @@ impl From<u32> for TransformFeedbackBufferMode {
     }
 }
 
-#[derive(Debug, Clone)]
+
 pub struct TransformFeedback {
     pub buffer_mode: TransformFeedbackBufferMode,
     pub varyings: Vec<String>,
@@ -56,7 +54,7 @@ impl From<DerivativeHint> for u32 {
     }
 }
 
-#[derive(Debug, Clone)]
+
 pub struct CreateShader {
     pub vertex_shader: ShaderStage,
     pub fragment_shader: ShaderStage,
@@ -65,12 +63,12 @@ pub struct CreateShader {
 }
 
 
-#[derive(Debug, Clone)]
+
 pub struct ActiveUniformBlock {
     pub index: u32,
 }
 
-#[derive(Debug, Clone)]
+
 pub struct ActiveAttribute {
     pub location: u32,
 }
@@ -214,19 +212,19 @@ impl From<ActiveUniformType> for u32 {
     }
 }
 
-#[derive(Debug, Clone)]
+
 pub struct ActiveUniform<GLContext: HasContext> {
     pub ty: ActiveUniformType,
     pub size: u32,
     pub location: GLContext::UniformLocation,
 }
 
-#[derive(Debug, Clone)]
+
 pub struct ActiveTransformFeedbackVarying {
     pub index: u32,
 }
 
-#[derive(Debug, Clone)]
+
 pub struct Shader<'a, GLContext: HasContext> {
     gl: &'a GLContext,
     pub program: GLContext::Program,
@@ -238,7 +236,7 @@ pub struct Shader<'a, GLContext: HasContext> {
     pub activeTransformFeedback: HashMap<String, ActiveTransformFeedbackVarying>,
 }
 
-#[derive(Debug, Clone)]
+
 pub struct ShaderInfo {
     pub active: bool,
     pub infoLog: String,
@@ -254,7 +252,7 @@ pub struct ShaderInfo {
 }
 
 impl<'a, GLContext: HasContext> Shader<'a, GLContext> {
-    pub fn new(gl: &'a GLContext, resource: CreateShader) -> Result<Self, Error> {
+    pub fn new(gl: &'a GLContext, resource: CreateShader) -> Result<Self, BoxedError> {
         if let Some(derivative_hint) = resource.derivative_hint {
             unsafe { gl.hint(GL::FRAGMENT_SHADER_DERIVATIVE_HINT, derivative_hint.into()) };
         }

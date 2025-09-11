@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 use glow::{self as GL, HasContext};
-use crate::{texture::{Texture, TextureCubeMapFace, TextureType}, utils::DisposableStack};
-
-type Error = Box<dyn std::error::Error>;
+use crate::{texture::{Texture, TextureCubeMapFace, TextureType}, utils::{read_value, BoxedError, DisposableStack, ReadValue}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RenderbufferColorInternalFormat {
@@ -170,27 +168,27 @@ impl From<u32> for RenderbufferInternalFormat {
     }
 }
 
-#[derive(Debug, Clone)]
+
 pub struct RenderbufferColor {
     pub internalformat: RenderbufferColorInternalFormat,
 }
 
-#[derive(Debug, Clone)]
+
 pub struct RenderbufferDepth {
     pub internalformat: RenderbufferDepthInternalFormat,
 }
 
-#[derive(Debug, Clone)]
+
 pub struct RenderbufferStencil {
     pub internalformat: RenderbufferStencilInternalFormat,
 }
 
-#[derive(Debug, Clone)]
+
 pub struct RenderbufferDepthStencil {
     pub internalformat: RenderbufferDepthStencilInternalFormat,
 }
 
-#[derive(Debug, Clone)]
+
 pub enum Renderbuffer {
     Color(RenderbufferColor),
     Depth(RenderbufferDepth),
@@ -318,9 +316,8 @@ pub const ATTACHMENT_NAMES: &[AttachmentName] = &[
     AttachmentName::DEPTH_STENCIL_ATTACHMENT
 ];
 
-#[derive(Debug, Clone)]
 pub struct TextureAttachment<'a, GLContext: HasContext> {
-    pub texture: Option<Texture<'a, GLContext>>,
+    pub texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
     pub level: i32,
     
     // cubemap only
@@ -330,31 +327,26 @@ pub struct TextureAttachment<'a, GLContext: HasContext> {
     pub layer: Option<i32>,
 }
 
-#[derive(Debug, Clone)]
 pub enum ColorAttachment<'a, GLContext: HasContext> {
     Renderbuffer(RenderbufferColor),
     Texture(TextureAttachment<'a, GLContext>),
 }
 
-#[derive(Debug, Clone)]
 pub enum DepthAttachment<'a, GLContext: HasContext> {
     Renderbuffer(RenderbufferDepth),
     Texture(TextureAttachment<'a, GLContext>)
 }
 
-#[derive(Debug, Clone)]
 pub enum StencilAttachment<'a, GLContext: HasContext> {
     Renderbuffer(RenderbufferStencil),
     Texture(TextureAttachment<'a, GLContext>),
 }
 
-#[derive(Debug, Clone)]
 pub enum DepthStencilAttachment<'a, GLContext: HasContext> {
     Renderbuffer(RenderbufferDepthStencil),
     Texture(TextureAttachment<'a, GLContext>),
 }
 
-#[derive(Debug, Clone)]
 pub enum Attachment<'a, GLContext: HasContext> {
     Color(ColorAttachment<'a, GLContext>),
     Depth(DepthAttachment<'a, GLContext>),
@@ -362,24 +354,20 @@ pub enum Attachment<'a, GLContext: HasContext> {
     DepthStencil(DepthStencilAttachment<'a, GLContext>),
 }
 
-#[derive(Debug, Clone)]
 pub struct DepthStencilAttachmentsSeparate<'a, GLContext: HasContext> {
     pub depth: Option<DepthAttachment<'a, GLContext>>,
     pub stencil: Option<StencilAttachment<'a, GLContext>>,
 }
 
-#[derive(Debug, Clone)]
 pub struct DepthStencilAttachmentsCombined<'a, GLContext: HasContext> {
     pub attachment: DepthStencilAttachment<'a, GLContext>,
 }
 
-#[derive(Debug, Clone)]
 pub enum DepthStencilAttachments<'a, GLContext: HasContext> {
     Separate(DepthStencilAttachmentsSeparate<'a, GLContext>),
     Combined(DepthStencilAttachmentsCombined<'a, GLContext>),
 }
 
-#[derive(Debug, Clone)]
 pub struct CreateFramebuffer<'a, GLContext: HasContext> {
     pub color_attachments: Vec<ColorAttachment<'a, GLContext>>,
     pub depth_stencil_attachments: Option<DepthStencilAttachments<'a, GLContext>>,
@@ -388,7 +376,7 @@ pub struct CreateFramebuffer<'a, GLContext: HasContext> {
     pub samples: Option<isize>,
 }
 
-#[derive(Debug, Clone)]
+
 pub struct Framebuffer<'a, GLContext: HasContext> {
     gl: &'a GLContext,
     pub framebuffer: GLContext::Framebuffer,
@@ -517,7 +505,7 @@ pub struct FramebufferInfo {
 }
 
 impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
-    pub fn new(gl: &'a GLContext, resource: CreateFramebuffer<'_, GLContext>) -> Result<Self, Error> {
+    pub fn new(gl: &'a GLContext, resource: CreateFramebuffer<'_, GLContext>) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
         let framebuffer = unsafe { gl.create_framebuffer()? };
@@ -531,7 +519,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
 
         let mut renderbuffers: Vec<GLContext::Renderbuffer> = Vec::new();
 
-        let create_renderbuffer = |name: u32, internalformat: u32| -> Result<GLContext::Renderbuffer, Error> {
+        let create_renderbuffer = |name: u32, internalformat: u32| -> Result<GLContext::Renderbuffer, BoxedError> {
             let renderbuffer = unsafe { gl.create_renderbuffer()? };
             
             unsafe { gl.bind_renderbuffer(GL::RENDERBUFFER, Some(renderbuffer)); }
@@ -547,27 +535,31 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             Ok(renderbuffer)
         };
 
-        let bind_texture = |name: u32, attachment: &TextureAttachment<'_, GLContext>| -> Result<(), Error> {
+        let bind_texture = |name: u32, attachment: &TextureAttachment<'_, GLContext>| -> Result<(), BoxedError> {
             let Some(texture) = &attachment.texture else {
                 return Ok(());
             };
 
-            match texture.resource.ty {
-                TextureType::Texture2D(_) => {
-                    unsafe { gl.framebuffer_texture_2d(GL::FRAMEBUFFER, name, GL::TEXTURE_2D, Some(texture.texture), attachment.level); }
-                },
-                TextureType::TextureCubeMap(_) => {
-                    let Some(face) = attachment.face else {
-                        Err("A face must be specified for cubemap textures attachments")?
-                    };
- 
-                    unsafe { gl.framebuffer_texture_2d(GL::FRAMEBUFFER, name, face.into(), Some(texture.texture), attachment.level); }
-                },
-                TextureType::Texture3D(_) |
-                TextureType::Texture2DArray(_) => {
-                    unsafe { gl.framebuffer_texture_layer(GL::FRAMEBUFFER, name, Some(texture.texture), attachment.level, attachment.layer.unwrap_or_default()); }
-                },
-            }
+            read_value(texture, |texture| {
+                match texture.resource.ty {
+                    TextureType::Texture2D(_) => {
+                        unsafe { gl.framebuffer_texture_2d(GL::FRAMEBUFFER, name, GL::TEXTURE_2D, Some(texture.texture), attachment.level); }
+                    },
+                    TextureType::TextureCubeMap(_) => {
+                        let Some(face) = attachment.face else {
+                            Err("A face must be specified for cubemap textures attachments")?
+                        };
+    
+                        unsafe { gl.framebuffer_texture_2d(GL::FRAMEBUFFER, name, face.into(), Some(texture.texture), attachment.level); }
+                    },
+                    TextureType::Texture3D(_) |
+                    TextureType::Texture2DArray(_) => {
+                        unsafe { gl.framebuffer_texture_layer(GL::FRAMEBUFFER, name, Some(texture.texture), attachment.level, attachment.layer.unwrap_or_default()); }
+                    },
+                }
+
+                Ok(())
+            })?;
 
             Ok(())
         };

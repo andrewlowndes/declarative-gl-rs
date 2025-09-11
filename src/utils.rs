@@ -1,4 +1,4 @@
-use std::fmt::Debug;
+use std::{fmt::Debug, ops::{Deref, DerefMut}};
 use glow::{self as GL, HasContext};
 
 #[derive(Debug, Clone, Copy)]
@@ -21,7 +21,7 @@ impl From<PackAlignment> for i32 {
 }
 
 // Downloads framebuffer contents from the GPU to a CPU array
-#[derive(Debug, Clone)]
+
 pub struct Pack {
     alignment: PackAlignment,
     row_length: i32,
@@ -57,7 +57,7 @@ impl From<UnpackAlignment> for i32 {
     }
 }
 
-#[derive(Debug, Clone)]
+
 pub struct Unpack {
     alignment: Option<UnpackAlignment>,
     row_length: Option<i32>,
@@ -141,16 +141,80 @@ impl<'a> Drop for DisposableStack<'a> {
     }
 }
 
-// A trait for interacting with referenced values managed elsewhere
-pub trait WithValue<T: Debug> {
+pub type BoxedError = Box<dyn std::error::Error>;
+
+// Some generic traits for synchronously borrowing and mutably borrowing values
+// to be used in boxed struct properties to abstract away the implementation
+pub trait ReadValue<T> {
+    type Error;
+
     // to erase the intermediate types and just deal with references we need to pass in functions so guards can be used properly
     // need to use dyn Fn so the trait is dyn-compatible
-    fn with_value(&self, func: &dyn Fn(&T));
+    fn read_value<'f>(&self, func: Box<dyn (FnMut(&T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error>;
 }
 
 // literals can be used directly
-impl<T: Debug> WithValue<T> for T {
-    fn with_value(&self, func: &dyn Fn(&T)) {
-        func(&self)
+impl<T> ReadValue<T> for T {
+    type Error = BoxedError;
+
+    fn read_value<'f>(&self, mut func: Box<dyn (FnMut(&T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
+        func(self)
     }
 }
+
+pub trait WriteValue<T> {
+    type Error;
+
+    // to erase the intermediate types and just deal with references we need to pass in functions so guards can be used properly
+    // need to use dyn Fn so the trait is dyn-compatible
+    fn write_value<'f>(&mut self, func: Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error>;
+}
+
+// literals can be used directly
+impl<T> WriteValue<T> for T {
+    type Error = BoxedError;
+
+    fn write_value<'f>(&mut self, mut func: Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
+        func(self)
+    }
+}
+
+// helper functions so we can do more
+/*
+pub fn read_value<'f, V, R, T, F, S>(val: &V, func: F) -> Result<S, R::Error> where
+    V: Deref<Target = R>,
+    R: ReadValue<T> + ?Sized,
+    F: (Fn(&T) -> Result<S, R::Error>) + 'f
+{
+    let mut result = MaybeUninit::<S>::uninit();
+
+    let result_mut = &mut result;
+
+    val.deref().read_value(Box::new(move |val| {
+        result_mut.write(func(val)?);
+        Ok(())
+    }));
+
+    Ok(unsafe { result.assume_init() })
+}
+*/
+pub fn read_value<'f, V, R, T, F>(val: &V, func: F) -> Result<(), R::Error> where
+    V: Deref<Target = R>,
+    R: ReadValue<T> + ?Sized,
+    F: (FnMut(&T) -> Result<(), BoxedError>) + 'f
+{
+    val.deref().read_value(Box::new(func))
+}
+
+pub fn write_value<'f, V, R, T, F>(val: &mut V, func: F) -> Result<(), R::Error> where
+    V: DerefMut<Target = R>,
+    R: WriteValue<T> + ?Sized,
+    F: (FnMut(&mut T) -> Result<(), BoxedError>) + 'f
+{
+    val.deref_mut().write_value(Box::new(func))
+}
+
+// composition trait to access both methods on a single stored object
+//pub trait RwValue<T, E>: WriteValue<T, Error = E> + ReadValue<T, Error = E> {}
+
+//impl<S, T, E> RwValue<T, E> for S where S: WriteValue<T, Error = E> + ReadValue<T, Error = E> {}

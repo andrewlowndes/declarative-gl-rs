@@ -1,105 +1,51 @@
+use glow::HasContext;
+use crate::{buffer::Buffer, framebuffer::Framebuffer, localarray::LocalArray, shader::Shader, texture::Texture, utils::{write_value, BoxedError, WriteValue}};
 
-pub struct Swap<T> {
-    first: T,
-    second: T,
+pub struct SwapResource<'a, T> {
+    first: Option<Box<dyn WriteValue<T, Error = BoxedError> + 'a>>,
+    second: Option<Box<dyn WriteValue<T, Error = BoxedError> + 'a>>,
 }
 
-impl<T> Swap<T> {
-    pub fn run(&mut self) -> Result<(), Error> {
+impl<'a, T> SwapResource<'a, T> {
+    pub fn run(&mut self) -> Result<(), BoxedError> {
+        // both need to be defined or there is nothing to do
+        let (Some(first), Some(second)) = (self.first.as_mut(), self.second.as_mut()) else {
+            return Ok(());
+        };
 
-        // we need a level of indirection associated to the variables we are storing before we can swap them
+        write_value(first, |first| {
+            write_value(second, |second| {
+                std::mem::swap(first, second);
+
+                Ok(())
+            })?;
+
+            Ok(())
+        })?;
+
         Ok(())
     }
 }
 
-pub fn runCommandSwap(command: Swap<Resource>, { runtime, resources }: Pick<Context, 'runtime' | 'resources'>) {
-    match command.type {
-        "rendering_loop" => {
-            let fromId = command.first as RenderingLoopId;
-            let fromResource = resources.getRenderingLoop(fromId);
-            let fromRuntime = runtime.getRenderingLoop(fromId);
+pub enum Swap<'a, GLContext: HasContext> {
+    Framebuffer(SwapResource<'a, Framebuffer<'a, GLContext>>),
+    Buffer(SwapResource<'a, Buffer<'a, GLContext>>),
+    Texture(SwapResource<'a, Texture<'a, GLContext>>),
+    Shader(SwapResource<'a, Shader<'a, GLContext>>),
+    LocalArray(SwapResource<'a, LocalArray>),
+}
 
-            let toId = command.second as RenderingLoopId;
-            let toResource = resources.getRenderingLoop(toId);
-            let toRuntime = runtime.getRenderingLoop(toId);
-
-            resources.setRenderingLoop(fromId, toResource);
-            runtime.setRenderingLoop(fromId, toRuntime);
-            resources.setRenderingLoop(toId, fromResource);
-            runtime.setRenderingLoop(toId, fromRuntime);
-            
+impl<'a, GLContext: HasContext> Swap<'a, GLContext> {
+    pub fn run(&mut self) -> Result<(), BoxedError> {
+        match self {
+            Swap::Framebuffer(resource) => resource.run()?,
+            Swap::Buffer(resource) => resource.run()?,
+            Swap::Texture(resource) => resource.run()?,
+            Swap::Shader(resource) => resource.run()?,
+            Swap::LocalArray(resource) => resource.run()?,
         }
-        "buffer" => {
-            let fromId = command.first as BufferId;
-            let fromResource = resources.getBuffer(fromId);
-            let fromRuntime = runtime.getBuffer(fromId);
 
-            let toId = command.second as BufferId;
-            let toResource = resources.getBuffer(toId);
-            let toRuntime = runtime.getBuffer(toId);
-
-            resources.setBuffer(fromId, toResource);
-            runtime.setBuffer(fromId, toRuntime);
-            resources.setBuffer(toId, fromResource);
-            runtime.setBuffer(toId, fromRuntime);
-            
-        }
-        "framebuffer" => {
-            let fromId = command.first as FramebufferId;
-            let fromResource = resources.getFramebuffer(fromId);
-            let fromRuntime = runtime.getFramebuffer(fromId);
-
-            let toId = command.second as FramebufferId;
-            let toResource = resources.getFramebuffer(toId);
-            let toRuntime = runtime.getFramebuffer(toId);
-
-            resources.setFramebuffer(fromId, toResource);
-            runtime.setFramebuffer(fromId, toRuntime);
-            resources.setFramebuffer(toId, fromResource);
-            runtime.setFramebuffer(toId, fromRuntime);
-            
-        }
-        "shader" => {
-            let fromId = command.first as ProgramId;
-            let fromResource = resources.getProgram(fromId);
-            let fromRuntime = runtime.getProgram(fromId);
-
-            let toId = command.second as ProgramId;
-            let toResource = resources.getProgram(toId);
-            let toRuntime = runtime.getProgram(toId);
-
-            resources.setProgram(fromId, toResource);
-            runtime.setProgram(fromId, toRuntime);
-            resources.setProgram(toId, fromResource);
-            runtime.setProgram(toId, fromRuntime);
-            
-        }
-        "texture" => {
-            let fromId = command.first as TextureId;
-            let fromResource = resources.getTexture(fromId);
-            let fromRuntime = runtime.getTexture(fromId);
-
-            let toId = command.second as TextureId;
-            let toResource = resources.getTexture(toId);
-            let toRuntime = runtime.getTexture(toId);
-
-            resources.setTexture(fromId, toResource);
-            runtime.setTexture(fromId, toRuntime);
-            resources.setTexture(toId, fromResource);
-            runtime.setTexture(toId, fromRuntime);
-            
-        }
-        "local_array" => {
-            let fromId = command.first as LocalArrayId;
-            let fromResource = resources.getLocalArray(fromId);
-
-            let toId = command.second as LocalArrayId;
-            let toResource = resources.getLocalArray(toId);
-
-            resources.setLocalArray(fromId, toResource);
-            resources.setLocalArray(toId, fromResource);
-            
-        }
-        
+        // we need a level of indirection associated to the variables we are storing before we can swap them
+        Ok(())
     }
 }

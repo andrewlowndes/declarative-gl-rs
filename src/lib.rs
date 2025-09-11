@@ -10,7 +10,7 @@ mod utils;
 //use crate::{buffer::Buffer, localarray::LocalArray};
 use derive_more::Deref;
 use derive_where::derive_where;
-use std::{collections::HashMap, marker::PhantomData};
+use std::marker::PhantomData;
 
 // all ids can be detached at any time so we should compensate for that
 #[derive_where(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -39,17 +39,13 @@ impl<R> Id<R> {
 
 pub struct Context<GLContext: glow::HasContext> {
     gl: GLContext,
-    //extColorBufferFloat: EXT_color_buffer_float,
-    //extTextureFilterAnisotropic: EXT_texture_filter_anisotropic,
-    //oesDrawBuffersIndexed: OES_draw_buffers_indexed,
-    //oesTextureFloatLinear: OES_texture_float_linear,
-    //buffers: HashMap<BufferId, Buffer<'a, GLContext>>,
+    // buffers: HashMap<BufferId, Buffer<'a, GLContext>>,
     // framebuffers: HashMap<FramebufferId, Framebuffer>,
     // programs: HashMap<ProgramId, ShaderProgram>,
     // textures: HashMap<TextureId, Texture>,
     // renderingLoops: HashMap<RenderingLoopId, RenderingLoop>,
-    //local_arrays: HashMap<LocalArrayId, LocalArray>,
-    //next_id: u32,
+    // local_arrays: HashMap<LocalArrayId, LocalArray>,
+    // next_id: u32,
 }
 
 // resources have dependencies on each other so must be created in a specific order:

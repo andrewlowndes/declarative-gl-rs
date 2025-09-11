@@ -1,7 +1,5 @@
-use crate::{localarray::LocalArray, utils::DisposableStack};
+use crate::{localarray::LocalArray, utils::{read_value, BoxedError, DisposableStack, ReadValue}};
 use glow::{self as GL, HasContext};
-
-type Error = Box<dyn std::error::Error>;
 
 // TODO: infer the usage for the buffer based on it's references
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,25 +48,23 @@ impl From<u32> for BufferUsage {
     }
 }
 
-/*#[derive(Debug, Clone)]
+/*
 pub struct BufferSource {
     pub data: LocalArray,
     //pub offset: u32,
     //pub length: Option<u32>,
 }*/
 
-#[derive(Debug, Clone)]
-pub struct CreateBuffer {
-    pub source: Option<LocalArray>,
+pub struct CreateBuffer<'a> {
+    pub source: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
     pub size: Option<i32>,
     pub usage: BufferUsage,
 }
 
-#[derive(Debug, Clone)]
 pub struct Buffer<'a, GLContext: HasContext> {
     gl: &'a GLContext,
     pub buffer: GLContext::Buffer,
-    pub resource: CreateBuffer,
+    pub resource: CreateBuffer<'a>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,8 +77,8 @@ pub struct BufferInfo {
 impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
     pub fn new(
         gl: &'a GLContext,
-        resource: CreateBuffer,
-    ) -> Result<Self, Error> {
+        resource: CreateBuffer<'a>,
+    ) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
         let buffer = unsafe { gl.create_buffer()? };
 
@@ -92,13 +88,17 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
         });
 
         if let Some(source) = &resource.source {
-            unsafe {
-                gl.buffer_data_u8_slice(
-                    GL::ARRAY_BUFFER,
-                    source.as_u8_slice(),
-                    resource.usage.into(),
-                );
-            }
+            read_value(source, |value| {
+                unsafe {
+                    gl.buffer_data_u8_slice(
+                        GL::ARRAY_BUFFER,
+                        value.as_u8_slice(),
+                        resource.usage.into(),
+                    );
+                }
+
+                Ok(())
+            })?;
         } else {
             unsafe {
                 gl.buffer_data_size(GL::ARRAY_BUFFER, resource.size.unwrap_or_default(), resource.usage.into());
@@ -112,7 +112,7 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
         })
     }
 
-    pub fn info(&self) -> Result<BufferInfo, Error> {
+    pub fn info(&self) -> Result<BufferInfo, BoxedError> {
         let Self { gl, buffer, .. } = self;
         let mut cleanup = DisposableStack::new();
 
@@ -141,4 +141,3 @@ impl<'a, GLContext: HasContext> Drop for Buffer<'a, GLContext> {
         unsafe { self.gl.delete_buffer(self.buffer) };
     }
 }
-
