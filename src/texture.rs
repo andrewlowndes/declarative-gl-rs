@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use crate::{
-    constants::texture::{
+    constants::{
         MipmapHint, TEXTURE_FORMAT_MAPPING, TextureCubeMapFace, TextureDataType, TextureFormat,
         TextureInternalFormat,
     },
@@ -8,17 +10,13 @@ use crate::{
 };
 use glow::{self as GL, HasContext, PixelUnpackData};
 
-pub struct ByteSizeMapKey {
-    pub format: TextureFormat,
-    pub ty: TextureDataType,
-}
-
 pub enum TextureSource<'a> {
     LocalArray(Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>),
     //Image(TexImageSource),
     TypedArray(Vec<u8>),
 }
 
+#[derive(Default)]
 pub struct TextureLevelBase<'a> {
     pub internalformat: TextureInternalFormat,
     //pub format: TextureFormat, // infer the format from the internal format
@@ -103,27 +101,33 @@ impl<'a> TextureLevelBase<'a> {
     }
 }
 
+#[derive(Default)]
 pub struct Texture2DLevel<'a> {
     pub base: TextureLevelBase<'a>,
 }
 
+#[derive(Default)]
 pub struct Texture2DBase<'a> {
     pub levels: Vec<Texture2DLevel<'a>>,
 }
 
+#[derive(Default)]
 pub struct Texture3DLevel<'a> {
     pub base: TextureLevelBase<'a>,
     pub depth: isize,
 }
 
+#[derive(Default)]
 pub struct Texture3DBase<'a> {
     pub levels: Vec<Texture3DLevel<'a>>,
 }
 
+#[derive(Default)]
 pub struct Texture2D<'a> {
     pub base: Texture2DBase<'a>,
 }
 
+#[derive(Default)]
 pub struct TextureCubeMap<'a> {
     pub positive_x: Texture2DBase<'a>,
     pub negative_x: Texture2DBase<'a>,
@@ -146,10 +150,12 @@ impl<'a> TextureCubeMap<'a> {
     }
 }
 
+#[derive(Default)]
 pub struct Texture3D<'a> {
     pub base: Texture3DBase<'a>,
 }
 
+#[derive(Default)]
 pub struct Texture2DArray<'a> {
     pub base: Texture3DBase<'a>,
 }
@@ -159,6 +165,12 @@ pub enum TextureType<'a> {
     TextureCubeMap(TextureCubeMap<'a>),
     Texture3D(Texture3D<'a>),
     Texture2DArray(Texture2DArray<'a>),
+}
+
+impl<'a> Default for TextureType<'a> {
+    fn default() -> Self {
+        Self::Texture2D(Default::default())
+    }
 }
 
 impl<'a> TextureType<'a> {
@@ -172,23 +184,19 @@ impl<'a> TextureType<'a> {
     }
 }
 
+#[derive(Default)]
 pub struct CreateTexture<'a> {
     pub ty: TextureType<'a>,
     pub generate_mipmap: Option<MipmapHint>,
 }
 
 pub struct Texture<'a, GLContext: HasContext> {
-    gl: &'a GLContext,
+    gl: Arc<GLContext>,
     pub texture: GLContext::Texture,
     pub resource: CreateTexture<'a>,
 }
 
-pub enum TextureDataFormat {
-    ArrayBuffer(Vec<u8>),
-    //ImageSource(TexImageSource),
-    None,
-}
-
+#[derive(Default)]
 pub struct TextureInfo {
     pub active: bool,
     pub base_level: i32,
@@ -198,7 +206,7 @@ pub struct TextureInfo {
 }
 
 impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
-    pub fn new(gl: &'a GLContext, resource: CreateTexture<'a>) -> Result<Self, BoxedError> {
+    pub fn new(gl: Arc<GLContext>, resource: CreateTexture<'a>) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
         let texture = unsafe { gl.create_texture()? };
@@ -207,14 +215,16 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
 
         unsafe { gl.bind_texture(target, Some(texture)) };
 
+        let cleanup_gl = Arc::clone(&gl);
+
         cleanup.defer(move || {
-            unsafe { gl.bind_texture(target, None) };
+            unsafe { cleanup_gl.bind_texture(target, None) };
         });
 
         match &resource.ty {
             TextureType::Texture2D(tex) => {
                 for (index, level) in tex.base.levels.iter().enumerate() {
-                    set_unpack(gl, level.base.unpack.as_ref());
+                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
 
                     level.base.texture_data(1, |format, data| unsafe {
                         gl.tex_image_2d(
@@ -244,7 +254,7 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
 
                 for (target, base) in faces {
                     for (index, level) in base.levels.iter().enumerate() {
-                        set_unpack(gl, level.base.unpack.as_ref());
+                        set_unpack(gl.as_ref(), level.base.unpack.as_ref());
 
                         level.base.texture_data(1, |format, data| {
                             unsafe {
@@ -266,7 +276,7 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
             }
             TextureType::Texture3D(tex) => {
                 for (index, level) in tex.base.levels.iter().enumerate() {
-                    set_unpack(gl, level.base.unpack.as_ref());
+                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
 
                     level
                         .base
@@ -290,7 +300,7 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
             }
             TextureType::Texture2DArray(tex) => {
                 for (index, level) in tex.base.levels.iter().enumerate() {
-                    set_unpack(gl, level.base.unpack.as_ref());
+                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
 
                     level
                         .base

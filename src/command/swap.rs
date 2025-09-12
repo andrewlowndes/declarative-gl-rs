@@ -13,6 +13,15 @@ pub struct SwapResource<'a, T> {
     second: Option<Box<dyn WriteValue<T, Error = BoxedError> + 'a>>,
 }
 
+impl<'a, T> Default for SwapResource<'a, T> {
+    fn default() -> Self {
+        Self {
+            first: Default::default(),
+            second: Default::default(),
+        }
+    }
+}
+
 impl<'a, T> SwapResource<'a, T> {
     pub fn run(&mut self) -> Result<(), BoxedError> {
         // both need to be defined or there is nothing to do
@@ -35,10 +44,10 @@ impl<'a, T> SwapResource<'a, T> {
 }
 
 pub enum Swap<'a, GLContext: HasContext> {
-    Framebuffer(SwapResource<'a, Framebuffer<'a, GLContext>>),
+    Framebuffer(SwapResource<'a, Framebuffer<GLContext>>),
     Buffer(SwapResource<'a, Buffer<'a, GLContext>>),
     Texture(SwapResource<'a, Texture<'a, GLContext>>),
-    Shader(SwapResource<'a, Shader<'a, GLContext>>),
+    Shader(SwapResource<'a, Shader<GLContext>>),
     LocalArray(SwapResource<'a, LocalArray>),
 }
 

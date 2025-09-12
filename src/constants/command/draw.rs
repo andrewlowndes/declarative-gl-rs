@@ -1,6 +1,6 @@
 use glow as GL;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum StencilFunc {
     Never,
     Less,
@@ -9,6 +9,7 @@ pub enum StencilFunc {
     Greater,
     Notequal,
     Gequal,
+    #[default]
     Always,
 }
 
@@ -27,8 +28,9 @@ impl From<StencilFunc> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum StencilOp {
+    #[default]
     Keep,
     Zero,
     Replace,
@@ -54,9 +56,10 @@ impl From<StencilOp> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum DepthFunc {
     Never,
+    #[default]
     Less,
     Equal,
     Lequal,
@@ -81,9 +84,10 @@ impl From<DepthFunc> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FrontFace {
     Clockwise,
+    #[default]
     CounterClockwise,
 }
 
@@ -96,9 +100,10 @@ impl From<FrontFace> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum CullFaceMode {
     Front,
+    #[default]
     Back,
     FrontAndBack,
 }
@@ -113,7 +118,7 @@ impl From<CullFaceMode> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum DrawMode {
     Points,
     LineStrip,
@@ -121,6 +126,7 @@ pub enum DrawMode {
     Lines,
     TriangleStrip,
     TriangleFan,
+    #[default]
     Triangles,
 }
 
@@ -138,8 +144,9 @@ impl From<DrawMode> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BlendEquation {
+    #[default]
     FuncAdd,
     FuncSubtract,
     FuncReverseSubtract,
@@ -159,9 +166,10 @@ impl From<BlendEquation> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BlendFactor {
     Zero,
+    #[default]
     One,
     SrcColor,
     OneMinusSrcColor,
@@ -200,12 +208,13 @@ impl From<BlendFactor> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AttributeBindingFloatType {
     Byte,
     Short,
     UnsignedByte,
     UnsignedShort,
+    #[default]
     Float,
     HalfFloat,
     Int,
@@ -231,10 +240,11 @@ impl From<AttributeBindingFloatType> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AttributeBindingIntType {
     Byte,
     Short,
+    #[default]
     Int,
 }
 
@@ -248,10 +258,11 @@ impl From<AttributeBindingIntType> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AttributeBindingUintType {
     Byte,
     Short,
+    #[default]
     Int,
 }
 
@@ -265,8 +276,9 @@ impl From<AttributeBindingUintType> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SamplerMagFilter {
+    #[default]
     Linear,
     Nearest,
 }
@@ -280,13 +292,14 @@ impl From<SamplerMagFilter> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SamplerMinFilter {
     Linear,
     Nearest,
     NearestMipmapNearest,
     LinearMipmapNearest,
     NearestMipmapLinear,
+    #[default]
     LinearMipmapLinear,
 }
 
@@ -310,8 +323,9 @@ pub const SAMPLER_MIPMAP_MIN_FILTERS: &[SamplerMinFilter] = &[
     SamplerMinFilter::LinearMipmapLinear,
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextureWrap {
+    #[default]
     Repeat,
     ClampToEdge,
     MirroredRepeat,
@@ -327,8 +341,9 @@ impl From<TextureWrap> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextureCompareFunc {
+    #[default]
     LessOrEqual,
     GreaterOrEqual,
     Less,
@@ -354,8 +369,9 @@ impl From<TextureCompareFunc> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextureCompareMode {
+    #[default]
     None,
     CompareRefToTexture,
 }
@@ -369,9 +385,10 @@ impl From<TextureCompareMode> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ElementType {
     Byte,
+    #[default]
     Short,
     Int,
 }
@@ -386,10 +403,11 @@ impl From<ElementType> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum DrawTransformFeedbackMode {
     Points,
     Lines,
+    #[default]
     Triangles,
 }
 

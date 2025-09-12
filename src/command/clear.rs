@@ -1,34 +1,49 @@
+use std::sync::Arc;
+
 use crate::{
     framebuffer::Framebuffer,
     utils::{BoxedError, DisposableStack, ReadValue, read_value},
 };
 use glow::{self as GL, HasContext};
 
+#[derive(Default)]
 pub struct ClearColor {
     pub draw_buffer: u32,
     pub color: Vec<f32>, // varys based on the data type of the buffer
 }
 
 pub struct CreateClear<'a, GLContext: HasContext> {
-    pub framebuffer: Option<Box<dyn ReadValue<Framebuffer<'a, GLContext>, Error = BoxedError>>>,
+    pub framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
     pub color_attachments: Option<Vec<ClearColor>>,
     pub clear_depth: Option<f32>,
     pub clear_stencil: Option<i32>,
     pub clear_depth_stencil: Option<(f32, i32)>,
 }
 
+impl<'a, GLContext: HasContext> Default for CreateClear<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            framebuffer: Default::default(),
+            color_attachments: Default::default(),
+            clear_depth: Default::default(),
+            clear_stencil: Default::default(),
+            clear_depth_stencil: Default::default(),
+        }
+    }
+}
+
 pub struct Clear<'a, GLContext: HasContext> {
-    gl: &'a GLContext,
+    gl: Arc<GLContext>,
     pub resource: CreateClear<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> Clear<'a, GLContext> {
-    pub fn new(gl: &'a GLContext, resource: CreateClear<'a, GLContext>) -> Self {
+    pub fn new(gl: Arc<GLContext>, resource: CreateClear<'a, GLContext>) -> Self {
         Self { gl, resource }
     }
 
     pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = self.gl;
+        let gl = &self.gl;
         let resource = &self.resource;
         let mut cleanup = DisposableStack::new();
 

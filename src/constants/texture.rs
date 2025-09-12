@@ -2,8 +2,9 @@ use std::{collections::HashMap, sync::LazyLock};
 
 use glow as GL;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextureInternalFormat {
+    #[default]
     Rgba,
     Rgb,
     LuminanceAlpha,
@@ -131,9 +132,10 @@ impl From<TextureInternalFormat> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextureFormat {
     Rgb,
+    #[default]
     Rgba,
     LuminanceAlpha,
     Luminance,
@@ -168,8 +170,9 @@ impl From<TextureFormat> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextureDataType {
+    #[default]
     UnsignedByte,
     UnsignedShort565,
     UnsignedShort4444,
@@ -328,6 +331,7 @@ pub static BYTE_SIZE_MAPPING: LazyLock<HashMap<(TextureFormat, TextureDataType),
         ])
     });
 
+#[derive(Default)]
 pub struct ValidFormatMapping {
     pub format: TextureFormat,
     pub types: Vec<TextureDataType>,
@@ -897,8 +901,9 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
         ])
     });
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextureCubeMapFace {
+    #[default]
     PositiveX,
     NegativeX,
     PositiveY,
@@ -953,10 +958,11 @@ pub const TEXTURE_UNITS: &[u32] = &[
     GL::TEXTURE15,
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum MipmapHint {
     Fastest,
     Nicest,
+    #[default]
     DontCare,
 }
 

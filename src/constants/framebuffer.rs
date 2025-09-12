@@ -1,6 +1,6 @@
 use glow as GL;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RenderbufferColorInternalFormat {
     R8,
     R8ui,
@@ -17,6 +17,7 @@ pub enum RenderbufferColorInternalFormat {
     Rg32ui,
     Rg32i,
     Rgb8,
+    #[default]
     Rgba8,
     Srgb8Alpha8,
     Rgba4,
@@ -67,9 +68,10 @@ impl From<RenderbufferColorInternalFormat> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RenderbufferDepthInternalFormat {
     DepthComponent16,
+    #[default]
     DepthComponent24,
     DepthComponent32f,
 }
@@ -84,8 +86,9 @@ impl From<RenderbufferDepthInternalFormat> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RenderbufferStencilInternalFormat {
+    #[default]
     StencilIndex8,
 }
 
@@ -97,9 +100,10 @@ impl From<RenderbufferStencilInternalFormat> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RenderbufferDepthStencilInternalFormat {
     DepthStencil,
+    #[default]
     Depth24Stencil8,
     Depth32fStencil8,
 }
@@ -120,6 +124,12 @@ pub enum RenderbufferInternalFormat {
     Depth(RenderbufferDepthInternalFormat),
     Stencil(RenderbufferStencilInternalFormat),
     DepthStencil(RenderbufferDepthStencilInternalFormat),
+}
+
+impl Default for RenderbufferInternalFormat {
+    fn default() -> Self {
+        Self::Color(Default::default())
+    }
 }
 
 impl From<u32> for RenderbufferInternalFormat {
@@ -205,8 +215,9 @@ impl From<u32> for RenderbufferInternalFormat {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ColorAttachmentName {
+    #[default]
     ColorAttachment0,
     ColorAttachment1,
     ColorAttachment2,
@@ -256,6 +267,12 @@ pub enum AttachmentName {
     DepthStencilAttachment,
 }
 
+impl Default for AttachmentName {
+    fn default() -> Self {
+        Self::Color(Default::default())
+    }
+}
+
 impl From<AttachmentName> for u32 {
     fn from(value: AttachmentName) -> Self {
         match value {
@@ -267,8 +284,9 @@ impl From<AttachmentName> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum DrawBuffer {
+    #[default]
     Back,
     None,
     Color(ColorAttachmentName),
@@ -325,12 +343,13 @@ pub const ATTACHMENT_NAMES: &[AttachmentName] = &[
     AttachmentName::DepthStencilAttachment,
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FramebufferStatus {
     Complete,
     IncompleteAttachment,
     IncompleteMissingAttachment,
     IncompleteDimensions,
+    #[default]
     Unsupported,
     IncompleteMultisample,
 }
@@ -351,10 +370,11 @@ impl From<u32> for FramebufferStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AttachmentObjectType {
     Texture,
     Renderbuffer,
+    #[default]
     None,
 }
 
@@ -369,10 +389,11 @@ impl From<u32> for AttachmentObjectType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AttachmentComponentType {
     Float,
     Int,
+    #[default]
     UnsignedInt,
     SignedNormalized,
     UnsignedNormalized,
@@ -391,8 +412,9 @@ impl From<u32> for AttachmentComponentType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AttachmentColorEncoding {
+    #[default]
     Linear,
     Srgb,
 }

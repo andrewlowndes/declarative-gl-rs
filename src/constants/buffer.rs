@@ -1,8 +1,9 @@
 use glow as GL;
 
 // TODO: infer the usage for the buffer based on it's references
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BufferUsage {
+    #[default]
     StaticDraw,
     DynamicDraw,
     StreamDraw,

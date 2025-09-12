@@ -109,15 +109,14 @@ pub fn set_unpack<GLContext: HasContext>(gl: &GLContext, unpack: Option<&Unpack>
 
 // generic one-use functions that can be created and pushed onto a stack for cleanup
 // note: may be quicker to implement some 'cleanup' functions wrapping each function instead of having a variable array
+#[derive(Default)]
 pub struct DisposableStack<'a> {
     cleanup: Vec<Box<dyn FnOnce() + 'a>>,
 }
 
 impl<'a> DisposableStack<'a> {
     pub fn new() -> Self {
-        Self {
-            cleanup: Vec::new(),
-        }
+        Self::default()
     }
 
     pub fn defer(&mut self, func: impl FnOnce() + 'a) {

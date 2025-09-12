@@ -1,9 +1,10 @@
 use crate::{
-    constants::buffer::BufferUsage,
+    constants::BufferUsage,
     local_array::LocalArray,
     utils::{BoxedError, DisposableStack, ReadValue, read_value},
 };
 use glow::{self as GL, HasContext};
+use std::sync::Arc;
 
 /*
 pub struct BufferSource {
@@ -12,6 +13,7 @@ pub struct BufferSource {
     //pub length: Option<u32>,
 }*/
 
+#[derive(Default)]
 pub struct CreateBuffer<'a> {
     pub source: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
     pub size: Option<i32>,
@@ -19,12 +21,12 @@ pub struct CreateBuffer<'a> {
 }
 
 pub struct Buffer<'a, GLContext: HasContext> {
-    gl: &'a GLContext,
+    gl: Arc<GLContext>,
     pub buffer: GLContext::Buffer,
     pub resource: CreateBuffer<'a>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BufferInfo {
     pub active: bool,
     pub size: i32,
@@ -32,11 +34,12 @@ pub struct BufferInfo {
 }
 
 impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
-    pub fn new(gl: &'a GLContext, resource: CreateBuffer<'a>) -> Result<Self, BoxedError> {
+    pub fn new(gl: Arc<GLContext>, resource: CreateBuffer<'a>) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
         let buffer = unsafe { gl.create_buffer()? };
 
         unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, Some(buffer)) };
+
         cleanup.defer(|| {
             unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, None) };
         });
@@ -64,7 +67,7 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
         }
 
         Ok(Self {
-            gl,
+            gl: Arc::clone(&gl),
             buffer,
             resource,
         })

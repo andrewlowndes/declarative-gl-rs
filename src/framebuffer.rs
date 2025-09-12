@@ -1,31 +1,32 @@
 use crate::{
     constants::{
-        framebuffer::{
-            ATTACHMENT_NAMES, AttachmentColorEncoding, AttachmentComponentType, AttachmentName,
-            AttachmentObjectType, DRAW_BUFFERS, FramebufferStatus, RenderbufferColorInternalFormat,
-            RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat,
-            RenderbufferInternalFormat, RenderbufferStencilInternalFormat,
-        },
-        texture::TextureCubeMapFace,
+        ATTACHMENT_NAMES, AttachmentColorEncoding, AttachmentComponentType, AttachmentName,
+        AttachmentObjectType, DRAW_BUFFERS, FramebufferStatus, RenderbufferColorInternalFormat,
+        RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat,
+        RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace,
     },
     texture::{Texture, TextureType},
     utils::{BoxedError, DisposableStack, ReadValue, read_value},
 };
 use glow::{self as GL, HasContext};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
+#[derive(Default)]
 pub struct RenderbufferColor {
     pub internal_format: RenderbufferColorInternalFormat,
 }
 
+#[derive(Default)]
 pub struct RenderbufferDepth {
     pub internal_format: RenderbufferDepthInternalFormat,
 }
 
+#[derive(Default)]
 pub struct RenderbufferStencil {
     pub internal_format: RenderbufferStencilInternalFormat,
 }
 
+#[derive(Default)]
 pub struct RenderbufferDepthStencil {
     pub internal_format: RenderbufferDepthStencilInternalFormat,
 }
@@ -46,6 +47,17 @@ pub struct TextureAttachment<'a, GLContext: HasContext> {
 
     // texture 2d array / 3d only
     pub layer: Option<i32>,
+}
+
+impl<'a, GLContext: HasContext> Default for TextureAttachment<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            texture: Default::default(),
+            level: Default::default(),
+            face: Default::default(),
+            layer: Default::default(),
+        }
+    }
 }
 
 pub enum ColorAttachment<'a, GLContext: HasContext> {
@@ -80,6 +92,15 @@ pub struct DepthStencilAttachmentsSeparate<'a, GLContext: HasContext> {
     pub stencil: Option<StencilAttachment<'a, GLContext>>,
 }
 
+impl<'a, GLContext: HasContext> Default for DepthStencilAttachmentsSeparate<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            depth: Default::default(),
+            stencil: Default::default(),
+        }
+    }
+}
+
 pub struct DepthStencilAttachmentsCombined<'a, GLContext: HasContext> {
     pub attachment: DepthStencilAttachment<'a, GLContext>,
 }
@@ -97,8 +118,20 @@ pub struct CreateFramebuffer<'a, GLContext: HasContext> {
     pub samples: Option<isize>,
 }
 
-pub struct Framebuffer<'a, GLContext: HasContext> {
-    gl: &'a GLContext,
+impl<'a, GLContext: HasContext> Default for CreateFramebuffer<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            color_attachments: Default::default(),
+            depth_stencil_attachments: Default::default(),
+            width: Default::default(),
+            height: Default::default(),
+            samples: Default::default(),
+        }
+    }
+}
+
+pub struct Framebuffer<GLContext: HasContext> {
+    gl: Arc<GLContext>,
     pub framebuffer: GLContext::Framebuffer,
     pub renderbuffers: Vec<GLContext::Renderbuffer>,
 }
@@ -143,9 +176,9 @@ pub struct FramebufferInfo {
     pub renderbuffers: Vec<RenderbufferInfo>,
 }
 
-impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
+impl<GLContext: HasContext> Framebuffer<GLContext> {
     pub fn new(
-        gl: &'a GLContext,
+        gl: Arc<GLContext>,
         resource: CreateFramebuffer<'_, GLContext>,
     ) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
@@ -325,7 +358,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
         }
 
         Ok(Self {
-            gl,
+            gl: Arc::clone(&gl),
             framebuffer,
             renderbuffers,
         })
@@ -531,7 +564,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
     }
 }
 
-impl<'a, GLContext: HasContext> Drop for Framebuffer<'a, GLContext> {
+impl<GLContext: HasContext> Drop for Framebuffer<GLContext> {
     fn drop(&mut self) {
         for renderbuffer in self.renderbuffers.drain(..) {
             unsafe { self.gl.delete_renderbuffer(renderbuffer) };

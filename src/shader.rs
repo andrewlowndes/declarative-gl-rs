@@ -1,19 +1,25 @@
 use crate::{
-    constants::shader::{ActiveUniformType, DerivativeHint, TransformFeedbackBufferMode},
+    constants::{ActiveUniformType, DerivativeHint, TransformFeedbackBufferMode},
     utils::BoxedError,
 };
 use glow::{self as GL, HasContext};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
+#[derive(Default)]
 pub struct ShaderStage {
     pub source: String,
 }
 
+#[derive(Default)]
 pub struct TransformFeedback {
     pub buffer_mode: TransformFeedbackBufferMode,
     pub varyings: Vec<String>,
 }
 
+#[derive(Default)]
 pub struct CreateShader {
     pub vertex_shader: ShaderStage,
     pub fragment_shader: ShaderStage,
@@ -39,8 +45,8 @@ pub struct ActiveTransformFeedbackVarying {
     pub index: u32,
 }
 
-pub struct Shader<'a, GLContext: HasContext> {
-    gl: &'a GLContext,
+pub struct Shader<GLContext: HasContext> {
+    gl: Arc<GLContext>,
     pub program: GLContext::Program,
     pub resource: CreateShader,
 
@@ -50,6 +56,7 @@ pub struct Shader<'a, GLContext: HasContext> {
     pub active_transform_feedback: HashMap<String, ActiveTransformFeedbackVarying>,
 }
 
+#[derive(Default)]
 pub struct ShaderInfo {
     pub active: bool,
     pub info_log: String,
@@ -64,8 +71,8 @@ pub struct ShaderInfo {
     pub active_uniform_blocks: i32,
 }
 
-impl<'a, GLContext: HasContext> Shader<'a, GLContext> {
-    pub fn new(gl: &'a GLContext, resource: CreateShader) -> Result<Self, BoxedError> {
+impl<GLContext: HasContext> Shader<GLContext> {
+    pub fn new(gl: Arc<GLContext>, resource: CreateShader) -> Result<Self, BoxedError> {
         if let Some(derivative_hint) = resource.derivative_hint {
             unsafe { gl.hint(GL::FRAGMENT_SHADER_DERIVATIVE_HINT, derivative_hint.into()) };
         }
@@ -313,7 +320,7 @@ impl<'a, GLContext: HasContext> Shader<'a, GLContext> {
     }
 }
 
-impl<'a, GLContext: HasContext> Drop for Shader<'a, GLContext> {
+impl<GLContext: HasContext> Drop for Shader<GLContext> {
     fn drop(&mut self) {
         unsafe {
             self.gl.delete_program(self.program);

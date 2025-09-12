@@ -1,16 +1,12 @@
 use crate::{
     buffer::Buffer,
     constants::{
-        command::draw::{
-            AttributeBindingFloatType, AttributeBindingIntType, AttributeBindingUintType,
-            BlendEquation, BlendFactor, CullFaceMode, DepthFunc, DrawMode,
-            DrawTransformFeedbackMode, ElementType, FrontFace, SAMPLER_MIPMAP_MIN_FILTERS,
-            SamplerMagFilter, SamplerMinFilter, StencilFunc, StencilOp, TextureCompareFunc,
-            TextureCompareMode, TextureWrap,
-        },
-        framebuffer::{ColorAttachmentName, DRAW_BUFFERS, DrawBuffer},
-        shader::{ActiveUniformType, TransformFeedbackBufferMode, UNIFORM_SAMPLER_TYPES},
-        texture::TEXTURE_UNITS,
+        ActiveUniformType, AttributeBindingFloatType, AttributeBindingIntType,
+        AttributeBindingUintType, BlendEquation, BlendFactor, ColorAttachmentName, CullFaceMode,
+        DRAW_BUFFERS, DepthFunc, DrawBuffer, DrawMode, DrawTransformFeedbackMode, ElementType,
+        FrontFace, SAMPLER_MIPMAP_MIN_FILTERS, SamplerMagFilter, SamplerMinFilter, StencilFunc,
+        StencilOp, TEXTURE_UNITS, TextureCompareFunc, TextureCompareMode, TextureWrap,
+        TransformFeedbackBufferMode, UNIFORM_SAMPLER_TYPES,
     },
     framebuffer::Framebuffer,
     local_array::LocalArray,
@@ -19,21 +15,21 @@ use crate::{
     utils::{BoxedError, DisposableStack, ReadValue, read_value},
 };
 use glow::{self as GL, HasContext};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PolygonOffsetFill {
     pub factor: f32,
     pub units: f32,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SampleCoverage {
     pub value: f32,
     pub invert: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ScissorTest {
     pub x: i32,
     pub y: i32,
@@ -41,7 +37,7 @@ pub struct ScissorTest {
     pub height: i32,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct StencilFace {
     pub func: StencilFunc,
     pub r#ref: i32,
@@ -51,13 +47,13 @@ pub struct StencilFace {
     pub zpass: StencilOp,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct StencilTest {
     pub front: StencilFace,
     pub back: StencilFace,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct DepthTest {
     pub func: DepthFunc,
     pub z_near: f32,
@@ -65,7 +61,7 @@ pub struct DepthTest {
     pub mask: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Viewport {
     pub x: i32,
     pub y: i32,
@@ -73,13 +69,13 @@ pub struct Viewport {
     pub height: i32,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct BlendFunction {
     pub src: BlendFactor,
     pub dst: BlendFactor,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct BlendMask {
     pub r: bool,
     pub g: bool,
@@ -87,7 +83,7 @@ pub struct BlendMask {
     pub a: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Blend {
     pub mask: BlendMask,
     pub equation: BlendEquation,
@@ -96,21 +92,23 @@ pub struct Blend {
     pub func_alpha: BlendFunction,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct FramebufferDrawBuffer {
     pub draw: bool,
     pub blend: Option<Blend>,
     pub invalidate: Option<bool>, // attachment will be invalidated after rendering
 }
 
-pub struct UniformLocalArray {
-    pub value: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError>>>,
+#[derive(Default)]
+pub struct UniformLocalArray<'a> {
+    pub value: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
 }
 
-pub struct UniformMatrix {
-    pub value: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError>>>,
+#[derive(Default)]
+pub struct UniformMatrix<'a> {
+    pub value: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
     pub transpose: bool,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
@@ -118,28 +116,37 @@ pub struct UniformMatrix {
 
 pub struct UniformSampler<'a, GLContext: HasContext> {
     pub sampler: Sampler,
-    pub value: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError>>>,
+    pub value: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
+}
+
+impl<'a, GLContext: HasContext> Default for UniformSampler<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            sampler: Default::default(),
+            value: Default::default(),
+        }
+    }
 }
 
 pub enum UniformBinding<'a, GLContext: HasContext> {
-    LocalArray(UniformLocalArray),
-    Matrix(UniformMatrix),
+    LocalArray(UniformLocalArray<'a>),
+    Matrix(UniformMatrix<'a>),
     Sampler(UniformSampler<'a, GLContext>),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct AttributeBindingDataFloat {
     pub datatype: AttributeBindingFloatType,
     pub default: Option<Vec<f32>>,
     pub normalized: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct AttributeBindingDataInt {
     pub datatype: AttributeBindingIntType,
     pub default: Option<[i32; 4]>,
 }
-
+#[derive(Default)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AttributeBindingDataUint {
     pub datatype: AttributeBindingUintType,
@@ -153,8 +160,14 @@ pub enum AttributeBindingData {
     Uint(AttributeBindingDataUint),
 }
 
+impl Default for AttributeBindingData {
+    fn default() -> Self {
+        Self::Float(Default::default())
+    }
+}
+
 pub struct AttributeBinding<'a, GLContext: HasContext> {
-    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
+    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
     pub size: u32,
     pub data: AttributeBindingData,
     pub stride: isize,
@@ -163,19 +176,53 @@ pub struct AttributeBinding<'a, GLContext: HasContext> {
     pub enabled: bool,
 }
 
+impl<'a, GLContext: HasContext> Default for AttributeBinding<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            buffer: Default::default(),
+            size: Default::default(),
+            data: Default::default(),
+            stride: Default::default(),
+            offset: Default::default(),
+            divisor: Default::default(),
+            enabled: Default::default(),
+        }
+    }
+}
+
 pub struct UniformBlockBinding<'a, GLContext: HasContext> {
-    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
+    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
     pub offset: i32,
     pub size: i32,
 }
 
+impl<'a, GLContext: HasContext> Default for UniformBlockBinding<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            buffer: Default::default(),
+            offset: Default::default(),
+            size: Default::default(),
+        }
+    }
+}
+
 pub struct TransformFeedbackVaryingsBinding<'a, GLContext: HasContext> {
-    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
+    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
     pub offset: Option<i32>,
     pub size: isize,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+impl<'a, GLContext: HasContext> Default for TransformFeedbackVaryingsBinding<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            buffer: Default::default(),
+            offset: Default::default(),
+            size: Default::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Sampler {
     pub compare_func: Option<TextureCompareFunc>,
     pub compare_mode: Option<TextureCompareMode>,
@@ -190,10 +237,19 @@ pub struct Sampler {
 }
 
 pub struct Element<'a, GLContext: HasContext> {
-    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
+    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
     pub ty: ElementType,
     //pub start: Option<u32>,
     //pub end: Option<u32>,
+}
+
+impl<'a, GLContext: HasContext> Default for Element<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            buffer: Default::default(),
+            ty: Default::default(),
+        }
+    }
 }
 
 pub enum DrawTransformFeedbackVaryings<'a, GLContext: HasContext> {
@@ -201,13 +257,28 @@ pub enum DrawTransformFeedbackVaryings<'a, GLContext: HasContext> {
     Interleaved(TransformFeedbackVaryingsBinding<'a, GLContext>),
 }
 
+impl<'a, GLContent: HasContext> Default for DrawTransformFeedbackVaryings<'a, GLContent> {
+    fn default() -> Self {
+        Self::Separate(Default::default())
+    }
+}
+
 pub struct DrawTransformFeedback<'a, GLContext: HasContext> {
     pub mode: DrawTransformFeedbackMode,
     pub varyings: DrawTransformFeedbackVaryings<'a, GLContext>,
 }
 
+impl<'a, GLContext: HasContext> Default for DrawTransformFeedback<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            mode: Default::default(),
+            varyings: Default::default(),
+        }
+    }
+}
+
 pub struct DrawRasterize<'a, GLContext: HasContext> {
-    pub framebuffer: Option<Box<dyn ReadValue<Framebuffer<'a, GLContext>, Error = BoxedError>>>,
+    pub framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
     pub draw_buffers: Option<Vec<FramebufferDrawBuffer>>,
 
     pub cull_face: Option<CullFaceMode>,
@@ -222,6 +293,25 @@ pub struct DrawRasterize<'a, GLContext: HasContext> {
     pub front_face: Option<FrontFace>,
 }
 
+impl<'a, GLContext: HasContext> Default for DrawRasterize<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            framebuffer: Default::default(),
+            draw_buffers: Default::default(),
+            cull_face: Default::default(),
+            dither: Default::default(),
+            polygon_offset_fill: Default::default(),
+            sample_coverage: Default::default(),
+            scissor_test: Default::default(),
+            stencil_test: Default::default(),
+            depth_test: Default::default(),
+            sample_alpha_to_coverage: Default::default(),
+            viewport: Default::default(),
+            front_face: Default::default(),
+        }
+    }
+}
+
 pub struct CreateDraw<'a, GLContext: HasContext> {
     pub mode: DrawMode,
     pub element: Option<Element<'a, GLContext>>,
@@ -229,7 +319,7 @@ pub struct CreateDraw<'a, GLContext: HasContext> {
     pub offset: Option<i32>,
     pub instance_count: Option<i32>, // only applicable where a range is not specified
 
-    pub program: Option<Box<dyn ReadValue<Shader<'a, GLContext>, Error = BoxedError>>>,
+    pub program: Option<Box<dyn ReadValue<Shader<GLContext>, Error = BoxedError> + 'a>>,
     pub uniforms: HashMap<String, UniformBinding<'a, GLContext>>,
     pub uniform_blocks: HashMap<String, UniformBlockBinding<'a, GLContext>>,
     pub transform_feedback: Option<DrawTransformFeedback<'a, GLContext>>,
@@ -238,8 +328,26 @@ pub struct CreateDraw<'a, GLContext: HasContext> {
     pub rasterize: Option<DrawRasterize<'a, GLContext>>,
 }
 
+impl<'a, GLContext: HasContext> Default for CreateDraw<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            mode: Default::default(),
+            element: Default::default(),
+            count: Default::default(),
+            offset: Default::default(),
+            instance_count: Default::default(),
+            program: Default::default(),
+            uniforms: Default::default(),
+            uniform_blocks: Default::default(),
+            transform_feedback: Default::default(),
+            attributes: Default::default(),
+            rasterize: Default::default(),
+        }
+    }
+}
+
 pub struct Draw<'a, GLContext: HasContext> {
-    gl: &'a GLContext,
+    gl: Arc<GLContext>,
 
     // these depends heavily on the program so we will rebuild them whenever the program is changed
     pub samplers: HashMap<String, GLContext::Sampler>,
@@ -250,7 +358,10 @@ pub struct Draw<'a, GLContext: HasContext> {
 }
 
 impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
-    pub fn new(gl: &'a GLContext, resource: CreateDraw<'a, GLContext>) -> Result<Self, BoxedError> {
+    pub fn new(
+        gl: Arc<GLContext>,
+        resource: CreateDraw<'a, GLContext>,
+    ) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
         let mut samplers = HashMap::<String, GLContext::Sampler>::new();
@@ -603,7 +714,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         }
 
         Ok(Self {
-            gl,
+            gl: Arc::clone(&gl),
             vertex_array_object,
             samplers,
             transform_feedback,
@@ -612,7 +723,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
     }
 
     pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = self.gl;
+        let gl = &self.gl;
         let resource = &mut self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -753,7 +864,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             }
 
             if let Some(front_face) = rasterize.front_face
-                && front_face != FrontFace::CounterClockwise
+                && front_face != FrontFace::default()
             {
                 unsafe {
                     gl.front_face(front_face.into());
@@ -764,9 +875,6 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                 });
             }
 
-            let mut draw_buffers = Vec::<DrawBuffer>::new();
-
-            // for the default framebuffer only consider the first
             if let Some(framebuffer) = &rasterize.framebuffer {
                 read_value(framebuffer, |framebuffer| {
                     unsafe {
@@ -778,7 +886,12 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                 cleanup.defer(|| unsafe {
                     gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
                 });
+            }
 
+            let mut draw_buffers = Vec::<DrawBuffer>::new();
+
+            if rasterize.framebuffer.is_none() {
+                // for the default framebuffer only consider the first
                 if rasterize.draw_buffers.is_none()
                     || rasterize
                         .draw_buffers
@@ -790,60 +903,54 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                 } else {
                     draw_buffers.push(DrawBuffer::None);
                 }
-            } else {
-                unsafe {
-                    gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
-                }
-
-                if let Some(framebuffer_draw_buffers) = &rasterize.draw_buffers {
-                    // otherwise go through each color draw buffer and enable / setup the blending
-                    for (index, draw_buffer) in framebuffer_draw_buffers.iter().enumerate() {
-                        if draw_buffer.draw {
-                            draw_buffers.push(DrawBuffer::Color(DRAW_BUFFERS[index]));
-                        } else {
-                            draw_buffers.push(DrawBuffer::None);
-                        }
-
-                        if let Some(blend) = &draw_buffer.blend {
-                            let draw_buffer_index = index as u32;
-
-                            unsafe {
-                                gl.enable_draw_buffer(GL::BLEND, draw_buffer_index);
-                            }
-                            unsafe {
-                                gl.blend_equation_separate_draw_buffer(
-                                    draw_buffer_index,
-                                    blend.equation.into(),
-                                    blend.equation_alpha.into(),
-                                );
-                            }
-                            unsafe {
-                                gl.blend_func_separate_draw_buffer(
-                                    draw_buffer_index,
-                                    blend.func.src.into(),
-                                    blend.func.dst.into(),
-                                    blend.func_alpha.src.into(),
-                                    blend.func_alpha.dst.into(),
-                                );
-                            }
-                            unsafe {
-                                gl.color_mask_draw_buffer(
-                                    draw_buffer_index,
-                                    blend.mask.r,
-                                    blend.mask.g,
-                                    blend.mask.b,
-                                    blend.mask.a,
-                                );
-                            }
-
-                            cleanup.defer(move || unsafe {
-                                gl.disable_draw_buffer(GL::BLEND, draw_buffer_index);
-                            });
-                        }
+            } else if let Some(framebuffer_draw_buffers) = &rasterize.draw_buffers {
+                // otherwise go through each color draw buffer and enable / setup the blending
+                for (index, draw_buffer) in framebuffer_draw_buffers.iter().enumerate() {
+                    if draw_buffer.draw {
+                        draw_buffers.push(DrawBuffer::Color(DRAW_BUFFERS[index]));
+                    } else {
+                        draw_buffers.push(DrawBuffer::None);
                     }
-                } else {
-                    draw_buffers.push(DrawBuffer::Color(ColorAttachmentName::ColorAttachment0));
+
+                    if let Some(blend) = &draw_buffer.blend {
+                        let draw_buffer_index = index as u32;
+
+                        unsafe {
+                            gl.enable_draw_buffer(GL::BLEND, draw_buffer_index);
+                        }
+                        unsafe {
+                            gl.blend_equation_separate_draw_buffer(
+                                draw_buffer_index,
+                                blend.equation.into(),
+                                blend.equation_alpha.into(),
+                            );
+                        }
+                        unsafe {
+                            gl.blend_func_separate_draw_buffer(
+                                draw_buffer_index,
+                                blend.func.src.into(),
+                                blend.func.dst.into(),
+                                blend.func_alpha.src.into(),
+                                blend.func_alpha.dst.into(),
+                            );
+                        }
+                        unsafe {
+                            gl.color_mask_draw_buffer(
+                                draw_buffer_index,
+                                blend.mask.r,
+                                blend.mask.g,
+                                blend.mask.b,
+                                blend.mask.a,
+                            );
+                        }
+
+                        cleanup.defer(move || unsafe {
+                            gl.disable_draw_buffer(GL::BLEND, draw_buffer_index);
+                        });
+                    }
                 }
+            } else {
+                draw_buffers.push(DrawBuffer::Color(ColorAttachmentName::ColorAttachment0));
             }
 
             unsafe {

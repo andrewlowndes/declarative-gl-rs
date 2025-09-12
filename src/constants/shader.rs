@@ -1,9 +1,10 @@
 use glow as GL;
 use std::{collections::HashSet, sync::LazyLock};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TransformFeedbackBufferMode {
     InterleavedAttribs,
+    #[default]
     SeparateAttribs,
 }
 
@@ -26,10 +27,11 @@ impl From<u32> for TransformFeedbackBufferMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum DerivativeHint {
     Fastest,
     Nicest,
+    #[default]
     DontCare,
 }
 
@@ -43,8 +45,9 @@ impl From<DerivativeHint> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ActiveUniformType {
+    #[default]
     Float,
     FloatVec2,
     FloatVec3,

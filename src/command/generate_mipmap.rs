@@ -1,22 +1,33 @@
+use std::sync::Arc;
+
 use crate::{
-    constants::texture::MipmapHint,
+    constants::MipmapHint,
     texture::Texture,
     utils::{BoxedError, ReadValue, read_value},
 };
 use glow::HasContext;
 
 pub struct CreateGenerateMipmap<'a, GLContext: HasContext> {
-    pub texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError>>>,
+    pub texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
     pub hint: MipmapHint,
 }
 
+impl<'a, GLContext: HasContext> Default for CreateGenerateMipmap<'a, GLContext> {
+    fn default() -> Self {
+        Self {
+            texture: Default::default(),
+            hint: Default::default(),
+        }
+    }
+}
+
 pub struct GenerateMipmap<'a, GLContext: HasContext> {
-    gl: &'a GLContext,
+    gl: Arc<GLContext>,
     pub resource: CreateGenerateMipmap<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
-    pub fn new(gl: &'a GLContext, resource: CreateGenerateMipmap<'a, GLContext>) -> Self {
+    pub fn new(gl: Arc<GLContext>, resource: CreateGenerateMipmap<'a, GLContext>) -> Self {
         Self { gl, resource }
     }
 

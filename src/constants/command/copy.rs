@@ -1,7 +1,8 @@
 use glow as GL;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BlitFramebufferFilter {
+    #[default]
     Nearest,
     Linear,
 }
@@ -15,8 +16,9 @@ impl From<BlitFramebufferFilter> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ReadPixelsType {
+    #[default]
     UnsignedByte,
     UnsignedShort565,
     UnsignedShort4444,
@@ -54,10 +56,11 @@ impl From<ReadPixelsType> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ReadPixelsFormat {
     Alpha,
     Rgb,
+    #[default]
     Rgba,
     Red,
     Rg,
