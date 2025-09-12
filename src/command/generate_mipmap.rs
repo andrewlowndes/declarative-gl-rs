@@ -1,9 +1,9 @@
-use glow::{self as GL, HasContext};
-use crate::{texture::{MipmapHint, Texture}, utils::{read_value, BoxedError, ReadValue}};
+use glow::HasContext;
+use crate::{constants::texture::MipmapHint, texture::Texture, utils::{read_value, BoxedError, ReadValue}};
 
 pub struct CreateGenerateMipmap<'a, GLContext: HasContext> {
     pub texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError>>>,
-    pub hint: Option<MipmapHint>,
+    pub hint: MipmapHint,
 }
 
 pub struct GenerateMipmap<'a, GLContext: HasContext> {
@@ -24,16 +24,8 @@ impl <'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
             return Ok(());
         };
 
-        if let Some(hint) = resource.hint {
-            unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, hint.into()); }
-        }
-
         read_value(texture, |texture| {
-            let target = texture.resource.ty.target();
-
-            unsafe { gl.bind_texture(target, Some(texture.texture)); }
-            unsafe { gl.generate_mipmap(target); }
-            unsafe { gl.bind_texture(target, None); }
+            texture.generate_mipmap(resource.hint)?;
 
             Ok(())
         })?;

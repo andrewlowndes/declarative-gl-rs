@@ -1,21 +1,5 @@
 use glow::{self as GL, HasContext, PixelPackData, PixelUnpackData};
-use crate::{buffer::Buffer, framebuffer::{DrawBuffer, Framebuffer}, localarray::LocalArray, texture::{Texture, TextureCubeMapFace, TextureType, TEXTURE_FORMAT_MAPPING}, utils::{read_value, set_pack, set_unpack, write_value, BoxedError, DisposableStack, Pack, ReadValue, WriteValue}};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BlitFramebufferFilter {
-    NEAREST,
-    LINEAR,
-}
-
-impl From<BlitFramebufferFilter> for u32 {
-    fn from(value: BlitFramebufferFilter) -> Self {
-        match value {
-            BlitFramebufferFilter::NEAREST => GL::NEAREST,
-            BlitFramebufferFilter::LINEAR => GL::LINEAR,
-        }
-    }
-}
-
+use crate::{buffer::Buffer, constants::{command::copy::{BlitFramebufferFilter, ReadPixelsFormat, ReadPixelsType}, framebuffer::DrawBuffer, texture::{TextureCubeMapFace, TEXTURE_FORMAT_MAPPING}}, framebuffer::Framebuffer, localarray::LocalArray, texture::{Texture, TextureType}, utils::{read_value, set_pack, set_unpack, write_value, BoxedError, DisposableStack, Pack, ReadValue, WriteValue}};
 
 pub struct CreateBlitFramebuffer<'a, GLContext: HasContext> {
     readFramebuffer: Option<Box<dyn ReadValue<Framebuffer<'a, GLContext>, Error = BoxedError>>>,
@@ -98,75 +82,6 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ReadPixelsType {
-    UNSIGNED_BYTE,
-    UNSIGNED_SHORT_5_6_5,
-    UNSIGNED_SHORT_4_4_4_4,
-    UNSIGNED_SHORT_5_5_5_1,
-    FLOAT,
-    BYTE,
-    UNSIGNED_INT_2_10_10_10_REV,
-    HALF_FLOAT,
-    SHORT,
-    UNSIGNED_SHORT,
-    INT,
-    UNSIGNED_INT,
-    UNSIGNED_INT_10F_11F_11F_REV,
-    UNSIGNED_INT_5_9_9_9_REV,
-}
-
-impl From<ReadPixelsType> for u32 {
-    fn from(value: ReadPixelsType) -> Self {
-        match value {
-            ReadPixelsType::UNSIGNED_BYTE => GL::UNSIGNED_BYTE,
-            ReadPixelsType::UNSIGNED_SHORT_5_6_5 => GL::UNSIGNED_SHORT_5_6_5,
-            ReadPixelsType::UNSIGNED_SHORT_4_4_4_4 => GL::UNSIGNED_SHORT_4_4_4_4,
-            ReadPixelsType::UNSIGNED_SHORT_5_5_5_1 => GL::UNSIGNED_SHORT_5_5_5_1,
-            ReadPixelsType::FLOAT => GL::FLOAT,
-            ReadPixelsType::BYTE => GL::BYTE,
-            ReadPixelsType::UNSIGNED_INT_2_10_10_10_REV => GL::UNSIGNED_INT_2_10_10_10_REV,
-            ReadPixelsType::HALF_FLOAT => GL::HALF_FLOAT,
-            ReadPixelsType::SHORT => GL::SHORT,
-            ReadPixelsType::UNSIGNED_SHORT => GL::UNSIGNED_SHORT,
-            ReadPixelsType::INT => GL::INT,
-            ReadPixelsType::UNSIGNED_INT => GL::UNSIGNED_INT,
-            ReadPixelsType::UNSIGNED_INT_10F_11F_11F_REV => GL::UNSIGNED_INT_10F_11F_11F_REV,
-            ReadPixelsType::UNSIGNED_INT_5_9_9_9_REV => GL::UNSIGNED_INT_5_9_9_9_REV,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ReadPixelsFormat {
-    ALPHA,
-    RGB,
-    RGBA,
-    RED,
-    RG,
-    RED_INTEGER,
-    RG_INTEGER,
-    RGB_INTEGER,
-    RGBA_INTEGER,
-}
-
-impl From<ReadPixelsFormat> for u32 {
-    fn from(value: ReadPixelsFormat) -> Self {
-        match value {
-            ReadPixelsFormat::ALPHA => GL::ALPHA,
-            ReadPixelsFormat::RGB => GL::RGB,
-            ReadPixelsFormat::RGBA => GL::RGBA,
-            ReadPixelsFormat::RED => GL::RED,
-            ReadPixelsFormat::RG => GL::RG,
-            ReadPixelsFormat::RED_INTEGER => GL::RED_INTEGER,
-            ReadPixelsFormat::RG_INTEGER => GL::RG_INTEGER,
-            ReadPixelsFormat::RGB_INTEGER => GL::RGB_INTEGER,
-            ReadPixelsFormat::RGBA_INTEGER => GL::RGBA_INTEGER,
-        }
-    }
-}
-
-
 pub struct CreateReadPixels<'a, GLContext: HasContext> {
     framebuffer: Option<Box<dyn ReadValue<Framebuffer<'a, GLContext>, Error = BoxedError>>>,
     drawBuffer: DrawBuffer,
@@ -235,7 +150,6 @@ impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
     }
 }
 
-
 pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
     framebuffer: Option<Box<dyn ReadValue<Framebuffer<'a, GLContext>, Error = BoxedError>>>,
     drawBuffer: DrawBuffer,
@@ -250,7 +164,6 @@ pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
     buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
     offset: u32,
 }
-
 
 pub struct ReadPixelsBuffer<'a, GLContext: HasContext> {
     gl: &'a GLContext,
@@ -307,7 +220,6 @@ impl<'a, GLContext: HasContext> ReadPixelsBuffer<'a, GLContext> {
 }
 
 // Copies a GPU framebuffer contents into an existing GPU 2D texture
-
 pub struct CreateCopyTexSubImage<'a, GLContext: HasContext> {
     framebuffer: Option<Box<dyn ReadValue<Framebuffer<'a, GLContext>, Error = BoxedError>>>,
     buffer: DrawBuffer,
@@ -394,7 +306,6 @@ impl<'a, GLContext: HasContext> CopyTexSubImage<'a, GLContext> {
 }
 
 // Copies a GPU buffer to another GPU buffer
-
 pub struct CreateCopyBufferSubData<'a, GLContext: HasContext> {
     readBuffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
     writeBuffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
@@ -402,7 +313,6 @@ pub struct CreateCopyBufferSubData<'a, GLContext: HasContext> {
     writeOffset: i32,
     size: i32,
 }
-
 
 pub struct CopyBufferSubData<'a, GLContext: HasContext> {
     gl: &'a GLContext,
@@ -452,7 +362,6 @@ impl<'a, GLContext: HasContext> CopyBufferSubData<'a, GLContext> {
 }
 
 // Downloads a GPU buffer data to a CPU array
-
 pub struct CreateGetBufferSubData<'a, GLContext: HasContext> {
     buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
     srcByteOffset: i32,
@@ -503,7 +412,6 @@ impl<'a, GLContext: HasContext> GetBufferSubData<'a, GLContext> {
 }
 
 // Updates a portion of a GPU buffer with a CPU array
-
 pub struct CreateBufferSubData<'a, GLContext: HasContext> {
     buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError>>>,
     dstByteOffset: i32,
@@ -511,7 +419,6 @@ pub struct CreateBufferSubData<'a, GLContext: HasContext> {
     srcOffset: u32,
     length: u32,
 }
-
 
 pub struct BufferSubData<'a, GLContext: HasContext> {
     gl: &'a GLContext,
@@ -556,7 +463,6 @@ impl<'a, GLContext: HasContext> BufferSubData<'a, GLContext> {
     }
 }
 
-
 pub struct CreateTexSubImage<'a, GLContext: HasContext> {
     texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError>>>,
     level: i32,
@@ -573,7 +479,6 @@ pub struct CreateTexSubImage<'a, GLContext: HasContext> {
     // Cubemap texture only
     face: Option<TextureCubeMapFace>,
 }
-
 
 pub struct TexSubImage<'a, GLContext: HasContext> {
     gl: &'a GLContext,
@@ -656,7 +561,6 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
     }
 }
 
-
 pub struct CreateTexSubImageBuffer<'a, GLContext: HasContext> {
     texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError>>>,
     level: i32,
@@ -674,7 +578,6 @@ pub struct CreateTexSubImageBuffer<'a, GLContext: HasContext> {
     // Cubemap texture only
     face: Option<TextureCubeMapFace>,
 }
-
 
 pub struct TexSubImageBuffer<'a, GLContext: HasContext> {
     gl: &'a GLContext,

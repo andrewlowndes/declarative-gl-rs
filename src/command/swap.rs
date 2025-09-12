@@ -45,7 +45,6 @@ impl<'a, GLContext: HasContext> Swap<'a, GLContext> {
             Swap::LocalArray(resource) => resource.run()?,
         }
 
-        // we need a level of indirection associated to the variables we are storing before we can swap them
         Ok(())
     }
 }

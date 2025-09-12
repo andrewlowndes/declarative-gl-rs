@@ -162,6 +162,14 @@ impl<T> ReadValue<T> for T {
     }
 }
 
+impl<T> ReadValue<T> for &T {
+    type Error = BoxedError;
+
+    fn read_value<'f>(&self, mut func: Box<dyn (FnMut(&T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
+        func(self)
+    }
+}
+
 pub trait WriteValue<T> {
     type Error;
 
@@ -172,6 +180,14 @@ pub trait WriteValue<T> {
 
 // literals can be used directly
 impl<T> WriteValue<T> for T {
+    type Error = BoxedError;
+
+    fn write_value<'f>(&mut self, mut func: Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
+        func(self)
+    }
+}
+
+impl<T> WriteValue<T> for &mut T {
     type Error = BoxedError;
 
     fn write_value<'f>(&mut self, mut func: Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
