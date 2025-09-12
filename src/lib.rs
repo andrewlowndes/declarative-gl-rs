@@ -1,8 +1,10 @@
-mod constants;
+#![allow(dead_code)] //temporary until complete
+
 mod buffer;
-mod localarray;
 mod command;
+mod constants;
 mod framebuffer;
+mod local_array;
 mod rendering_loop;
 mod shader;
 mod texture;
@@ -103,16 +105,16 @@ impl<GLContext: glow::HasContext> Context<GLContext> {
                     //this.gl.finish();
                 }
 
-                
+
             }
             "buffer" =>
             "framebuffer" =>
             "shader" =>
             "local_array" =>
             "texture" => {
-                
+
             }
-            
+
         }
     } */
 }

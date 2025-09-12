@@ -1,6 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use crate::{
+    constants::shader::{ActiveUniformType, DerivativeHint, TransformFeedbackBufferMode},
+    utils::BoxedError,
+};
 use glow::{self as GL, HasContext};
-use crate::{constants::shader::{ActiveUniformType, DerivativeHint, TransformFeedbackBufferMode}, utils::BoxedError};
+use std::collections::{HashMap, HashSet};
 
 pub struct ShaderStage {
     pub source: String,
@@ -40,25 +43,25 @@ pub struct Shader<'a, GLContext: HasContext> {
     gl: &'a GLContext,
     pub program: GLContext::Program,
     pub resource: CreateShader,
-    
-    pub activeUniformBlocks: HashMap<String, ActiveUniformBlock>,
-    pub activeAttributes: HashMap<String, ActiveAttribute>,
-    pub activeUniforms: HashMap<String, ActiveUniform<GLContext>>,
-    pub activeTransformFeedback: HashMap<String, ActiveTransformFeedbackVarying>,
+
+    pub active_uniform_blocks: HashMap<String, ActiveUniformBlock>,
+    pub active_attributes: HashMap<String, ActiveAttribute>,
+    pub active_uniforms: HashMap<String, ActiveUniform<GLContext>>,
+    pub active_transform_feedback: HashMap<String, ActiveTransformFeedbackVarying>,
 }
 
 pub struct ShaderInfo {
     pub active: bool,
-    pub infoLog: String,
-    pub deleteStatus: bool,
-    pub linkStatus: bool,
-    pub validateStatus: bool,
-    pub attachedShaders: i32,
-    pub activeAttributes: i32,
-    pub activeUniforms: i32,
-    pub transformFeedbackBufferMode: TransformFeedbackBufferMode,
-    pub transformFeedbackVaryings: i32,
-    pub activeUniformBlocks: i32,
+    pub info_log: String,
+    pub delete_status: bool,
+    pub link_status: bool,
+    pub validate_status: bool,
+    pub attached_shaders: i32,
+    pub active_attributes: i32,
+    pub active_uniforms: i32,
+    pub transform_feedback_buffer_mode: TransformFeedbackBufferMode,
+    pub transform_feedback_varyings: i32,
+    pub active_uniform_blocks: i32,
 }
 
 impl<'a, GLContext: HasContext> Shader<'a, GLContext> {
@@ -67,36 +70,58 @@ impl<'a, GLContext: HasContext> Shader<'a, GLContext> {
             unsafe { gl.hint(GL::FRAGMENT_SHADER_DERIVATIVE_HINT, derivative_hint.into()) };
         }
 
-        let vertexShader = unsafe { gl.create_shader(GL::VERTEX_SHADER)? };
+        let vertex_shader = unsafe { gl.create_shader(GL::VERTEX_SHADER)? };
 
-        unsafe { gl.shader_source(vertexShader, &resource.vertex_shader.source) };
-        unsafe { gl.compile_shader(vertexShader); }
+        unsafe { gl.shader_source(vertex_shader, &resource.vertex_shader.source) };
+        unsafe {
+            gl.compile_shader(vertex_shader);
+        }
 
-        if !unsafe { gl.get_shader_compile_status(vertexShader)} {
-            let info = unsafe { gl.get_shader_info_log(vertexShader) };
+        if !unsafe { gl.get_shader_compile_status(vertex_shader) } {
+            let info = unsafe { gl.get_shader_info_log(vertex_shader) };
             Err(format!("Could not compile vertex shader. {info}"))?;
         }
 
-        let fragmentShader = unsafe { gl.create_shader(GL::FRAGMENT_SHADER)? };
+        let fragment_shader = unsafe { gl.create_shader(GL::FRAGMENT_SHADER)? };
 
-        unsafe { gl.shader_source(fragmentShader, &resource.fragment_shader.source); }
-        unsafe { gl.compile_shader(fragmentShader); }
+        unsafe {
+            gl.shader_source(fragment_shader, &resource.fragment_shader.source);
+        }
+        unsafe {
+            gl.compile_shader(fragment_shader);
+        }
 
-        if !unsafe { gl.get_shader_compile_status(fragmentShader) } {
-            let info = unsafe { gl.get_shader_info_log(fragmentShader) };
+        if !unsafe { gl.get_shader_compile_status(fragment_shader) } {
+            let info = unsafe { gl.get_shader_info_log(fragment_shader) };
             Err(format!("Could not compile fragment shader. {info}"))?;
         }
 
         let program = unsafe { gl.create_program()? };
 
-        unsafe { gl.attach_shader(program, vertexShader); }
-        unsafe { gl.attach_shader(program, fragmentShader); }
-
-        if let Some(transform_feedback) = &resource.transform_feedback {
-            unsafe { gl.transform_feedback_varyings(program, &transform_feedback.varyings.iter().map(AsRef::as_ref).collect::<Vec<_>>(), transform_feedback.buffer_mode.into()); }
+        unsafe {
+            gl.attach_shader(program, vertex_shader);
+        }
+        unsafe {
+            gl.attach_shader(program, fragment_shader);
         }
 
-        unsafe { gl.link_program(program); }
+        if let Some(transform_feedback) = &resource.transform_feedback {
+            unsafe {
+                gl.transform_feedback_varyings(
+                    program,
+                    &transform_feedback
+                        .varyings
+                        .iter()
+                        .map(AsRef::as_ref)
+                        .collect::<Vec<_>>(),
+                    transform_feedback.buffer_mode.into(),
+                );
+            }
+        }
+
+        unsafe {
+            gl.link_program(program);
+        }
         //gl.validate_program(program); // noop on some platforms
 
         if unsafe { !gl.get_program_link_status(program) } {
@@ -104,65 +129,95 @@ impl<'a, GLContext: HasContext> Shader<'a, GLContext> {
             Err(format!("Could not link shader program. {info}"))?;
         }
 
-        unsafe { gl.detach_shader(program, vertexShader); }
-        unsafe { gl.detach_shader(program, fragmentShader); }
-        unsafe { gl.delete_shader(vertexShader); }
-        unsafe { gl.delete_shader(fragmentShader); }
+        unsafe {
+            gl.detach_shader(program, vertex_shader);
+        }
+        unsafe {
+            gl.detach_shader(program, fragment_shader);
+        }
+        unsafe {
+            gl.delete_shader(vertex_shader);
+        }
+        unsafe {
+            gl.delete_shader(fragment_shader);
+        }
 
         // some info about the program so references can be associated more quickly at runtime
-        let numActiveAttributes = unsafe { gl.get_program_parameter_i32(program, GL::ACTIVE_ATTRIBUTES) as u32 };
-        let mut activeAttributes = HashMap::<String, ActiveAttribute>::new();
+        let num_active_attributes =
+            unsafe { gl.get_program_parameter_i32(program, GL::ACTIVE_ATTRIBUTES) as u32 };
+        let mut active_attributes = HashMap::<String, ActiveAttribute>::new();
 
-        for i in 0..numActiveAttributes {
-            let attribInfo = unsafe { gl.get_active_attribute(program, i) }.ok_or_else(|| format!("Failed to get active attribute at index {i}"))?;
+        for i in 0..num_active_attributes {
+            let attrib_info = unsafe { gl.get_active_attribute(program, i) }
+                .ok_or_else(|| format!("Failed to get active attribute at index {i}"))?;
 
             // ignore any built-in attributes
-            if attribInfo.name.starts_with("gl_") {
+            if attrib_info.name.starts_with("gl_") {
                 continue;
             }
 
-            let location = unsafe { gl.get_attrib_location(program, &attribInfo.name) }.ok_or_else(|| format!("Failed to get active attribute location for {}", attribInfo.name))?;
+            let location = unsafe { gl.get_attrib_location(program, &attrib_info.name) }
+                .ok_or_else(|| {
+                    format!(
+                        "Failed to get active attribute location for {}",
+                        attrib_info.name
+                    )
+                })?;
 
-            activeAttributes.insert(attribInfo.name, ActiveAttribute {
-                location
-            });
+            active_attributes.insert(attrib_info.name, ActiveAttribute { location });
         }
 
-        let numActiveUniformBlocks = unsafe { gl.get_program_parameter_i32(program, GL::ACTIVE_UNIFORM_BLOCKS) as u32 };
-        let mut activeUniformBlocks = HashMap::<String, ActiveUniformBlock>::new();
-        let mut allUniformBlockParamIndices = HashSet::<u32>::new();
+        let num_active_uniform_blocks =
+            unsafe { gl.get_program_parameter_i32(program, GL::ACTIVE_UNIFORM_BLOCKS) as u32 };
+        let mut active_uniform_blocks = HashMap::<String, ActiveUniformBlock>::new();
+        let mut all_uniform_block_param_indices = HashSet::<u32>::new();
 
-        for i in 0..numActiveUniformBlocks {
-            let uniformBlockName = unsafe { gl.get_active_uniform_block_name(program, i) };
+        for i in 0..num_active_uniform_blocks {
+            let uniform_block_name = unsafe { gl.get_active_uniform_block_name(program, i) };
 
-            let num_uniforms = unsafe { gl.get_active_uniform_block_parameter_i32(program, i, GL::UNIFORM_BLOCK_ACTIVE_UNIFORMS) };
+            let num_uniforms = unsafe {
+                gl.get_active_uniform_block_parameter_i32(
+                    program,
+                    i,
+                    GL::UNIFORM_BLOCK_ACTIVE_UNIFORMS,
+                )
+            };
 
-            let mut uniformBlockParamIndices = Vec::with_capacity(num_uniforms as usize);
-            unsafe { gl.get_active_uniform_block_parameter_i32_slice(program, i, GL::UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES, &mut uniformBlockParamIndices); }
-
-            for item in uniformBlockParamIndices {
-                allUniformBlockParamIndices.insert(item as u32);
+            let mut uniform_block_param_indices = Vec::with_capacity(num_uniforms as usize);
+            unsafe {
+                gl.get_active_uniform_block_parameter_i32_slice(
+                    program,
+                    i,
+                    GL::UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES,
+                    &mut uniform_block_param_indices,
+                );
             }
 
-            unsafe { gl.uniform_block_binding(program, i, i); }
+            for item in uniform_block_param_indices {
+                all_uniform_block_param_indices.insert(item as u32);
+            }
 
-            activeUniformBlocks.insert(uniformBlockName, ActiveUniformBlock {
-                index: i,
-            });
+            unsafe {
+                gl.uniform_block_binding(program, i, i);
+            }
+
+            active_uniform_blocks.insert(uniform_block_name, ActiveUniformBlock { index: i });
         }
 
-        let numActiveUniforms = unsafe { gl.get_program_parameter_i32(program, GL::ACTIVE_UNIFORMS) as u32 };
-        
-        let mut activeUniforms = HashMap::<String, ActiveUniform<GLContext>>::new();
-        for i in 0..numActiveUniforms {
-            let uniformInfo = unsafe { gl.get_active_uniform(program, i) }.ok_or_else(|| format!("Could not obtain uniform info for uniform at index {i}"))?;
+        let num_active_uniforms =
+            unsafe { gl.get_program_parameter_i32(program, GL::ACTIVE_UNIFORMS) as u32 };
+
+        let mut active_uniforms = HashMap::<String, ActiveUniform<GLContext>>::new();
+        for i in 0..num_active_uniforms {
+            let uniform_info = unsafe { gl.get_active_uniform(program, i) }
+                .ok_or_else(|| format!("Could not obtain uniform info for uniform at index {i}"))?;
 
             // remove the array suffix off the name for array types
-            let mut name = uniformInfo.name.trim();
+            let mut name = uniform_info.name.trim();
 
             if name.ends_with(']') {
                 if let Some(start_index) = name.rfind('[') {
-                    let (before, after) = name.split_at(start_index);
+                    let (before, _after) = name.split_at(start_index);
                     name = before;
                 } else {
                     name = name.trim_matches(']');
@@ -170,69 +225,98 @@ impl<'a, GLContext: HasContext> Shader<'a, GLContext> {
             }
 
             // exclude uniform block parameters here since they are uploaded seprately
-            if allUniformBlockParamIndices.contains(&i) {
+            if all_uniform_block_param_indices.contains(&i) {
                 continue;
             }
 
             // for sampler uniform types we need to store sampler objects
-            let uniformLocation = unsafe { gl.get_uniform_location(program, name) }.ok_or_else(|| format!("Could not find uniform location for '{name}'"))?;
+            let uniform_location = unsafe { gl.get_uniform_location(program, name) }
+                .ok_or_else(|| format!("Could not find uniform location for '{name}'"))?;
 
-            activeUniforms.insert(name.to_string(), ActiveUniform {
-                ty: ActiveUniformType::from(uniformInfo.utype),
-                size: uniformInfo.size as u32,
-                location: uniformLocation
-            });
+            active_uniforms.insert(
+                name.to_string(),
+                ActiveUniform {
+                    ty: ActiveUniformType::from(uniform_info.utype),
+                    size: uniform_info.size as u32,
+                    location: uniform_location,
+                },
+            );
         }
 
-        let numActiveTransformFeedbackVaryings = unsafe { gl.get_program_parameter_i32(program, GL::TRANSFORM_FEEDBACK_VARYINGS) as u32 };
+        let num_active_transform_feedback_varyings = unsafe {
+            gl.get_program_parameter_i32(program, GL::TRANSFORM_FEEDBACK_VARYINGS) as u32
+        };
 
-        let mut activeTransformFeedback = HashMap::<String, ActiveTransformFeedbackVarying>::new();
-        for i in 0..numActiveTransformFeedbackVaryings {
-            let transformFeedbackInfo = unsafe { gl.get_transform_feedback_varying(program, i) }.ok_or_else(|| format!("Could not obtain transform feedback varying info at index {i}"))?;
+        let mut active_transform_feedback =
+            HashMap::<String, ActiveTransformFeedbackVarying>::new();
+        for i in 0..num_active_transform_feedback_varyings {
+            let transform_feedback_info = unsafe { gl.get_transform_feedback_varying(program, i) }
+                .ok_or_else(|| {
+                    format!("Could not obtain transform feedback varying info at index {i}")
+                })?;
 
-            activeTransformFeedback.insert(transformFeedbackInfo.name, ActiveTransformFeedbackVarying {
-                index: i
-            });
+            active_transform_feedback.insert(
+                transform_feedback_info.name,
+                ActiveTransformFeedbackVarying { index: i },
+            );
         }
 
-        Ok(Shader { gl, program, activeAttributes, activeUniformBlocks, activeUniforms, activeTransformFeedback, resource })
+        Ok(Shader {
+            gl,
+            program,
+            active_attributes,
+            active_uniform_blocks,
+            active_uniforms,
+            active_transform_feedback,
+            resource,
+        })
     }
-    
+
     pub fn info(&self) -> ShaderInfo {
         let Self { gl, program, .. } = self;
-    
+
         let active = unsafe { gl.is_program(*program) };
-        let infoLog = unsafe { gl.get_program_info_log(*program) };
+        let info_log = unsafe { gl.get_program_info_log(*program) };
 
-        let deleteStatus = unsafe { gl.get_program_parameter_i32(*program, GL::DELETE_STATUS) };
-        let linkStatus = unsafe { gl.get_program_parameter_i32(*program, GL::LINK_STATUS) };
-        let validateStatus = unsafe { gl.get_program_parameter_i32(*program, GL::VALIDATE_STATUS) };
-        let attachedShaders = unsafe { gl.get_program_parameter_i32(*program, GL::ATTACHED_SHADERS) };
-        let activeAttributes = unsafe { gl.get_program_parameter_i32(*program, GL::ACTIVE_ATTRIBUTES) };
-        let activeUniforms = unsafe { gl.get_program_parameter_i32(*program, GL::ACTIVE_UNIFORMS) };
-        let transformFeedbackBufferMode = unsafe { gl.get_program_parameter_i32(*program, GL::TRANSFORM_FEEDBACK_BUFFER_MODE) };
-        let transformFeedbackVaryings = unsafe { gl.get_program_parameter_i32(*program, GL::TRANSFORM_FEEDBACK_VARYINGS) };
-        let activeUniformBlocks = unsafe { gl.get_program_parameter_i32(*program, GL::ACTIVE_UNIFORM_BLOCKS) };
+        let delete_status = unsafe { gl.get_program_parameter_i32(*program, GL::DELETE_STATUS) };
+        let link_status = unsafe { gl.get_program_parameter_i32(*program, GL::LINK_STATUS) };
+        let validate_status =
+            unsafe { gl.get_program_parameter_i32(*program, GL::VALIDATE_STATUS) };
+        let attached_shaders =
+            unsafe { gl.get_program_parameter_i32(*program, GL::ATTACHED_SHADERS) };
+        let active_attributes =
+            unsafe { gl.get_program_parameter_i32(*program, GL::ACTIVE_ATTRIBUTES) };
+        let active_uniforms =
+            unsafe { gl.get_program_parameter_i32(*program, GL::ACTIVE_UNIFORMS) };
+        let transform_feedback_buffer_mode =
+            unsafe { gl.get_program_parameter_i32(*program, GL::TRANSFORM_FEEDBACK_BUFFER_MODE) };
+        let transform_feedback_varyings =
+            unsafe { gl.get_program_parameter_i32(*program, GL::TRANSFORM_FEEDBACK_VARYINGS) };
+        let active_uniform_blocks =
+            unsafe { gl.get_program_parameter_i32(*program, GL::ACTIVE_UNIFORM_BLOCKS) };
 
-        return ShaderInfo {
+        ShaderInfo {
             active,
-            infoLog,
-            deleteStatus: deleteStatus == 1,
-            linkStatus: linkStatus == 1,
-            validateStatus: validateStatus == 1,
-            attachedShaders,
-            activeAttributes,
-            activeUniforms,
-            transformFeedbackBufferMode: TransformFeedbackBufferMode::from(transformFeedbackBufferMode as u32),
-            transformFeedbackVaryings,
-            activeUniformBlocks,
-        };
+            info_log,
+            delete_status: delete_status == 1,
+            link_status: link_status == 1,
+            validate_status: validate_status == 1,
+            attached_shaders,
+            active_attributes,
+            active_uniforms,
+            transform_feedback_buffer_mode: TransformFeedbackBufferMode::from(
+                transform_feedback_buffer_mode as u32,
+            ),
+            transform_feedback_varyings,
+            active_uniform_blocks,
+        }
     }
-
 }
 
 impl<'a, GLContext: HasContext> Drop for Shader<'a, GLContext> {
     fn drop(&mut self) {
-        unsafe { self.gl.delete_program(self.program); }
+        unsafe {
+            self.gl.delete_program(self.program);
+        }
     }
 }

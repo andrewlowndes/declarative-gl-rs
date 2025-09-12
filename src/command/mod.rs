@@ -4,13 +4,13 @@ mod draw;
 mod generate_mipmap;
 mod swap;
 
-use glow::HasContext;
 use crate::utils::BoxedError;
+use glow::HasContext;
 
 // run time operations
 pub enum Command<'a, GLContext: HasContext> {
     Clear(clear::Clear<'a, GLContext>),
-    Draw(draw::Draw<'a, GLContext>),
+    Draw(Box<draw::Draw<'a, GLContext>>),
     Copy(copy::Copy<'a, GLContext>),
     GenerateMipmap(generate_mipmap::GenerateMipmap<'a, GLContext>),
     Swap(swap::Swap<'a, GLContext>),

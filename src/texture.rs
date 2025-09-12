@@ -1,6 +1,12 @@
-use std::{collections::HashMap, sync::LazyLock};
+use crate::{
+    constants::texture::{
+        MipmapHint, TEXTURE_FORMAT_MAPPING, TextureCubeMapFace, TextureDataType, TextureFormat,
+        TextureInternalFormat,
+    },
+    local_array::LocalArray,
+    utils::{BoxedError, DisposableStack, ReadValue, Unpack, read_value, set_unpack},
+};
 use glow::{self as GL, HasContext, PixelUnpackData};
-use crate::{constants::texture::{MipmapHint, TextureCubeMapFace, TextureDataType, TextureFormat, TextureInternalFormat, BYTE_SIZE_MAPPING, TEXTURE_FORMAT_MAPPING}, localarray::LocalArray, utils::{read_value, set_unpack, BoxedError, DisposableStack, ReadValue, Unpack}};
 
 pub struct ByteSizeMapKey {
     pub format: TextureFormat,
@@ -24,39 +30,56 @@ pub struct TextureLevelBase<'a> {
 }
 
 impl<'a> TextureLevelBase<'a> {
-    fn texture_data(&self, depth: u32, func: impl Fn(TextureFormat, PixelUnpackData<'_>)) -> Result<(), BoxedError> {
-        let mapping = &TEXTURE_FORMAT_MAPPING;
-        let textureFormatInfo = mapping.get(&self.internalformat).ok_or_else(|| format!("Missing mapping for internal format: {:?}", self.internalformat))?;
+    fn texture_data(
+        &self,
+        _depth: u32,
+        func: impl Fn(TextureFormat, PixelUnpackData<'_>),
+    ) -> Result<(), BoxedError> {
+        let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
+        let texture_format_info = texture_format_mapping
+            .get(&self.internalformat)
+            .ok_or_else(|| {
+                format!(
+                    "Missing mapping for internal format: {:?}",
+                    self.internalformat
+                )
+            })?;
 
-        if !textureFormatInfo.types.contains(&self.datatype) {
+        if !texture_format_info.types.contains(&self.datatype) {
             Err("Datatype is not compatible with the format specified")?;
         }
 
-        let byte_mapping = &BYTE_SIZE_MAPPING;
-        let Some(item_size) = byte_mapping.get(&(textureFormatInfo.format, self.datatype)) else {
-            Err(format!("Could not determine byte size requirements from internal format: {:?} {:?}", textureFormatInfo.format, self.datatype))?
-        };
-    
-        let size = *item_size as usize * self.width as usize * self.height as usize * depth as usize;
+        //let byte_mapping = &BYTE_SIZE_MAPPING;
+        //let Some(item_size) = byte_mapping.get(&(texture_format_info.format, self.datatype)) else {
+        //    Err(format!("Could not determine byte size requirements from internal format: {:?} {:?}", texture_format_info.format, self.datatype))?
+        //};
+
+        //let size = *item_size as usize * self.width as usize * self.height as usize * depth as usize;
 
         if let Some(source) = &self.source {
             match source {
                 TextureSource::LocalArray(local_array) => {
                     read_value(local_array, |data| {
-                        func(textureFormatInfo.format, PixelUnpackData::Slice(Some(data.as_u8_slice())));
+                        func(
+                            texture_format_info.format,
+                            PixelUnpackData::Slice(Some(data.as_u8_slice())),
+                        );
 
                         Ok(())
                     })?;
-                },
+                }
                 TextureSource::TypedArray(items) => {
-                    func(textureFormatInfo.format, PixelUnpackData::Slice(Some(items.as_slice())));
-                },
+                    func(
+                        texture_format_info.format,
+                        PixelUnpackData::Slice(Some(items.as_slice())),
+                    );
+                }
             }
         } else {
             // intensive creating many large vectors so just lazy init them instead and take the warning
             /*
             match self.datatype {
-                TextureDataType::UNSIGNED_BYTE | 
+                TextureDataType::UNSIGNED_BYTE |
                 TextureDataType::BYTE => Some(Vec::with_capacity(size)),
                 TextureDataType::UNSIGNED_SHORT_5_6_5 |
                 TextureDataType::UNSIGNED_SHORT_4_4_4_4 |
@@ -64,7 +87,7 @@ impl<'a> TextureLevelBase<'a> {
                 TextureDataType::UNSIGNED_SHORT |
                 TextureDataType::HALF_FLOAT |
                 TextureDataType::SHORT => Some(Vec::with_capacity(size * 2)),
-                TextureDataType::FLOAT | 
+                TextureDataType::FLOAT |
                 TextureDataType::INT |
                 TextureDataType::UNSIGNED_INT |
                 TextureDataType::UNSIGNED_INT_2_10_10_10_REV |
@@ -73,62 +96,55 @@ impl<'a> TextureLevelBase<'a> {
                 TextureDataType::UNSIGNED_INT_24_8 => Some(Vec::with_capacity(size * 4)),
                 TextureDataType::FLOAT_32_UNSIGNED_INT_24_8_REV => None,
             }*/
-            func(textureFormatInfo.format, PixelUnpackData::Slice(None));
+            func(texture_format_info.format, PixelUnpackData::Slice(None));
         }
 
         Ok(())
     }
 }
 
-
 pub struct Texture2DLevel<'a> {
     pub base: TextureLevelBase<'a>,
 }
 
-
 pub struct Texture2DBase<'a> {
     pub levels: Vec<Texture2DLevel<'a>>,
 }
-
 
 pub struct Texture3DLevel<'a> {
     pub base: TextureLevelBase<'a>,
     pub depth: isize,
 }
 
-
 pub struct Texture3DBase<'a> {
     pub levels: Vec<Texture3DLevel<'a>>,
 }
-
 
 pub struct Texture2D<'a> {
     pub base: Texture2DBase<'a>,
 }
 
-
 pub struct TextureCubeMap<'a> {
-    pub positiveX: Texture2DBase<'a>,
-    pub negativeX: Texture2DBase<'a>,
-    pub positiveY: Texture2DBase<'a>,
-    pub negativeY: Texture2DBase<'a>,
-    pub positiveZ: Texture2DBase<'a>,
-    pub negativeZ: Texture2DBase<'a>,
+    pub positive_x: Texture2DBase<'a>,
+    pub negative_x: Texture2DBase<'a>,
+    pub positive_y: Texture2DBase<'a>,
+    pub negative_y: Texture2DBase<'a>,
+    pub positive_z: Texture2DBase<'a>,
+    pub negative_z: Texture2DBase<'a>,
 }
 
 impl<'a> TextureCubeMap<'a> {
     pub fn face(&self, face: &TextureCubeMapFace) -> &Texture2DBase<'a> {
         match face {
-            TextureCubeMapFace::PositiveX => &self.positiveX,
-            TextureCubeMapFace::NegativeX => &self.negativeX,
-            TextureCubeMapFace::PositiveY => &self.positiveY,
-            TextureCubeMapFace::NegativeY => &self.negativeY,
-            TextureCubeMapFace::PositiveZ => &self.positiveZ,
-            TextureCubeMapFace::NegativeZ => &self.negativeZ,
+            TextureCubeMapFace::PositiveX => &self.positive_x,
+            TextureCubeMapFace::NegativeX => &self.negative_x,
+            TextureCubeMapFace::PositiveY => &self.positive_y,
+            TextureCubeMapFace::NegativeY => &self.negative_y,
+            TextureCubeMapFace::PositiveZ => &self.positive_z,
+            TextureCubeMapFace::NegativeZ => &self.negative_z,
         }
     }
 }
-
 
 pub struct Texture3D<'a> {
     pub base: Texture3DBase<'a>,
@@ -167,7 +183,6 @@ pub struct Texture<'a, GLContext: HasContext> {
     pub resource: CreateTexture<'a>,
 }
 
-
 pub enum TextureDataFormat {
     ArrayBuffer(Vec<u8>),
     //ImageSource(TexImageSource),
@@ -176,10 +191,10 @@ pub enum TextureDataFormat {
 
 pub struct TextureInfo {
     pub active: bool,
-    pub baseLevel: i32,
-    pub immutableFormat: bool,
-    pub immutableLevels: u32,
-    pub maxLevels: i32,
+    pub base_level: i32,
+    pub immutable_format: bool,
+    pub immutable_levels: u32,
+    pub max_levels: i32,
 }
 
 impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
@@ -201,28 +216,50 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                 for (index, level) in tex.base.levels.iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());
 
-                    level.base.texture_data(1, |format, data| {
-                        unsafe { gl.tex_image_2d(GL::TEXTURE_2D, index as i32, u32::from(level.base.internalformat) as i32, level.base.width as i32, level.base.height as i32, 0, format.into(), level.base.datatype.into(), data); }
+                    level.base.texture_data(1, |format, data| unsafe {
+                        gl.tex_image_2d(
+                            GL::TEXTURE_2D,
+                            index as i32,
+                            u32::from(level.base.internalformat) as i32,
+                            level.base.width as i32,
+                            level.base.height as i32,
+                            0,
+                            format.into(),
+                            level.base.datatype.into(),
+                            data,
+                        );
                     })?;
                 }
             }
             TextureType::TextureCubeMap(tex) => {
                 // same as texture 2d but for each cube face
                 let faces = [
-                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_X, &tex.negativeX),
-                    (GL::TEXTURE_CUBE_MAP_POSITIVE_X, &tex.positiveX),
-                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_Y, &tex.negativeY),
-                    (GL::TEXTURE_CUBE_MAP_POSITIVE_Y, &tex.positiveY),
-                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_Z, &tex.negativeZ),
-                    (GL::TEXTURE_CUBE_MAP_POSITIVE_Z, &tex.positiveZ),
+                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_X, &tex.negative_x),
+                    (GL::TEXTURE_CUBE_MAP_POSITIVE_X, &tex.positive_x),
+                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_Y, &tex.negative_y),
+                    (GL::TEXTURE_CUBE_MAP_POSITIVE_Y, &tex.positive_y),
+                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_Z, &tex.negative_z),
+                    (GL::TEXTURE_CUBE_MAP_POSITIVE_Z, &tex.positive_z),
                 ];
-        
+
                 for (target, base) in faces {
                     for (index, level) in base.levels.iter().enumerate() {
                         set_unpack(gl, level.base.unpack.as_ref());
 
                         level.base.texture_data(1, |format, data| {
-                            unsafe { gl.tex_image_2d(target, index as i32, u32::from(level.base.internalformat) as i32, level.base.width as i32, level.base.height as i32, 0, format.into(), level.base.datatype.into(), data) };
+                            unsafe {
+                                gl.tex_image_2d(
+                                    target,
+                                    index as i32,
+                                    u32::from(level.base.internalformat) as i32,
+                                    level.base.width as i32,
+                                    level.base.height as i32,
+                                    0,
+                                    format.into(),
+                                    level.base.datatype.into(),
+                                    data,
+                                )
+                            };
                         })?;
                     }
                 }
@@ -231,18 +268,48 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                 for (index, level) in tex.base.levels.iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());
 
-                    level.base.texture_data(level.depth as u32, |format, data| {
-                        unsafe { gl.tex_image_3d(GL::TEXTURE_3D, index as i32, u32::from(level.base.internalformat) as i32, level.base.width as i32, level.base.height as i32, level.depth as i32, 0, format.into(), level.base.datatype.into(), data) };
-                    })?;
+                    level
+                        .base
+                        .texture_data(level.depth as u32, |format, data| {
+                            unsafe {
+                                gl.tex_image_3d(
+                                    GL::TEXTURE_3D,
+                                    index as i32,
+                                    u32::from(level.base.internalformat) as i32,
+                                    level.base.width as i32,
+                                    level.base.height as i32,
+                                    level.depth as i32,
+                                    0,
+                                    format.into(),
+                                    level.base.datatype.into(),
+                                    data,
+                                )
+                            };
+                        })?;
                 }
             }
             TextureType::Texture2DArray(tex) => {
                 for (index, level) in tex.base.levels.iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());
-                    
-                    level.base.texture_data(level.depth as u32, |format, data| {
-                        unsafe { gl.tex_image_3d(GL::TEXTURE_2D_ARRAY, index as i32, u32::from(level.base.internalformat) as i32, level.base.width as i32, level.base.height as i32, level.depth as i32, 0, format.into(), level.base.datatype.into(), data) };
-                    })?;
+
+                    level
+                        .base
+                        .texture_data(level.depth as u32, |format, data| {
+                            unsafe {
+                                gl.tex_image_3d(
+                                    GL::TEXTURE_2D_ARRAY,
+                                    index as i32,
+                                    u32::from(level.base.internalformat) as i32,
+                                    level.base.width as i32,
+                                    level.base.height as i32,
+                                    level.depth as i32,
+                                    0,
+                                    format.into(),
+                                    level.base.datatype.into(),
+                                    data,
+                                )
+                            };
+                        })?;
                 }
             }
         }
@@ -252,11 +319,20 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
             unsafe { gl.generate_mipmap(target) };
         }
 
-        Ok(Self { gl, texture, resource })
+        Ok(Self {
+            gl,
+            texture,
+            resource,
+        })
     }
 
     pub fn info(&self) -> TextureInfo {
-        let Self { gl, texture, resource, .. } = self;
+        let Self {
+            gl,
+            texture,
+            resource,
+            ..
+        } = self;
         let mut cleanup = DisposableStack::new();
 
         // sampler info is stored outside of textures so only access texture info
@@ -269,30 +345,43 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
             unsafe { gl.bind_texture(target, None) };
         });
 
-        let baseLevel = unsafe { gl.get_tex_parameter_i32(target, GL::TEXTURE_BASE_LEVEL) };
-        let immutableFormat = unsafe { gl.get_tex_parameter_i32(target, GL::TEXTURE_IMMUTABLE_FORMAT) };
-        let immutableLevels = unsafe { gl.get_tex_parameter_i32(target, GL::TEXTURE_IMMUTABLE_LEVELS) };
-        let maxLevels = unsafe { gl.get_tex_parameter_i32(target, GL::TEXTURE_MAX_LEVEL) };
+        let base_level = unsafe { gl.get_tex_parameter_i32(target, GL::TEXTURE_BASE_LEVEL) };
+        let immutable_format =
+            unsafe { gl.get_tex_parameter_i32(target, GL::TEXTURE_IMMUTABLE_FORMAT) };
+        let immutable_levels =
+            unsafe { gl.get_tex_parameter_i32(target, GL::TEXTURE_IMMUTABLE_LEVELS) };
+        let max_levels = unsafe { gl.get_tex_parameter_i32(target, GL::TEXTURE_MAX_LEVEL) };
 
-        return TextureInfo {
+        TextureInfo {
             active,
-            baseLevel,
-            immutableFormat: immutableFormat == 1,
-            immutableLevels: immutableLevels as u32,
-            maxLevels,
-        };
+            base_level,
+            immutable_format: immutable_format == 1,
+            immutable_levels: immutable_levels as u32,
+            max_levels,
+        }
     }
 
     // warning: this changes and then unsets the bound texture when called
     pub fn generate_mipmap(&self, mipmap_hint: MipmapHint) -> Result<(), BoxedError> {
-        let Self { gl, texture, resource, .. } = self;
+        let Self {
+            gl,
+            texture,
+            resource,
+            ..
+        } = self;
 
         let target = resource.ty.target();
 
-        unsafe { gl.bind_texture(target, Some(*texture)); }
+        unsafe {
+            gl.bind_texture(target, Some(*texture));
+        }
         unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, mipmap_hint.into()) };
-        unsafe { gl.generate_mipmap(target); }
-        unsafe { gl.bind_texture(target, None); }
+        unsafe {
+            gl.generate_mipmap(target);
+        }
+        unsafe {
+            gl.bind_texture(target, None);
+        }
 
         Ok(())
     }
@@ -303,4 +392,3 @@ impl<'a, GLContext: HasContext> Drop for Texture<'a, GLContext> {
         unsafe { self.gl.delete_texture(self.texture) };
     }
 }
-

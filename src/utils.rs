@@ -1,5 +1,8 @@
-use std::{fmt::Debug, ops::{Deref, DerefMut}};
 use glow::{self as GL, HasContext};
+use std::{
+    fmt::Debug,
+    ops::{Deref, DerefMut},
+};
 
 #[derive(Debug, Clone, Copy)]
 pub enum PackAlignment {
@@ -57,7 +60,6 @@ impl From<UnpackAlignment> for i32 {
     }
 }
 
-
 pub struct Unpack {
     alignment: Option<UnpackAlignment>,
     row_length: Option<i32>,
@@ -84,33 +86,23 @@ pub fn set_unpack<GLContext: HasContext>(gl: &GLContext, unpack: Option<&Unpack>
         //gl.pixel_storei(GL::UNPACK_COLORSPACE_CONVERSION_WEBGL, unpack?.colorspaceConversion ? GL::BROWSER_DEFAULT_WEBGL : GL::NONE);
         gl.pixel_store_i32(
             GL::UNPACK_ROW_LENGTH,
-            unpack
-                .and_then(|u| u.row_length)
-                .unwrap_or_default(),
+            unpack.and_then(|u| u.row_length).unwrap_or_default(),
         );
         gl.pixel_store_i32(
             GL::UNPACK_IMAGE_HEIGHT,
-            unpack
-                .and_then(|u| u.image_height)
-                .unwrap_or_default(),
+            unpack.and_then(|u| u.image_height).unwrap_or_default(),
         );
         gl.pixel_store_i32(
             GL::UNPACK_SKIP_PIXELS,
-            unpack
-                .and_then(|u| u.skip_pixels)
-                .unwrap_or_default(),
+            unpack.and_then(|u| u.skip_pixels).unwrap_or_default(),
         );
         gl.pixel_store_i32(
             GL::UNPACK_SKIP_ROWS,
-            unpack
-                .and_then(|u| u.skip_rows)
-                .unwrap_or_default(),
+            unpack.and_then(|u| u.skip_rows).unwrap_or_default(),
         );
         gl.pixel_store_i32(
             GL::UNPACK_SKIP_IMAGES,
-            unpack
-                .and_then(|u| u.skip_images)
-                .unwrap_or_default(),
+            unpack.and_then(|u| u.skip_images).unwrap_or_default(),
         );
     }
 }
@@ -143,6 +135,8 @@ impl<'a> Drop for DisposableStack<'a> {
 
 pub type BoxedError = Box<dyn std::error::Error>;
 
+pub type ReadValueCallback<'a, T> = Box<dyn (FnMut(&T) -> Result<(), BoxedError>) + 'a>;
+
 // Some generic traits for synchronously borrowing and mutably borrowing values
 // to be used in boxed struct properties to abstract away the implementation
 pub trait ReadValue<T> {
@@ -150,14 +144,14 @@ pub trait ReadValue<T> {
 
     // to erase the intermediate types and just deal with references we need to pass in functions so guards can be used properly
     // need to use dyn Fn so the trait is dyn-compatible
-    fn read_value<'f>(&self, func: Box<dyn (FnMut(&T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error>;
+    fn read_value<'f>(&self, func: ReadValueCallback<'f, T>) -> Result<(), Self::Error>;
 }
 
 // literals can be used directly
 impl<T> ReadValue<T> for T {
     type Error = BoxedError;
 
-    fn read_value<'f>(&self, mut func: Box<dyn (FnMut(&T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
+    fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
         func(self)
     }
 }
@@ -165,24 +159,26 @@ impl<T> ReadValue<T> for T {
 impl<T> ReadValue<T> for &T {
     type Error = BoxedError;
 
-    fn read_value<'f>(&self, mut func: Box<dyn (FnMut(&T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
+    fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
         func(self)
     }
 }
+
+pub type WriteValueCallback<'a, T> = Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) + 'a>;
 
 pub trait WriteValue<T> {
     type Error;
 
     // to erase the intermediate types and just deal with references we need to pass in functions so guards can be used properly
     // need to use dyn Fn so the trait is dyn-compatible
-    fn write_value<'f>(&mut self, func: Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error>;
+    fn write_value<'f>(&mut self, func: WriteValueCallback<'f, T>) -> Result<(), Self::Error>;
 }
 
 // literals can be used directly
 impl<T> WriteValue<T> for T {
     type Error = BoxedError;
 
-    fn write_value<'f>(&mut self, mut func: Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
+    fn write_value<'f>(&mut self, mut func: WriteValueCallback<'f, T>) -> Result<(), Self::Error> {
         func(self)
     }
 }
@@ -190,7 +186,7 @@ impl<T> WriteValue<T> for T {
 impl<T> WriteValue<T> for &mut T {
     type Error = BoxedError;
 
-    fn write_value<'f>(&mut self, mut func: Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) +'f>) -> Result<(), Self::Error> {
+    fn write_value<'f>(&mut self, mut func: WriteValueCallback<'f, T>) -> Result<(), Self::Error> {
         func(self)
     }
 }
@@ -214,18 +210,20 @@ pub fn read_value<'f, V, R, T, F, S>(val: &V, func: F) -> Result<S, R::Error> wh
     Ok(unsafe { result.assume_init() })
 }
 */
-pub fn read_value<'f, V, R, T, F>(val: &V, func: F) -> Result<(), R::Error> where
+pub fn read_value<'f, V, R, T, F>(val: &V, func: F) -> Result<(), R::Error>
+where
     V: Deref<Target = R>,
     R: ReadValue<T> + ?Sized,
-    F: (FnMut(&T) -> Result<(), BoxedError>) + 'f
+    F: (FnMut(&T) -> Result<(), BoxedError>) + 'f,
 {
     val.deref().read_value(Box::new(func))
 }
 
-pub fn write_value<'f, V, R, T, F>(val: &mut V, func: F) -> Result<(), R::Error> where
+pub fn write_value<'f, V, R, T, F>(val: &mut V, func: F) -> Result<(), R::Error>
+where
     V: DerefMut<Target = R>,
     R: WriteValue<T> + ?Sized,
-    F: (FnMut(&mut T) -> Result<(), BoxedError>) + 'f
+    F: (FnMut(&mut T) -> Result<(), BoxedError>) + 'f,
 {
     val.deref_mut().write_value(Box::new(func))
 }

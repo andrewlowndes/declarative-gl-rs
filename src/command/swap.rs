@@ -1,5 +1,12 @@
+use crate::{
+    buffer::Buffer,
+    framebuffer::Framebuffer,
+    local_array::LocalArray,
+    shader::Shader,
+    texture::Texture,
+    utils::{BoxedError, WriteValue, write_value},
+};
 use glow::HasContext;
-use crate::{buffer::Buffer, framebuffer::Framebuffer, localarray::LocalArray, shader::Shader, texture::Texture, utils::{write_value, BoxedError, WriteValue}};
 
 pub struct SwapResource<'a, T> {
     first: Option<Box<dyn WriteValue<T, Error = BoxedError> + 'a>>,

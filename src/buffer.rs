@@ -1,4 +1,8 @@
-use crate::{constants::buffer::BufferUsage, localarray::LocalArray, utils::{read_value, BoxedError, DisposableStack, ReadValue}};
+use crate::{
+    constants::buffer::BufferUsage,
+    local_array::LocalArray,
+    utils::{BoxedError, DisposableStack, ReadValue, read_value},
+};
 use glow::{self as GL, HasContext};
 
 /*
@@ -28,10 +32,7 @@ pub struct BufferInfo {
 }
 
 impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
-    pub fn new(
-        gl: &'a GLContext,
-        resource: CreateBuffer<'a>,
-    ) -> Result<Self, BoxedError> {
+    pub fn new(gl: &'a GLContext, resource: CreateBuffer<'a>) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
         let buffer = unsafe { gl.create_buffer()? };
 
@@ -54,7 +55,11 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
             })?;
         } else {
             unsafe {
-                gl.buffer_data_size(GL::ARRAY_BUFFER, resource.size.unwrap_or_default(), resource.usage.into());
+                gl.buffer_data_size(
+                    GL::ARRAY_BUFFER,
+                    resource.size.unwrap_or_default(),
+                    resource.usage.into(),
+                );
             }
         }
 
