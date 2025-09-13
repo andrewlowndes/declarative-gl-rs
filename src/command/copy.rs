@@ -15,22 +15,22 @@ use crate::{
 use glow::{self as GL, HasContext, PixelPackData, PixelUnpackData};
 
 pub struct CreateBlitFramebuffer<'a, GLContext: HasContext> {
-    read_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
-    draw_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
-    read_buffer: DrawBuffer,
-    draw_buffers: Vec<DrawBuffer>,
-    src_x0: i32,
-    src_y0: i32,
-    src_x1: i32,
-    src_y1: i32,
-    dst_x0: i32,
-    dst_y0: i32,
-    dst_x1: i32,
-    dst_y1: i32,
-    color: bool,
-    depth: bool,
-    stencil: bool,
-    filter: BlitFramebufferFilter,
+    pub read_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub draw_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub read_buffer: DrawBuffer,
+    pub draw_buffers: Vec<DrawBuffer>,
+    pub src_x0: i32,
+    pub src_y0: i32,
+    pub src_x1: i32,
+    pub src_y1: i32,
+    pub dst_x0: i32,
+    pub dst_y0: i32,
+    pub dst_x1: i32,
+    pub dst_y1: i32,
+    pub color: bool,
+    pub depth: bool,
+    pub stencil: bool,
+    pub filter: BlitFramebufferFilter,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateBlitFramebuffer<'a, GLContext> {
@@ -146,19 +146,19 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
 }
 
 pub struct CreateReadPixels<'a, GLContext: HasContext> {
-    framebuffer: ReadField<'a, Framebuffer<GLContext>>,
-    draw_buffer: DrawBuffer,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    format: ReadPixelsFormat,
-    datatype: ReadPixelsType,
-    pack: Option<Pack>,
+    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub draw_buffer: DrawBuffer,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub format: ReadPixelsFormat,
+    pub datatype: ReadPixelsType,
+    pub pack: Option<Pack>,
 
     // Arc used mainly for the clone
-    pixels: WriteField<'a, LocalArray>,
-    dst_offset: u32,
+    pub pixels: WriteField<'a, LocalArray>,
+    pub dst_offset: u32,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateReadPixels<'a, GLContext> {
@@ -245,18 +245,18 @@ impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
 }
 
 pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
-    framebuffer: ReadField<'a, Framebuffer<GLContext>>,
-    draw_buffer: DrawBuffer,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    format: ReadPixelsFormat,
-    datatype: ReadPixelsType,
-    pack: Option<Pack>,
+    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub draw_buffer: DrawBuffer,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub format: ReadPixelsFormat,
+    pub datatype: ReadPixelsType,
+    pub pack: Option<Pack>,
 
-    buffer: ReadField<'a, Buffer<'a, GLContext>>,
-    offset: u32,
+    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub offset: u32,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateReadPixelsBuffer<'a, GLContext> {
@@ -349,22 +349,22 @@ impl<'a, GLContext: HasContext> ReadPixelsBuffer<'a, GLContext> {
 
 // Copies a GPU framebuffer contents into an existing GPU 2D texture
 pub struct CreateCopyTexSubImage<'a, GLContext: HasContext> {
-    framebuffer: ReadField<'a, Framebuffer<GLContext>>,
-    buffer: DrawBuffer,
-    texture: ReadField<'a, Texture<'a, GLContext>>,
-    level: i32,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    xoffset: Option<i32>,
-    yoffset: Option<i32>,
+    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub buffer: DrawBuffer,
+    pub texture: ReadField<'a, Texture<'a, GLContext>>,
+    pub level: i32,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub xoffset: Option<i32>,
+    pub yoffset: Option<i32>,
 
     // 3D/2DArray textures only
-    zoffset: Option<i32>,
+    pub zoffset: Option<i32>,
 
     // Cubemap only
-    face: Option<TextureCubeMapFace>,
+    pub face: Option<TextureCubeMapFace>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateCopyTexSubImage<'a, GLContext> {
@@ -503,11 +503,11 @@ impl<'a, GLContext: HasContext> CopyTexSubImage<'a, GLContext> {
 
 // Copies a GPU buffer to another GPU buffer
 pub struct CreateCopyBufferSubData<'a, GLContext: HasContext> {
-    read_buffer: ReadField<'a, Buffer<'a, GLContext>>,
-    write_buffer: ReadField<'a, Buffer<'a, GLContext>>,
-    read_offset: i32,
-    write_offset: i32,
-    size: i32,
+    pub read_buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub write_buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub read_offset: i32,
+    pub write_offset: i32,
+    pub size: i32,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateCopyBufferSubData<'a, GLContext> {
@@ -583,9 +583,9 @@ impl<'a, GLContext: HasContext> CopyBufferSubData<'a, GLContext> {
 
 // Downloads a GPU buffer data to a CPU array
 pub struct CreateGetBufferSubData<'a, GLContext: HasContext> {
-    buffer: ReadField<'a, Buffer<'a, GLContext>>,
-    src_byte_offset: i32,
-    dst_data: WriteField<'a, LocalArray>,
+    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub src_byte_offset: i32,
+    pub dst_data: WriteField<'a, LocalArray>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateGetBufferSubData<'a, GLContext> {
@@ -651,11 +651,11 @@ impl<'a, GLContext: HasContext> GetBufferSubData<'a, GLContext> {
 
 // Updates a portion of a GPU buffer with a CPU array
 pub struct CreateBufferSubData<'a, GLContext: HasContext> {
-    buffer: ReadField<'a, Buffer<'a, GLContext>>,
-    dst_byte_offset: i32,
-    src_data: ReadField<'a, LocalArray>,
-    src_offset: u32,
-    length: u32,
+    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub dst_byte_offset: i32,
+    pub src_data: ReadField<'a, LocalArray>,
+    pub src_offset: u32,
+    pub length: u32,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateBufferSubData<'a, GLContext> {
@@ -722,20 +722,20 @@ impl<'a, GLContext: HasContext> BufferSubData<'a, GLContext> {
 }
 
 pub struct CreateTexSubImage<'a, GLContext: HasContext> {
-    texture: ReadField<'a, Texture<'a, GLContext>>,
-    level: i32,
-    xoffset: i32,
-    yoffset: i32,
-    width: i32,
-    height: i32,
-    src_data: ReadField<'a, LocalArray>,
+    pub texture: ReadField<'a, Texture<'a, GLContext>>,
+    pub level: i32,
+    pub xoffset: i32,
+    pub yoffset: i32,
+    pub width: i32,
+    pub height: i32,
+    pub src_data: ReadField<'a, LocalArray>,
 
     // 3D/2DArray textures only
-    zoffset: Option<i32>,
-    depth: Option<i32>,
+    pub zoffset: Option<i32>,
+    pub depth: Option<i32>,
 
     // Cubemap texture only
-    face: Option<TextureCubeMapFace>,
+    pub face: Option<TextureCubeMapFace>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateTexSubImage<'a, GLContext> {
@@ -923,21 +923,21 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
 }
 
 pub struct CreateTexSubImageBuffer<'a, GLContext: HasContext> {
-    texture: ReadField<'a, Texture<'a, GLContext>>,
-    level: i32,
-    xoffset: i32,
-    yoffset: i32,
-    width: i32,
-    height: i32,
-    buffer: ReadField<'a, Buffer<'a, GLContext>>,
-    offset: u32,
+    pub texture: ReadField<'a, Texture<'a, GLContext>>,
+    pub level: i32,
+    pub xoffset: i32,
+    pub yoffset: i32,
+    pub width: i32,
+    pub height: i32,
+    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub offset: u32,
 
     // 3D/2DArray textures only
-    zoffset: Option<i32>,
-    depth: Option<i32>,
+    pub zoffset: Option<i32>,
+    pub depth: Option<i32>,
 
     // Cubemap texture only
-    face: Option<TextureCubeMapFace>,
+    pub face: Option<TextureCubeMapFace>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateTexSubImageBuffer<'a, GLContext> {

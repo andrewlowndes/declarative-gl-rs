@@ -167,6 +167,15 @@ impl<T> ReadValue<T> for &T {
 }
 */
 
+impl<T> ReadValue<T> for Arc<T> {
+    type Error = BoxedError;
+
+    fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
+        func(&self)?;
+        Ok(())
+    }
+}
+
 impl<T> ReadValue<T> for Arc<RwLock<T>> {
     type Error = BoxedError;
 
@@ -205,6 +214,16 @@ impl<T> WriteValue<T> for &mut T {
     }
 }
 */
+
+impl<T> WriteValue<T> for Arc<RwLock<T>> {
+    type Error = BoxedError;
+
+    fn write_value<'f>(&mut self, mut func: WriteValueCallback<'f, T>) -> Result<(), Self::Error> {
+        let mut val = self.write().unwrap();
+        func(&mut val)?;
+        Ok(())
+    }
+}
 
 pub trait CloneValue<T> {
     fn clone_value(&self) -> T;
@@ -349,3 +368,40 @@ where
 pub type ReadField<'a, T> = Option<Box<dyn ReadValue<T, Error = BoxedError> + 'a>>;
 pub type WriteField<'a, T> = Option<Box<dyn WriteValue<T, Error = BoxedError> + 'a>>;
 pub type CloneField<'a, T> = Option<Box<dyn CloneValue<T> + 'a>>;
+
+// creates zeroed array from a dynamic size
+
+pub trait Zeroed {
+    type Ty: Clone;
+    const ZERO: Self::Ty;
+}
+
+macro_rules! zeroed {
+    ($($type:ty => $val:expr,)*) => {
+        $(
+            impl Zeroed for $type {
+                type Ty = $type;
+                const ZERO: Self::Ty = $val;
+            }
+        )*
+    };
+}
+
+zeroed!(
+    i8 => 0_i8,
+    i16 => 0_i16,
+    i32 => 0_i32,
+    i64 => 0_i64,
+    isize => 0_isize,
+    u8 => 0_u8,
+    u16 => 0_u16,
+    u32 => 0_u32,
+    u64 => 0_u64,
+    usize => 0_usize,
+    f32 => 0.0_f32,
+    f64 => 0.0_f64,
+);
+
+pub fn zeros<F: Zeroed>(size: u32) -> Vec<F::Ty> {
+    vec![F::ZERO; size as usize]
+}

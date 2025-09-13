@@ -10,8 +10,8 @@ use crate::{
 use glow::HasContext;
 
 pub struct SwapResource<'a, T> {
-    first: WriteField<'a, T>,
-    second: WriteField<'a, T>,
+    pub first: WriteField<'a, T>,
+    pub second: WriteField<'a, T>,
 }
 
 impl<'a, T> Default for SwapResource<'a, T> {

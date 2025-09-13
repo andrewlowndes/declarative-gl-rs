@@ -1,13 +1,7 @@
 use crate::{
-    ReadField,
-    constants::{
-        ATTACHMENT_NAMES, AttachmentColorEncoding, AttachmentComponentType, AttachmentName,
-        AttachmentObjectType, DRAW_BUFFERS, FramebufferStatus, RenderbufferColorInternalFormat,
-        RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat,
-        RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace,
-    },
-    texture::{Texture, TextureType},
-    utils::{BoxedError, DisposableStack, read_value},
+    clone_value, constants::{
+        AttachmentColorEncoding, AttachmentComponentType, AttachmentName, AttachmentObjectType, FramebufferStatus, RenderbufferColorInternalFormat, RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat, RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace, ATTACHMENT_NAMES, DRAW_BUFFERS
+    }, texture::{Texture, TextureType}, utils::{read_value, BoxedError, DisposableStack}, CloneField, ReadField
 };
 use glow::{self as GL, HasContext};
 use std::{collections::HashMap, sync::Arc};
@@ -114,8 +108,8 @@ pub enum DepthStencilAttachments<'a, GLContext: HasContext> {
 pub struct CreateFramebuffer<'a, GLContext: HasContext> {
     pub color_attachments: Vec<ColorAttachment<'a, GLContext>>,
     pub depth_stencil_attachments: Option<DepthStencilAttachments<'a, GLContext>>,
-    pub width: isize,
-    pub height: isize,
+    pub width: CloneField<'a, u32>,
+    pub height: CloneField<'a, u32>,
     pub samples: Option<isize>,
 }
 
@@ -209,8 +203,8 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
                             GL::RENDERBUFFER,
                             samples as i32,
                             internalformat,
-                            resource.width as i32,
-                            resource.height as i32,
+                            resource.width.as_ref().map(clone_value).unwrap_or_default() as i32,
+                            resource.height.as_ref().map(clone_value).unwrap_or_default() as i32,
                         );
                     }
                 } else {
@@ -218,8 +212,8 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
                         gl.renderbuffer_storage(
                             GL::RENDERBUFFER,
                             internalformat,
-                            resource.width as i32,
-                            resource.height as i32,
+                            resource.width.as_ref().map(clone_value).unwrap_or_default() as i32,
+                            resource.height.as_ref().map(clone_value).unwrap_or_default() as i32,
                         );
                     }
                 }
