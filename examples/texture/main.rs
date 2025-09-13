@@ -1,6 +1,10 @@
-use std::{collections::HashMap, path::Path, sync::{Arc, RwLock}};
 use declarative_gl::*;
 use image::ImageReader;
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, RwLock},
+};
 
 fn main() -> Result<(), BoxedError> {
     let i_resolution = Arc::new(RwLock::new(LocalArray::Float32(vec![0.0, 0.0])));
@@ -14,11 +18,14 @@ fn main() -> Result<(), BoxedError> {
 
     let mouse_previously_down = RwLock::new(false);
 
-    example(|ExampleContext { gl, window_size, .. }| {
-        *window_width.write().unwrap() = window_size.0;
-        *window_height.write().unwrap() = window_size.1;
+    example(
+        |ExampleContext {
+             gl, window_size, ..
+         }| {
+            *window_width.write().unwrap() = window_size.0;
+            *window_height.write().unwrap() = window_size.1;
 
-        let shader = Shader::new(Arc::clone(gl), CreateShader {
+            let shader = Shader::new(Arc::clone(gl), CreateShader {
             vertex_shader: ShaderStage {
                 source: r#"#version 330 core
 
@@ -93,114 +100,134 @@ fn main() -> Result<(), BoxedError> {
             ..Default::default()
         })?;
 
-        let example_dir = Path::new(file!()).parent().ok_or("Could not find example dir")?;
+            let example_dir = Path::new(file!())
+                .parent()
+                .ok_or("Could not find example dir")?;
 
-        let img = ImageReader::open(example_dir.join("texture.jpg"))?.decode()?.flipv();
+            let img = ImageReader::open(example_dir.join("texture.jpg"))?
+                .decode()?
+                .flipv();
 
-        let texture = Texture::new(Arc::clone(gl), CreateTexture {
-            ty: TextureType::Texture2D(Texture2D { base: Texture2DBase {
-                levels: vec![
-                    Texture2DLevel {
-                        base: TextureLevelBase { 
-                            internalformat: TextureInternalFormat::Rgb,
-                            datatype: TextureDataType::UnsignedByte,
-                            width: Some(Box::new(img.width())), 
-                            height: Some(Box::new(img.height())),
-                            source: Some(TextureSource::TypedArray(img.into_bytes())), 
-                            unpack: Some(Unpack {
-                                alignment: Some(UnpackAlignment::One),
-                                ..Default::default()
-                            }),
-                        }
-                    }
-                ]
-            } }),
-            generate_mipmap: Some(MipmapHint::Nicest),
-            ..Default::default()
-        })?;
-
-        // we can vary the number of points based on approximate curve length on the screen
-        let rendering_loop = RenderingLoop::new(Arc::clone(gl), vec![
-            Command::Draw(Box::new(Draw::new(Arc::clone(gl), CreateDraw {
-                mode: DrawMode::Triangles,
-                count: 3,
-                program: Some(Box::new(shader)),
-                uniforms: HashMap::from([
-                    (
-                        "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(Box::new(Arc::clone(&i_resolution))),
-                        }),
-                    ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(Box::new(Arc::clone(&i_mouse))),
-                        }),
-                    ),
-                    (
-                        "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: Some(Box::new(texture)),
-                            sampler: Sampler {
-                                min_filter: SamplerMinFilter::LinearMipmapLinear,
-                                mag_filter: SamplerMagFilter::Nearest,
-                                wrap_r: SamplerWrap::Repeat,
-                                wrap_s: SamplerWrap::Repeat,
-                                wrap_t: SamplerWrap::Repeat,
-                                ..Default::default()
-                            }
-                        })
-                    )
-                ]),
-                rasterize: Some(DrawRasterize {
-                    viewport: Viewport {
-                        x: Some(Box::new(0)),
-                        y: Some(Box::new(0)),
-                        width: Some(Box::new(window_width.clone())),
-                        height: Some(Box::new(window_height.clone())),
-                    },
-                    draw_buffers: Some(vec![
-                        FramebufferDrawBuffer {
-                            draw: true,
-                            ..Default::default()
-                        }
-                    ]),
+            let texture = Texture::new(
+                Arc::clone(gl),
+                CreateTexture {
+                    ty: TextureType::Texture2D(Texture2D {
+                        base: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgb,
+                                    datatype: TextureDataType::UnsignedByte,
+                                    width: Some(Box::new(img.width())),
+                                    height: Some(Box::new(img.height())),
+                                    source: Some(TextureSource::TypedArray(img.into_bytes())),
+                                    unpack: Some(Unpack {
+                                        alignment: Some(UnpackAlignment::One),
+                                        ..Default::default()
+                                    }),
+                                },
+                            }],
+                        },
+                    }),
+                    generate_mipmap: Some(MipmapHint::Nicest),
                     ..Default::default()
-                }),
-                ..Default::default()
-            })?)),
-        ]);
+                },
+            )?;
 
-        Ok(rendering_loop)
-    }, |ExampleContext { window_size, mouse_pos, mouse_down, .. }| {
-        *window_width_update.write().unwrap() = window_size.0;
-        *window_height_update.write().unwrap() = window_size.1;
+            // we can vary the number of points based on approximate curve length on the screen
+            let rendering_loop = RenderingLoop::new(
+                Arc::clone(gl),
+                vec![Command::Draw(Box::new(Draw::new(
+                    Arc::clone(gl),
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: 3,
+                        program: Some(Box::new(shader)),
+                        uniforms: HashMap::from([
+                            (
+                                "iResolution".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                }),
+                            ),
+                            (
+                                "iMouse".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_mouse))),
+                                }),
+                            ),
+                            (
+                                "iChannel0".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    value: Some(Box::new(texture)),
+                                    sampler: Sampler {
+                                        min_filter: SamplerMinFilter::LinearMipmapLinear,
+                                        mag_filter: SamplerMagFilter::Nearest,
+                                        wrap_r: SamplerWrap::Repeat,
+                                        wrap_s: SamplerWrap::Repeat,
+                                        wrap_t: SamplerWrap::Repeat,
+                                        ..Default::default()
+                                    },
+                                }),
+                            ),
+                        ]),
+                        rasterize: Some(DrawRasterize {
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
+                                width: Some(Box::new(window_width.clone())),
+                                height: Some(Box::new(window_height.clone())),
+                            },
+                            draw_buffers: Some(vec![FramebufferDrawBuffer {
+                                draw: true,
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )?))],
+            );
 
-        let mut i_resolution_raw = i_resolution.write().unwrap();
-        let i_resolution_value = i_resolution_raw.as_mut_float32().ok_or("iResolution should be a float")?;
-        i_resolution_value[0] = window_size.0 as f32;
-        i_resolution_value[1] = window_size.1 as f32;
+            Ok(rendering_loop)
+        },
+        |ExampleContext {
+             window_size,
+             mouse_pos,
+             mouse_down,
+             ..
+         }| {
+            *window_width_update.write().unwrap() = window_size.0;
+            *window_height_update.write().unwrap() = window_size.1;
 
-        // update the iResolution and iMouse based on the latest values
-        if *mouse_down {
-            let mut i_mouse_pos_raw = i_mouse.write().unwrap();
-            let i_mouse_pos_value = i_mouse_pos_raw.as_mut_float32().ok_or("iResolution should be a float")?;
-            i_mouse_pos_value[0] = mouse_pos.0 as f32;
-            i_mouse_pos_value[1] = mouse_pos.1 as f32;
+            let mut i_resolution_raw = i_resolution.write().unwrap();
+            let i_resolution_value = i_resolution_raw
+                .as_mut_float32()
+                .ok_or("iResolution should be a float")?;
+            i_resolution_value[0] = window_size.0 as f32;
+            i_resolution_value[1] = window_size.1 as f32;
 
-            if !*mouse_previously_down.read().unwrap() {
-                i_mouse_pos_value[2] = mouse_pos.0 as f32;
-                i_mouse_pos_value[3] = mouse_pos.1 as f32;
+            // update the iResolution and iMouse based on the latest values
+            if *mouse_down {
+                let mut i_mouse_pos_raw = i_mouse.write().unwrap();
+                let i_mouse_pos_value = i_mouse_pos_raw
+                    .as_mut_float32()
+                    .ok_or("iResolution should be a float")?;
+                i_mouse_pos_value[0] = mouse_pos.0 as f32;
+                i_mouse_pos_value[1] = mouse_pos.1 as f32;
+
+                if !*mouse_previously_down.read().unwrap() {
+                    i_mouse_pos_value[2] = mouse_pos.0 as f32;
+                    i_mouse_pos_value[3] = mouse_pos.1 as f32;
+                }
+
+                *mouse_previously_down.write().unwrap() = true;
+            } else {
+                *mouse_previously_down.write().unwrap() = false;
             }
 
-            *mouse_previously_down.write().unwrap() = true;
-        } else {
-            *mouse_previously_down.write().unwrap() = false;
-        }
-
-        Ok(())
-    })?;
+            Ok(())
+        },
+    )?;
 
     Ok(())
 }

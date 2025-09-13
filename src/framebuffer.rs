@@ -1,7 +1,13 @@
 use crate::{
-    clone_value, constants::{
-        AttachmentColorEncoding, AttachmentComponentType, AttachmentName, AttachmentObjectType, FramebufferStatus, RenderbufferColorInternalFormat, RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat, RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace, ATTACHMENT_NAMES, DRAW_BUFFERS
-    }, texture::{Texture, TextureType}, utils::{read_value, BoxedError, DisposableStack}, CloneField, ReadField
+    CloneField, ReadField, clone_value,
+    constants::{
+        ATTACHMENT_NAMES, AttachmentColorEncoding, AttachmentComponentType, AttachmentName,
+        AttachmentObjectType, DRAW_BUFFERS, FramebufferStatus, RenderbufferColorInternalFormat,
+        RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat,
+        RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace,
+    },
+    texture::{Texture, TextureType},
+    utils::{BoxedError, DisposableStack, read_value},
 };
 use glow::{self as GL, HasContext};
 use std::{collections::HashMap, sync::Arc};
@@ -204,7 +210,11 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
                             samples as i32,
                             internalformat,
                             resource.width.as_ref().map(clone_value).unwrap_or_default() as i32,
-                            resource.height.as_ref().map(clone_value).unwrap_or_default() as i32,
+                            resource
+                                .height
+                                .as_ref()
+                                .map(clone_value)
+                                .unwrap_or_default() as i32,
                         );
                     }
                 } else {
@@ -213,7 +223,11 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
                             GL::RENDERBUFFER,
                             internalformat,
                             resource.width.as_ref().map(clone_value).unwrap_or_default() as i32,
-                            resource.height.as_ref().map(clone_value).unwrap_or_default() as i32,
+                            resource
+                                .height
+                                .as_ref()
+                                .map(clone_value)
+                                .unwrap_or_default() as i32,
                         );
                     }
                 }

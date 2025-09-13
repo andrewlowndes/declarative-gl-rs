@@ -1,6 +1,8 @@
 use glow::{self as GL, HasContext};
 use std::{
-    fmt::Debug, ops::{Deref, DerefMut}, sync::{Arc, RwLock}
+    fmt::Debug,
+    ops::{Deref, DerefMut},
+    sync::{Arc, RwLock},
 };
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -171,7 +173,7 @@ impl<T> ReadValue<T> for Arc<T> {
     type Error = BoxedError;
 
     fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
-        func(&self)?;
+        func(self)?;
         Ok(())
     }
 }
@@ -286,13 +288,16 @@ where
 }
 */
 
-impl<T> CloneValue<T> for Arc<RwLock<T>> where T: Clone {
+impl<T> CloneValue<T> for Arc<RwLock<T>>
+where
+    T: Clone,
+{
     fn clone_value(&self) -> T {
         self.read().unwrap().clone()
     }
 }
 
-/* 
+/*
 pub struct MapValue<'a, O, T> where O: Clone {
     orig_value: O,
     func: Box<dyn Fn(O) -> T + 'a>
@@ -311,14 +316,18 @@ pub fn map_value() {
 
 /* */
 #[derive(Clone)]
-pub struct CloneFunc<T, F>(pub F) where F: Fn() -> T;
+pub struct CloneFunc<T, F>(pub F)
+where
+    F: Fn() -> T;
 
-impl<T, F> CloneValue<T> for CloneFunc<T, F> where F: Fn() -> T {
+impl<T, F> CloneValue<T> for CloneFunc<T, F>
+where
+    F: Fn() -> T,
+{
     fn clone_value(&self) -> T {
         (self.0)()
     }
 }
-
 
 // helper functions so we can do more
 /*

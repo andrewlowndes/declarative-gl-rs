@@ -1,5 +1,8 @@
-use std::{collections::HashMap, sync::{Arc, RwLock}};
 use declarative_gl::*;
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
 
 fn main() -> Result<(), BoxedError> {
     let window_width = Arc::new(RwLock::new(0));
@@ -12,11 +15,14 @@ fn main() -> Result<(), BoxedError> {
 
     let i_frame = Arc::new(RwLock::new(LocalArray::Int32(vec![-1])));
 
-    example(|ExampleContext { gl, window_size, .. }| {
-        *window_width.write().unwrap() = window_size.0;
-        *window_height.write().unwrap() = window_size.1;
+    example(
+        |ExampleContext {
+             gl, window_size, ..
+         }| {
+            *window_width.write().unwrap() = window_size.0;
+            *window_height.write().unwrap() = window_size.1;
 
-        let common_code = r#"
+            let common_code = r#"
             #define R iResolution.xy
             #define Main void mainImage(out vec4 Q, in vec2 U)
             #define R3 vec3(100)
@@ -40,7 +46,7 @@ fn main() -> Result<(), BoxedError> {
             }
         "#;
 
-        let cubemap_program = Arc::new(Shader::new(
+            let cubemap_program = Arc::new(Shader::new(
             Arc::clone(&gl),
             CreateShader {
                 vertex_shader: ShaderStage {
@@ -185,11 +191,11 @@ fn main() -> Result<(), BoxedError> {
             },
         )?);
 
-        let image_program = Shader::new(
-            Arc::clone(&gl),
-            CreateShader {
-                vertex_shader: ShaderStage {
-                    source: r#"#version 330 core
+            let image_program = Shader::new(
+                Arc::clone(&gl),
+                CreateShader {
+                    vertex_shader: ShaderStage {
+                        source: r#"#version 330 core
                     const vec2 vertices[3] = vec2[3](
                         vec2(-1.0, -1.0),
                         vec2(3.0, -1.0),
@@ -200,10 +206,11 @@ fn main() -> Result<(), BoxedError> {
                         gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
                     }
                     "#
-                    .to_string(),
-                },
-                fragment_shader: ShaderStage {
-                    source: [r#"#version 330 core
+                        .to_string(),
+                    },
+                    fragment_shader: ShaderStage {
+                        source: [
+                            r#"#version 330 core
                     precision highp float;
 
                     uniform vec2 iResolution;
@@ -220,7 +227,9 @@ fn main() -> Result<(), BoxedError> {
                         _fragColor = color;
                     }
 
-                    "#,common_code,r#"
+                    "#,
+                            common_code,
+                            r#"
 
                     vec4 TX (vec2 U, int i) {
                         ivec3 p = ivec3(U,i);
@@ -265,441 +274,551 @@ fn main() -> Result<(), BoxedError> {
                             Q += .02*LN(vec3(U/R.y*100.,i),1);
                         }
                     }
-                    "#].into_iter().collect(),
+                    "#,
+                        ]
+                        .into_iter()
+                        .collect(),
+                    },
+                    ..Default::default()
                 },
-                ..Default::default()
-            },
-        )?;
+            )?;
 
-        let texture_width = Box::new(1024);
-        let texture_height = Box::new(1024);
-        
-        // since the cubemap shader can be self-referencial we double the textures and framebuffers
-        let cubemap_framebuffer_texture1 = Arc::new(RwLock::new(Texture::new(Arc::clone(gl), CreateTexture {
-            ty: TextureType::TextureCubeMap(TextureCubeMap {
-                positive_x: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
+            let texture_width = Box::new(1024);
+            let texture_height = Box::new(1024);
+
+            // since the cubemap shader can be self-referencial we double the textures and framebuffers
+            let cubemap_framebuffer_texture1 = Arc::new(RwLock::new(Texture::new(
+                Arc::clone(gl),
+                CreateTexture {
+                    ty: TextureType::TextureCubeMap(TextureCubeMap {
+                        positive_x: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        negative_x: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        positive_y: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        negative_y: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        positive_z: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        negative_z: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                    }),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_texture2 = Arc::new(RwLock::new(Texture::new(
+                Arc::clone(gl),
+                CreateTexture {
+                    ty: TextureType::TextureCubeMap(TextureCubeMap {
+                        positive_x: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        negative_x: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        positive_y: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        negative_y: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        positive_z: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                        negative_z: Texture2DBase {
+                            levels: vec![Texture2DLevel {
+                                base: TextureLevelBase {
+                                    internalformat: TextureInternalFormat::Rgba16f,
+                                    datatype: TextureDataType::HalfFloat,
+                                    width: Some(texture_width.clone()),
+                                    height: Some(texture_height.clone()),
+                                    ..Default::default()
+                                },
+                            }],
+                        },
+                    }),
+                    ..Default::default()
+                },
+            )?));
+
+            // note: swapping textures after creating buffers has not affect on the attachment already specified
+            let cubemap_framebuffer_positive_x1 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::PositiveX),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_negative_x1 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::NegativeX),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_positive_y1 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::PositiveY),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_negative_y1 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::NegativeY),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_positive_z1 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::PositiveZ),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_negative_z1 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::NegativeZ),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_positive_x2 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture2.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::PositiveX),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_negative_x2 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture2.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::NegativeX),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_positive_y2 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture2.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::PositiveY),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_negative_y2 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture2.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::NegativeY),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_positive_z2 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture2.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::PositiveZ),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let cubemap_framebuffer_negative_z2 = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(Box::new(cubemap_framebuffer_texture2.clone())),
+                        level: 0,
+                        face: Some(TextureCubeMapFace::NegativeZ),
+                        ..Default::default()
+                    })],
+                    width: Some(texture_width.clone()),
+                    height: Some(texture_height.clone()),
+                    ..Default::default()
+                },
+            )?));
+
+            let tex_resolution = Arc::new(LocalArray::Float32(vec![
+                (*texture_width.clone()) as f32,
+                (*texture_height.clone()) as f32,
+            ]));
+
+            let left_top_front = vec![-1.0, 1.0, -1.0];
+            let left_top_back = vec![-1.0, 1.0, 1.0];
+            let right_top_front = vec![1.0, 1.0, -1.0];
+            let right_top_back = vec![1.0, 1.0, 1.0];
+            let left_bottom_front = vec![-1.0, -1.0, -1.0];
+            let left_bottom_back = vec![-1.0, -1.0, 1.0];
+            let right_bottom_front = vec![1.0, -1.0, -1.0];
+            let right_bottom_back = vec![1.0, -1.0, 1.0];
+
+            let positive_x_points = LocalArray::Float32(
+                [
+                    right_top_back.clone(),
+                    right_top_front.clone(),
+                    right_bottom_back.clone(),
+                    right_bottom_front.clone(),
+                ]
+                .concat(),
+            );
+
+            let negative_x_points = LocalArray::Float32(
+                [
+                    left_top_front.clone(),
+                    left_top_back.clone(),
+                    left_bottom_front.clone(),
+                    left_bottom_back.clone(),
+                ]
+                .concat(),
+            );
+
+            let positive_y_points = LocalArray::Float32(
+                [
+                    left_top_front.clone(),
+                    right_top_front.clone(),
+                    left_top_back.clone(),
+                    right_top_back.clone(),
+                ]
+                .concat(),
+            );
+
+            let negative_y_points = LocalArray::Float32(
+                [
+                    left_bottom_back.clone(),
+                    right_bottom_back.clone(),
+                    left_bottom_front.clone(),
+                    right_bottom_front.clone(),
+                ]
+                .concat(),
+            );
+
+            let positive_z_points = LocalArray::Float32(
+                [
+                    left_top_back.clone(),
+                    right_top_back.clone(),
+                    left_bottom_back.clone(),
+                    right_bottom_back.clone(),
+                ]
+                .concat(),
+            );
+
+            let negative_z_points = LocalArray::Float32(
+                [
+                    right_top_front.clone(),
+                    left_top_front.clone(),
+                    right_bottom_front.clone(),
+                    left_bottom_front.clone(),
+                ]
+                .concat(),
+            );
+
+            let mut commands = vec![];
+
+            let cubemap_draws = [
+                (positive_x_points, cubemap_framebuffer_positive_x1.clone()),
+                (negative_x_points, cubemap_framebuffer_negative_x1.clone()),
+                (positive_y_points, cubemap_framebuffer_positive_y1.clone()),
+                (negative_y_points, cubemap_framebuffer_negative_y1.clone()),
+                (positive_z_points, cubemap_framebuffer_positive_z1.clone()),
+                (negative_z_points, cubemap_framebuffer_negative_z1.clone()),
+            ];
+
+            for (corners, framebuffer) in cubemap_draws {
+                commands.push(Command::Draw(Box::new(Draw::new(
+                    Arc::clone(&gl),
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: 3,
+                        program: Some(Box::new(cubemap_program.clone())),
+                        uniforms: HashMap::from([
+                            (
+                                "iResolution".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(tex_resolution.clone())),
+                                }),
+                            ),
+                            (
+                                "iFrame".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(i_frame.clone())),
+                                }),
+                            ),
+                            (
+                                "corners".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(corners)),
+                                }),
+                            ),
+                            (
+                                "iChannel0".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    sampler: Sampler {
+                                        min_filter: SamplerMinFilter::Nearest,
+                                        mag_filter: SamplerMagFilter::Nearest,
+                                        wrap_r: SamplerWrap::ClampToEdge,
+                                        wrap_s: SamplerWrap::ClampToEdge,
+                                        wrap_t: SamplerWrap::ClampToEdge,
+                                        ..Default::default()
+                                    },
+                                    value: Some(Box::new(cubemap_framebuffer_texture2.clone())),
+                                }),
+                            ),
+                        ]),
+                        rasterize: Some(DrawRasterize {
+                            framebuffer: Some(Box::new(framebuffer)),
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
                                 width: Some(texture_width.clone()),
                                 height: Some(texture_height.clone()),
+                            },
+                            draw_buffers: Some(vec![FramebufferDrawBuffer {
+                                draw: true,
                                 ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                negative_x: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                positive_y: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                negative_y: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                positive_z: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                negative_z: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-            }),
-            ..Default::default()
-        })?));
+                            }]),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )?)));
+            }
 
-        let cubemap_framebuffer_texture2 = Arc::new(RwLock::new(Texture::new(Arc::clone(gl), CreateTexture {
-            ty: TextureType::TextureCubeMap(TextureCubeMap {
-                positive_x: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                negative_x: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                positive_y: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                negative_y: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                positive_z: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-                negative_z: Texture2DBase {
-                    levels: vec![
-                        Texture2DLevel {
-                            base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgba16f,
-                                datatype: TextureDataType::HalfFloat,
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                                ..Default::default()
-                            }
-                        }
-                    ],
-                },
-            }),
-            ..Default::default()
-        })?));
+            commands.push(Command::Swap(Swap::Texture(SwapResource {
+                first: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                second: Some(Box::new(cubemap_framebuffer_texture2.clone())),
+            })));
 
-        // note: swapping textures after creating buffers has not affect on the attachment already specified
-        let cubemap_framebuffer_positive_x1 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture1.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::PositiveX),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
+            let swap_cubemap_buffers = [
+                (
+                    cubemap_framebuffer_positive_x1,
+                    cubemap_framebuffer_positive_x2,
+                ),
+                (
+                    cubemap_framebuffer_negative_x1,
+                    cubemap_framebuffer_negative_x2,
+                ),
+                (
+                    cubemap_framebuffer_positive_y1,
+                    cubemap_framebuffer_positive_y2,
+                ),
+                (
+                    cubemap_framebuffer_negative_y1,
+                    cubemap_framebuffer_negative_y2,
+                ),
+                (
+                    cubemap_framebuffer_positive_z1,
+                    cubemap_framebuffer_positive_z2,
+                ),
+                (
+                    cubemap_framebuffer_negative_z1,
+                    cubemap_framebuffer_negative_z2,
+                ),
+            ];
 
-        let cubemap_framebuffer_negative_x1 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture1.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::NegativeX),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
+            for (first, second) in swap_cubemap_buffers {
+                commands.push(Command::Swap(Swap::Framebuffer(SwapResource {
+                    first: Some(Box::new(first)),
+                    second: Some(Box::new(second)),
+                })));
+            }
 
-        let cubemap_framebuffer_positive_y1 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture1.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::PositiveY),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_negative_y1 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture1.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::NegativeY),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_positive_z1 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture1.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::PositiveZ),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_negative_z1 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture1.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::NegativeZ),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_positive_x2 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture2.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::PositiveX),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_negative_x2 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture2.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::NegativeX),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_positive_y2 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture2.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::PositiveY),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_negative_y2 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture2.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::NegativeY),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_positive_z2 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture2.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::PositiveZ),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let cubemap_framebuffer_negative_z2 = Arc::new(RwLock::new(Framebuffer::new(Arc::clone(&gl), CreateFramebuffer {
-            color_attachments: vec![
-                ColorAttachment::Texture(TextureAttachment {
-                    texture: Some(Box::new(cubemap_framebuffer_texture2.clone())), 
-                    level: 0, 
-                    face: Some(TextureCubeMapFace::NegativeZ),
-                    ..Default::default()
-                })
-            ],
-            width: Some(texture_width.clone()), 
-            height: Some(texture_height.clone()),
-            ..Default::default()
-        })?));
-
-        let tex_resolution = Arc::new(LocalArray::Float32(vec![(*texture_width.clone()) as f32, (*texture_height.clone()) as f32]));
-
-        let left_top_front = vec![-1.0, 1.0, -1.0];
-        let left_top_back = vec![-1.0, 1.0, 1.0];
-        let right_top_front = vec![1.0, 1.0, -1.0];
-        let right_top_back = vec![1.0, 1.0, 1.0];
-        let left_bottom_front = vec![-1.0, -1.0, -1.0];
-        let left_bottom_back = vec![-1.0, -1.0, 1.0];
-        let right_bottom_front = vec![1.0, -1.0, -1.0];
-        let right_bottom_back = vec![1.0, -1.0, 1.0];
-
-        let positive_x_points = LocalArray::Float32([
-            right_top_back.clone(),
-            right_top_front.clone(),
-            right_bottom_back.clone(),
-            right_bottom_front.clone(),
-        ].concat());
-
-        let negative_x_points = LocalArray::Float32([
-            left_top_front.clone(),
-            left_top_back.clone(),
-            left_bottom_front.clone(),
-            left_bottom_back.clone(),
-        ].concat());
-
-        let positive_y_points = LocalArray::Float32([
-            left_top_front.clone(),
-            right_top_front.clone(),
-            left_top_back.clone(),
-            right_top_back.clone(),
-        ].concat());
-
-        let negative_y_points = LocalArray::Float32([
-            left_bottom_back.clone(),
-            right_bottom_back.clone(),
-            left_bottom_front.clone(),
-            right_bottom_front.clone(),
-        ].concat());
-
-        let positive_z_points = LocalArray::Float32([
-            left_top_back.clone(),
-            right_top_back.clone(),
-            left_bottom_back.clone(),
-            right_bottom_back.clone(),
-        ].concat());
-
-        let negative_z_points = LocalArray::Float32([
-            right_top_front.clone(),
-            left_top_front.clone(),
-            right_bottom_front.clone(),
-            left_bottom_front.clone(),
-        ].concat());
-
-        let mut commands = vec![];
-
-        let cubemap_draws = [
-            (positive_x_points, cubemap_framebuffer_positive_x1.clone()),
-            (negative_x_points, cubemap_framebuffer_negative_x1.clone()),
-            (positive_y_points, cubemap_framebuffer_positive_y1.clone()),
-            (negative_y_points, cubemap_framebuffer_negative_y1.clone()),
-            (positive_z_points, cubemap_framebuffer_positive_z1.clone()),
-            (negative_z_points, cubemap_framebuffer_negative_z1.clone()),
-        ];
-
-        for (corners, framebuffer) in cubemap_draws {
             commands.push(Command::Draw(Box::new(Draw::new(
                 Arc::clone(&gl),
                 CreateDraw {
                     mode: DrawMode::Triangles,
                     count: 3,
-                    program: Some(Box::new(cubemap_program.clone())),
+                    program: Some(Box::new(image_program)),
                     uniforms: HashMap::from([
                         (
                             "iResolution".to_string(),
                             UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(tex_resolution.clone())),
+                                value: Some(Box::new(i_resolution.clone())),
                             }),
                         ),
                         (
                             "iFrame".to_string(),
                             UniformBinding::LocalArray(UniformLocalArray {
                                 value: Some(Box::new(i_frame.clone())),
-                            }),
-                        ),
-                        (
-                            "corners".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(corners)),
                             }),
                         ),
                         (
@@ -712,18 +831,17 @@ fn main() -> Result<(), BoxedError> {
                                     wrap_s: SamplerWrap::ClampToEdge,
                                     wrap_t: SamplerWrap::ClampToEdge,
                                     ..Default::default()
-                                }, 
+                                },
                                 value: Some(Box::new(cubemap_framebuffer_texture2.clone())),
-                            })
-                        )
+                            }),
+                        ),
                     ]),
                     rasterize: Some(DrawRasterize {
-                        framebuffer: Some(Box::new(framebuffer)),
                         viewport: Viewport {
                             x: Some(Box::new(0)),
                             y: Some(Box::new(0)),
-                            width: Some(texture_width.clone()),
-                            height: Some(texture_height.clone()),
+                            width: Some(Box::new(window_width.clone())),
+                            height: Some(Box::new(window_height.clone())),
                         },
                         draw_buffers: Some(vec![FramebufferDrawBuffer {
                             draw: true,
@@ -734,105 +852,31 @@ fn main() -> Result<(), BoxedError> {
                     ..Default::default()
                 },
             )?)));
-        }
 
-        commands.push(Command::Swap(
-            Swap::Texture(SwapResource {
-                first: Some(Box::new(cubemap_framebuffer_texture1.clone())),
-                second: Some(Box::new(cubemap_framebuffer_texture2.clone()))
-            })
-        ));
+            let rendering_loop = RenderingLoop::new(Arc::clone(&gl), commands);
 
-        let swap_cubemap_buffers = [
-            (cubemap_framebuffer_positive_x1, cubemap_framebuffer_positive_x2),
-            (cubemap_framebuffer_negative_x1, cubemap_framebuffer_negative_x2),
-            (cubemap_framebuffer_positive_y1, cubemap_framebuffer_positive_y2),
-            (cubemap_framebuffer_negative_y1, cubemap_framebuffer_negative_y2),
-            (cubemap_framebuffer_positive_z1, cubemap_framebuffer_positive_z2),
-            (cubemap_framebuffer_negative_z1, cubemap_framebuffer_negative_z2),
-        ];
-        
-        for (first, second) in swap_cubemap_buffers {
-            commands.push(Command::Swap(
-                Swap::Framebuffer(SwapResource {
-                    first: Some(Box::new(first)),
-                    second: Some(Box::new(second))
-                })
-            ));
-        }
+            Ok(rendering_loop)
+        },
+        |ExampleContext { window_size, .. }| {
+            *window_width_update.write().unwrap() = window_size.0;
+            *window_height_update.write().unwrap() = window_size.1;
 
-        commands.push(Command::Draw(Box::new(Draw::new(
-            Arc::clone(&gl),
-            CreateDraw {
-                mode: DrawMode::Triangles,
-                count: 3,
-                program: Some(Box::new(image_program)),
-                uniforms: HashMap::from([
-                    (
-                        "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(Box::new(i_resolution.clone())),
-                        }),
-                    ),
-                    (
-                        "iFrame".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(Box::new(i_frame.clone())),
-                        }),
-                    ),
-                    (
-                        "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            sampler: Sampler {
-                                min_filter: SamplerMinFilter::Nearest,
-                                mag_filter: SamplerMagFilter::Nearest,
-                                wrap_r: SamplerWrap::ClampToEdge,
-                                wrap_s: SamplerWrap::ClampToEdge,
-                                wrap_t: SamplerWrap::ClampToEdge,
-                                ..Default::default()
-                            }, 
-                            value: Some(Box::new(cubemap_framebuffer_texture2.clone())),
-                        })
-                    )
-                ]),
-                rasterize: Some(DrawRasterize {
-                    viewport: Viewport {
-                        x: Some(Box::new(0)),
-                        y: Some(Box::new(0)),
-                        width: Some(Box::new(window_width.clone())),
-                        height: Some(Box::new(window_height.clone())),
-                    },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    }]),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-        )?)));
+            let mut i_resolution_raw = i_resolution.write().unwrap();
+            let i_resolution_value = i_resolution_raw
+                .as_mut_float32()
+                .ok_or("iResolution should be a float")?;
+            i_resolution_value[0] = window_size.0 as f32;
+            i_resolution_value[1] = window_size.1 as f32;
 
-        let rendering_loop = RenderingLoop::new(
-            Arc::clone(&gl),
-            commands,
-        );
+            let mut i_frame_raw = i_frame.write().unwrap();
+            let i_frame_value = i_frame_raw
+                .as_mut_int32()
+                .ok_or("iFrame should be an int")?;
+            i_frame_value[0] += 1;
 
-        Ok(rendering_loop)
-    }, |ExampleContext { window_size, .. }| {
-        *window_width_update.write().unwrap() = window_size.0;
-        *window_height_update.write().unwrap() = window_size.1;
-
-        let mut i_resolution_raw = i_resolution.write().unwrap();
-        let i_resolution_value = i_resolution_raw.as_mut_float32().ok_or("iResolution should be a float")?;
-        i_resolution_value[0] = window_size.0 as f32;
-        i_resolution_value[1] = window_size.1 as f32;
-
-        let mut i_frame_raw = i_frame.write().unwrap();
-        let i_frame_value = i_frame_raw.as_mut_int32().ok_or("iFrame should be an int")?;
-        i_frame_value[0] += 1;
-
-        Ok(())
-    })?;
+            Ok(())
+        },
+    )?;
 
     Ok(())
 }

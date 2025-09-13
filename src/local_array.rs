@@ -13,98 +13,98 @@ impl LocalArray {
     pub fn as_int8(&self) -> Option<&[i8]> {
         match self {
             Self::Int8(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_uint8(&self) -> Option<&[u8]> {
         match self {
             Self::Uint8(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_int16(&self) -> Option<&[i16]> {
         match self {
             Self::Int16(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_uint16(&self) -> Option<&[u16]> {
         match self {
             Self::Uint16(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_int32(&self) -> Option<&[i32]> {
         match self {
             Self::Int32(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_uint32(&self) -> Option<&[u32]> {
         match self {
             Self::Uint32(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_float32(&self) -> Option<&[f32]> {
         match self {
             Self::Float32(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_float64(&self) -> Option<&[f64]> {
         match self {
             Self::Float64(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
 
     pub fn as_mut_int8(&mut self) -> Option<&mut [i8]> {
         match self {
             Self::Int8(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_mut_uint8(&mut self) -> Option<&mut [u8]> {
         match self {
             Self::Uint8(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_mut_int16(&mut self) -> Option<&mut [i16]> {
         match self {
             Self::Int16(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_mut_uint16(&mut self) -> Option<&mut [u16]> {
         match self {
             Self::Uint16(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_mut_int32(&mut self) -> Option<&mut [i32]> {
         match self {
             Self::Int32(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_mut_uint32(&mut self) -> Option<&mut [u32]> {
         match self {
             Self::Uint32(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_mut_float32(&mut self) -> Option<&mut [f32]> {
         match self {
             Self::Float32(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
     pub fn as_mut_float64(&mut self) -> Option<&mut [f64]> {
         match self {
             Self::Float64(val) => Some(val),
-            _ => None
+            _ => None,
         }
     }
 

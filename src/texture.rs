@@ -282,13 +282,15 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                                         .width
                                         .as_ref()
                                         .map(clone_value)
-                                        .unwrap_or_default() as i32,
+                                        .unwrap_or_default()
+                                        as i32,
                                     level
                                         .base
                                         .height
                                         .as_ref()
                                         .map(clone_value)
-                                        .unwrap_or_default() as i32,
+                                        .unwrap_or_default()
+                                        as i32,
                                     0,
                                     format.into(),
                                     level.base.datatype.into(),

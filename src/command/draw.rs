@@ -1,7 +1,21 @@
 use crate::{
-    buffer::Buffer, clone_value, constants::{
-        ActiveUniformType, AttributeBindingFloatType, AttributeBindingIntType, AttributeBindingUintType, BlendEquation, BlendFactor, ColorAttachmentName, CullFaceMode, DepthFunc, DrawBuffer, DrawMode, DrawTransformFeedbackMode, ElementType, FrontFace, SamplerCompareFunc, SamplerCompareMode, SamplerMagFilter, SamplerMinFilter, SamplerWrap, StencilFunc, StencilOp, TransformFeedbackBufferMode, DRAW_BUFFERS, SAMPLER_MIPMAP_MIN_FILTERS, TEXTURE_UNITS, UNIFORM_SAMPLER_TYPES
-    }, framebuffer::Framebuffer, local_array::LocalArray, shader::Shader, texture::{Texture, TextureType}, utils::{read_value, BoxedError, DisposableStack}, zeros, CloneField, ReadField
+    CloneField, ReadField,
+    buffer::Buffer,
+    clone_value,
+    constants::{
+        ActiveUniformType, AttributeBindingFloatType, AttributeBindingIntType,
+        AttributeBindingUintType, BlendEquation, BlendFactor, ColorAttachmentName, CullFaceMode,
+        DRAW_BUFFERS, DepthFunc, DrawBuffer, DrawMode, DrawTransformFeedbackMode, ElementType,
+        FrontFace, SAMPLER_MIPMAP_MIN_FILTERS, SamplerCompareFunc, SamplerCompareMode,
+        SamplerMagFilter, SamplerMinFilter, SamplerWrap, StencilFunc, StencilOp, TEXTURE_UNITS,
+        TransformFeedbackBufferMode, UNIFORM_SAMPLER_TYPES,
+    },
+    framebuffer::Framebuffer,
+    local_array::LocalArray,
+    shader::Shader,
+    texture::{Texture, TextureType},
+    utils::{BoxedError, DisposableStack, read_value},
+    zeros,
 };
 use glow::{self as GL, HasContext};
 use std::{collections::HashMap, sync::Arc};
@@ -1084,7 +1098,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_1_f32_slice(Some(uniform_location), &zeros::<f32>(expected_size));
+                                gl.uniform_1_f32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<f32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1111,7 +1128,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_2_f32_slice(Some(uniform_location), &zeros::<f32>(expected_size));
+                                gl.uniform_2_f32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<f32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1138,7 +1158,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_3_f32_slice(Some(uniform_location), &zeros::<f32>(expected_size));
+                                gl.uniform_3_f32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<f32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1165,7 +1188,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_4_f32_slice(Some(uniform_location), &zeros::<f32>(expected_size));
+                                gl.uniform_4_f32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<f32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1192,7 +1218,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_1_i32_slice(Some(uniform_location), &zeros::<i32>(expected_size));
+                                gl.uniform_1_i32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<i32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1218,7 +1247,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_2_i32_slice(Some(uniform_location), &zeros::<i32>(expected_size));
+                                gl.uniform_2_i32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<i32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1244,7 +1276,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_3_i32_slice(Some(uniform_location), &zeros::<i32>(expected_size));
+                                gl.uniform_3_i32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<i32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1270,7 +1305,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_4_i32_slice(Some(uniform_location), &zeros::<i32>(expected_size));
+                                gl.uniform_4_i32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<i32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1299,7 +1337,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_1_u32_slice(Some(uniform_location), &zeros::<u32>(expected_size));
+                                gl.uniform_1_u32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<u32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1328,7 +1369,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_2_u32_slice(Some(uniform_location), &zeros::<u32>(expected_size));
+                                gl.uniform_2_u32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<u32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1357,7 +1401,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_3_u32_slice(Some(uniform_location), &zeros::<u32>(expected_size));
+                                gl.uniform_3_u32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<u32>(expected_size),
+                                );
                             }
                         }
                     }
@@ -1386,7 +1433,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         } else {
                             unsafe {
-                                gl.uniform_4_u32_slice(Some(uniform_location), &zeros::<u32>(expected_size));
+                                gl.uniform_4_u32_slice(
+                                    Some(uniform_location),
+                                    &zeros::<u32>(expected_size),
+                                );
                             }
                         }
                     }

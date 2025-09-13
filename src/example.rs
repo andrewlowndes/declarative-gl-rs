@@ -7,10 +7,7 @@ use glutin::{
 };
 use glutin_winit::{DisplayBuilder, GlWindow};
 use raw_window_handle::HasWindowHandle;
-use std::{
-    num::NonZeroU32,
-    sync::Arc,
-};
+use std::{num::NonZeroU32, sync::Arc};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -101,7 +98,7 @@ impl<'a> Example<'a> {
                 .set_swap_interval(&gl_context, SwapInterval::Wait(NonZeroU32::new(1).unwrap()))
                 .unwrap();
 
-            let mouse_pos= (0, 0);
+            let mouse_pos = (0, 0);
             let mouse_down = false;
 
             let rendering_loop = on_create(&ExampleContext {
@@ -130,17 +127,17 @@ impl<'a> ApplicationHandler for Example<'a> {
     fn resumed(&mut self, _event_loop: &ActiveEventLoop) {}
 
     fn device_event(
-            &mut self,
-            _event_loop: &ActiveEventLoop,
-            _device_id: DeviceId,
-            event: DeviceEvent,
-        ) {
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _device_id: DeviceId,
+        event: DeviceEvent,
+    ) {
         match event {
             DeviceEvent::Button { state, .. } => {
-                self.mouse_down =  state.is_pressed();
-            },
-            DeviceEvent::Key(_raw_key_event) => {},
-            _ => {},
+                self.mouse_down = state.is_pressed();
+            }
+            DeviceEvent::Key(_raw_key_event) => {}
+            _ => {}
         }
     }
 
@@ -154,7 +151,10 @@ impl<'a> ApplicationHandler for Example<'a> {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let window_height = self.window.inner_size().height;
-                self.mouse_pos = (position.x as u32, (window_height - (position.y as u32).min(window_height)));
+                self.mouse_pos = (
+                    position.x as u32,
+                    (window_height - (position.y as u32).min(window_height)),
+                );
             }
             WindowEvent::RedrawRequested => {
                 //ignore errors for now
@@ -163,7 +163,8 @@ impl<'a> ApplicationHandler for Example<'a> {
                     mouse_pos: self.mouse_pos,
                     mouse_down: self.mouse_down,
                     gl: Arc::clone(&self.gl),
-                }).inspect_err(|err| {
+                })
+                .inspect_err(|err| {
                     dbg!(err);
                 })
                 .ok();
