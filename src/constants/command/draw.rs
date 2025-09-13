@@ -34,10 +34,10 @@ pub enum StencilOp {
     Keep,
     Zero,
     Replace,
-    Incr,
-    IncrWrap,
-    Decr,
-    DecrWrap,
+    Increment,
+    IncrementWrap,
+    Decrement,
+    DecrementWrap,
     Invert,
 }
 
@@ -47,10 +47,10 @@ impl From<StencilOp> for u32 {
             StencilOp::Keep => GL::KEEP,
             StencilOp::Zero => GL::ZERO,
             StencilOp::Replace => GL::REPLACE,
-            StencilOp::Incr => GL::INCR,
-            StencilOp::IncrWrap => GL::INCR_WRAP,
-            StencilOp::Decr => GL::DECR,
-            StencilOp::DecrWrap => GL::DECR_WRAP,
+            StencilOp::Increment => GL::INCR,
+            StencilOp::IncrementWrap => GL::INCR_WRAP,
+            StencilOp::Decrement => GL::DECR,
+            StencilOp::DecrementWrap => GL::DECR_WRAP,
             StencilOp::Invert => GL::INVERT,
         }
     }
@@ -324,25 +324,25 @@ pub const SAMPLER_MIPMAP_MIN_FILTERS: &[SamplerMinFilter] = &[
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TextureWrap {
+pub enum SamplerWrap {
     #[default]
     Repeat,
     ClampToEdge,
     MirroredRepeat,
 }
 
-impl From<TextureWrap> for u32 {
-    fn from(value: TextureWrap) -> Self {
+impl From<SamplerWrap> for u32 {
+    fn from(value: SamplerWrap) -> Self {
         match value {
-            TextureWrap::Repeat => GL::REPEAT,
-            TextureWrap::ClampToEdge => GL::CLAMP_TO_EDGE,
-            TextureWrap::MirroredRepeat => GL::MIRRORED_REPEAT,
+            SamplerWrap::Repeat => GL::REPEAT,
+            SamplerWrap::ClampToEdge => GL::CLAMP_TO_EDGE,
+            SamplerWrap::MirroredRepeat => GL::MIRRORED_REPEAT,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TextureCompareFunc {
+pub enum SamplerCompareFunc {
     #[default]
     LessOrEqual,
     GreaterOrEqual,
@@ -354,33 +354,33 @@ pub enum TextureCompareFunc {
     Never,
 }
 
-impl From<TextureCompareFunc> for u32 {
-    fn from(value: TextureCompareFunc) -> Self {
+impl From<SamplerCompareFunc> for u32 {
+    fn from(value: SamplerCompareFunc) -> Self {
         match value {
-            TextureCompareFunc::LessOrEqual => GL::LEQUAL,
-            TextureCompareFunc::GreaterOrEqual => GL::GEQUAL,
-            TextureCompareFunc::Less => GL::LESS,
-            TextureCompareFunc::Greater => GL::GREATER,
-            TextureCompareFunc::Equal => GL::EQUAL,
-            TextureCompareFunc::Notequal => GL::NOTEQUAL,
-            TextureCompareFunc::Always => GL::ALWAYS,
-            TextureCompareFunc::Never => GL::NEVER,
+            SamplerCompareFunc::LessOrEqual => GL::LEQUAL,
+            SamplerCompareFunc::GreaterOrEqual => GL::GEQUAL,
+            SamplerCompareFunc::Less => GL::LESS,
+            SamplerCompareFunc::Greater => GL::GREATER,
+            SamplerCompareFunc::Equal => GL::EQUAL,
+            SamplerCompareFunc::Notequal => GL::NOTEQUAL,
+            SamplerCompareFunc::Always => GL::ALWAYS,
+            SamplerCompareFunc::Never => GL::NEVER,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TextureCompareMode {
+pub enum SamplerCompareMode {
     #[default]
     None,
     CompareRefToTexture,
 }
 
-impl From<TextureCompareMode> for u32 {
-    fn from(value: TextureCompareMode) -> Self {
+impl From<SamplerCompareMode> for u32 {
+    fn from(value: SamplerCompareMode) -> Self {
         match value {
-            TextureCompareMode::None => GL::NONE,
-            TextureCompareMode::CompareRefToTexture => GL::COMPARE_REF_TO_TEXTURE,
+            SamplerCompareMode::None => GL::NONE,
+            SamplerCompareMode::CompareRefToTexture => GL::COMPARE_REF_TO_TEXTURE,
         }
     }
 }

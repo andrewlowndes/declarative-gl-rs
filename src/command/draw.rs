@@ -1,18 +1,20 @@
 use crate::{
+    CloneField, ReadField,
     buffer::Buffer,
+    clone_value,
     constants::{
         ActiveUniformType, AttributeBindingFloatType, AttributeBindingIntType,
         AttributeBindingUintType, BlendEquation, BlendFactor, ColorAttachmentName, CullFaceMode,
         DRAW_BUFFERS, DepthFunc, DrawBuffer, DrawMode, DrawTransformFeedbackMode, ElementType,
         FrontFace, SAMPLER_MIPMAP_MIN_FILTERS, SamplerMagFilter, SamplerMinFilter, StencilFunc,
-        StencilOp, TEXTURE_UNITS, TextureCompareFunc, TextureCompareMode, TextureWrap,
+        StencilOp, TEXTURE_UNITS, SamplerCompareFunc, SamplerCompareMode, SamplerWrap,
         TransformFeedbackBufferMode, UNIFORM_SAMPLER_TYPES,
     },
     framebuffer::Framebuffer,
     local_array::LocalArray,
     shader::Shader,
     texture::{Texture, TextureType},
-    utils::{BoxedError, DisposableStack, ReadValue, read_value},
+    utils::{BoxedError, DisposableStack, read_value},
 };
 use glow::{self as GL, HasContext};
 use std::{collections::HashMap, sync::Arc};
@@ -61,12 +63,12 @@ pub struct DepthTest {
     pub mask: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Viewport {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
+#[derive(Default)]
+pub struct Viewport<'a> {
+    pub x: CloneField<'a, i32>,
+    pub y: CloneField<'a, i32>,
+    pub width: CloneField<'a, u32>,
+    pub height: CloneField<'a, u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -101,14 +103,14 @@ pub struct FramebufferDrawBuffer {
 
 #[derive(Default)]
 pub struct UniformLocalArray<'a> {
-    pub value: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
+    pub value: ReadField<'a, LocalArray>,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
 }
 
 #[derive(Default)]
 pub struct UniformMatrix<'a> {
-    pub value: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
+    pub value: ReadField<'a, LocalArray>,
     pub transpose: bool,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
@@ -116,7 +118,7 @@ pub struct UniformMatrix<'a> {
 
 pub struct UniformSampler<'a, GLContext: HasContext> {
     pub sampler: Sampler,
-    pub value: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
+    pub value: ReadField<'a, Texture<'a, GLContext>>,
 }
 
 impl<'a, GLContext: HasContext> Default for UniformSampler<'a, GLContext> {
@@ -146,8 +148,7 @@ pub struct AttributeBindingDataInt {
     pub datatype: AttributeBindingIntType,
     pub default: Option<[i32; 4]>,
 }
-#[derive(Default)]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct AttributeBindingDataUint {
     pub datatype: AttributeBindingUintType,
     pub default: Option<[u32; 4]>,
@@ -167,7 +168,7 @@ impl Default for AttributeBindingData {
 }
 
 pub struct AttributeBinding<'a, GLContext: HasContext> {
-    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
     pub size: u32,
     pub data: AttributeBindingData,
     pub stride: isize,
@@ -191,7 +192,7 @@ impl<'a, GLContext: HasContext> Default for AttributeBinding<'a, GLContext> {
 }
 
 pub struct UniformBlockBinding<'a, GLContext: HasContext> {
-    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
     pub offset: i32,
     pub size: i32,
 }
@@ -207,7 +208,7 @@ impl<'a, GLContext: HasContext> Default for UniformBlockBinding<'a, GLContext> {
 }
 
 pub struct TransformFeedbackVaryingsBinding<'a, GLContext: HasContext> {
-    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
     pub offset: Option<i32>,
     pub size: isize,
 }
@@ -224,20 +225,20 @@ impl<'a, GLContext: HasContext> Default for TransformFeedbackVaryingsBinding<'a,
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Sampler {
-    pub compare_func: Option<TextureCompareFunc>,
-    pub compare_mode: Option<TextureCompareMode>,
+    pub compare_func: Option<SamplerCompareFunc>,
+    pub compare_mode: Option<SamplerCompareMode>,
     pub mag_filter: SamplerMagFilter,
     pub min_filter: SamplerMinFilter,
     pub max_lod: Option<f32>,
     pub min_lod: Option<f32>,
-    pub wrap_r: TextureWrap,
-    pub wrap_s: TextureWrap,
-    pub wrap_t: TextureWrap,
+    pub wrap_r: SamplerWrap,
+    pub wrap_s: SamplerWrap,
+    pub wrap_t: SamplerWrap,
     pub max_anisotropy: Option<f32>,
 }
 
 pub struct Element<'a, GLContext: HasContext> {
-    pub buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
     pub ty: ElementType,
     //pub start: Option<u32>,
     //pub end: Option<u32>,
@@ -278,7 +279,7 @@ impl<'a, GLContext: HasContext> Default for DrawTransformFeedback<'a, GLContext>
 }
 
 pub struct DrawRasterize<'a, GLContext: HasContext> {
-    pub framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
+    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
     pub draw_buffers: Option<Vec<FramebufferDrawBuffer>>,
 
     pub cull_face: Option<CullFaceMode>,
@@ -289,7 +290,7 @@ pub struct DrawRasterize<'a, GLContext: HasContext> {
     pub stencil_test: Option<StencilTest>,
     pub depth_test: Option<DepthTest>,
     pub sample_alpha_to_coverage: Option<bool>,
-    pub viewport: Viewport,
+    pub viewport: Viewport<'a>,
     pub front_face: Option<FrontFace>,
 }
 
@@ -319,7 +320,7 @@ pub struct CreateDraw<'a, GLContext: HasContext> {
     pub offset: Option<i32>,
     pub instance_count: Option<i32>, // only applicable where a range is not specified
 
-    pub program: Option<Box<dyn ReadValue<Shader<GLContext>, Error = BoxedError> + 'a>>,
+    pub program: ReadField<'a, Shader<GLContext>>,
     pub uniforms: HashMap<String, UniformBinding<'a, GLContext>>,
     pub uniform_blocks: HashMap<String, UniformBlockBinding<'a, GLContext>>,
     pub transform_feedback: Option<DrawTransformFeedback<'a, GLContext>>,
@@ -856,10 +857,30 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             //gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             unsafe {
                 gl.viewport(
-                    rasterize.viewport.x,
-                    rasterize.viewport.y,
-                    rasterize.viewport.width,
-                    rasterize.viewport.height,
+                    rasterize
+                        .viewport
+                        .x
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default(),
+                    rasterize
+                        .viewport
+                        .y
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default(),
+                    rasterize
+                        .viewport
+                        .width
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default() as i32,
+                    rasterize
+                        .viewport
+                        .height
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default() as i32,
                 );
             }
 

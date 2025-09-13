@@ -1,17 +1,18 @@
 use std::sync::Arc;
 
 use crate::{
+    CloneField, ReadField, clone_value,
     constants::{
         MipmapHint, TEXTURE_FORMAT_MAPPING, TextureCubeMapFace, TextureDataType, TextureFormat,
         TextureInternalFormat,
     },
     local_array::LocalArray,
-    utils::{BoxedError, DisposableStack, ReadValue, Unpack, read_value, set_unpack},
+    utils::{BoxedError, DisposableStack, Unpack, read_value, set_unpack},
 };
 use glow::{self as GL, HasContext, PixelUnpackData};
 
 pub enum TextureSource<'a> {
-    LocalArray(Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>),
+    LocalArray(ReadField<'a, LocalArray>),
     //Image(TexImageSource),
     TypedArray(Vec<u8>),
 }
@@ -21,8 +22,8 @@ pub struct TextureLevelBase<'a> {
     pub internalformat: TextureInternalFormat,
     //pub format: TextureFormat, // infer the format from the internal format
     pub datatype: TextureDataType,
-    pub width: isize,
-    pub height: isize,
+    pub width: CloneField<'a, u32>,
+    pub height: CloneField<'a, u32>,
     pub source: Option<TextureSource<'a>>,
     pub unpack: Option<Unpack>,
 }
@@ -57,14 +58,18 @@ impl<'a> TextureLevelBase<'a> {
         if let Some(source) = &self.source {
             match source {
                 TextureSource::LocalArray(local_array) => {
-                    read_value(local_array, |data| {
-                        func(
-                            texture_format_info.format,
-                            PixelUnpackData::Slice(Some(data.as_u8_slice())),
-                        );
+                    if let Some(local_array) = local_array {
+                        read_value(local_array, |data| {
+                            func(
+                                texture_format_info.format,
+                                PixelUnpackData::Slice(Some(data.as_u8_slice())),
+                            );
 
-                        Ok(())
-                    })?;
+                            Ok(())
+                        })?;
+                    } else {
+                        func(texture_format_info.format, PixelUnpackData::Slice(None));
+                    }
                 }
                 TextureSource::TypedArray(items) => {
                     func(
@@ -114,7 +119,7 @@ pub struct Texture2DBase<'a> {
 #[derive(Default)]
 pub struct Texture3DLevel<'a> {
     pub base: TextureLevelBase<'a>,
-    pub depth: isize,
+    pub depth: CloneField<'a, i32>,
 }
 
 #[derive(Default)]
@@ -231,8 +236,18 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                             GL::TEXTURE_2D,
                             index as i32,
                             u32::from(level.base.internalformat) as i32,
-                            level.base.width as i32,
-                            level.base.height as i32,
+                            level
+                                .base
+                                .width
+                                .as_ref()
+                                .map(clone_value)
+                                .unwrap_or_default() as i32,
+                            level
+                                .base
+                                .height
+                                .as_ref()
+                                .map(clone_value)
+                                .unwrap_or_default() as i32,
                             0,
                             format.into(),
                             level.base.datatype.into(),
@@ -262,8 +277,18 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                                     target,
                                     index as i32,
                                     u32::from(level.base.internalformat) as i32,
-                                    level.base.width as i32,
-                                    level.base.height as i32,
+                                    level
+                                        .base
+                                        .width
+                                        .as_ref()
+                                        .map(clone_value)
+                                        .unwrap_or_default() as i32,
+                                    level
+                                        .base
+                                        .height
+                                        .as_ref()
+                                        .map(clone_value)
+                                        .unwrap_or_default() as i32,
                                     0,
                                     format.into(),
                                     level.base.datatype.into(),
@@ -278,48 +303,68 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                 for (index, level) in tex.base.levels.iter().enumerate() {
                     set_unpack(gl.as_ref(), level.base.unpack.as_ref());
 
-                    level
-                        .base
-                        .texture_data(level.depth as u32, |format, data| {
-                            unsafe {
-                                gl.tex_image_3d(
-                                    GL::TEXTURE_3D,
-                                    index as i32,
-                                    u32::from(level.base.internalformat) as i32,
-                                    level.base.width as i32,
-                                    level.base.height as i32,
-                                    level.depth as i32,
-                                    0,
-                                    format.into(),
-                                    level.base.datatype.into(),
-                                    data,
-                                )
-                            };
-                        })?;
+                    let depth = level.depth.as_ref().map(clone_value).unwrap_or_default();
+
+                    level.base.texture_data(depth as u32, |format, data| {
+                        unsafe {
+                            gl.tex_image_3d(
+                                GL::TEXTURE_3D,
+                                index as i32,
+                                u32::from(level.base.internalformat) as i32,
+                                level
+                                    .base
+                                    .width
+                                    .as_ref()
+                                    .map(clone_value)
+                                    .unwrap_or_default() as i32,
+                                level
+                                    .base
+                                    .height
+                                    .as_ref()
+                                    .map(clone_value)
+                                    .unwrap_or_default() as i32,
+                                depth,
+                                0,
+                                format.into(),
+                                level.base.datatype.into(),
+                                data,
+                            )
+                        };
+                    })?;
                 }
             }
             TextureType::Texture2DArray(tex) => {
                 for (index, level) in tex.base.levels.iter().enumerate() {
                     set_unpack(gl.as_ref(), level.base.unpack.as_ref());
 
-                    level
-                        .base
-                        .texture_data(level.depth as u32, |format, data| {
-                            unsafe {
-                                gl.tex_image_3d(
-                                    GL::TEXTURE_2D_ARRAY,
-                                    index as i32,
-                                    u32::from(level.base.internalformat) as i32,
-                                    level.base.width as i32,
-                                    level.base.height as i32,
-                                    level.depth as i32,
-                                    0,
-                                    format.into(),
-                                    level.base.datatype.into(),
-                                    data,
-                                )
-                            };
-                        })?;
+                    let depth = level.depth.as_ref().map(clone_value).unwrap_or_default();
+
+                    level.base.texture_data(depth as u32, |format, data| {
+                        unsafe {
+                            gl.tex_image_3d(
+                                GL::TEXTURE_2D_ARRAY,
+                                index as i32,
+                                u32::from(level.base.internalformat) as i32,
+                                level
+                                    .base
+                                    .width
+                                    .as_ref()
+                                    .map(clone_value)
+                                    .unwrap_or_default() as i32,
+                                level
+                                    .base
+                                    .height
+                                    .as_ref()
+                                    .map(clone_value)
+                                    .unwrap_or_default() as i32,
+                                depth,
+                                0,
+                                format.into(),
+                                level.base.datatype.into(),
+                                data,
+                            )
+                        };
+                    })?;
                 }
             }
         }

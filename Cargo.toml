@@ -1,17 +1,22 @@
 [package]
 name = "declarative_gl"
 version = "0.1.0"
-authors = ["Andrew"]
+authors = ["Andrew Lowndes"]
 edition = "2024"
 
 [lib]
 
 [dependencies]
 glow = "0.16.0"
+glutin = { version = "0.32.3", optional = true }
+glutin-winit = { version = "0.5.0", optional = true  }
+winit = { version = "0.30.12", features = ["rwh_05"], optional = true  }
+raw-window-handle = { version = "0.6.2", optional = true  }
 
 [dev-dependencies]
-glutin = { version = "0.32.3" }
-glutin-winit = { version = "0.5.0" }
-winit = { version = "0.30.12", features = ["rwh_05"] }
-raw-window-handle = { version = "0.6.2" }
+declarative_gl = { path = ".", features = ["example"] }
+image = "0.25.8"
 # glow = { version= "0.16.0", features = ["debug_trace_calls"] }
+
+[features]
+example = ["glutin", "glutin-winit", "winit", "raw-window-handle"]

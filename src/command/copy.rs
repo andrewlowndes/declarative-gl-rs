@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
+    ReadField, WriteField,
     buffer::Buffer,
     constants::{
         BlitFramebufferFilter, DrawBuffer, ReadPixelsFormat, ReadPixelsType,
@@ -9,16 +10,13 @@ use crate::{
     framebuffer::Framebuffer,
     local_array::LocalArray,
     texture::{Texture, TextureType},
-    utils::{
-        BoxedError, DisposableStack, Pack, ReadValue, WriteValue, read_value, set_pack, set_unpack,
-        write_value,
-    },
+    utils::{BoxedError, DisposableStack, Pack, read_value, set_pack, set_unpack, write_value},
 };
 use glow::{self as GL, HasContext, PixelPackData, PixelUnpackData};
 
 pub struct CreateBlitFramebuffer<'a, GLContext: HasContext> {
-    read_framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
-    draw_framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
+    read_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    draw_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
     read_buffer: DrawBuffer,
     draw_buffers: Vec<DrawBuffer>,
     src_x0: i32,
@@ -148,7 +146,7 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
 }
 
 pub struct CreateReadPixels<'a, GLContext: HasContext> {
-    framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
+    framebuffer: ReadField<'a, Framebuffer<GLContext>>,
     draw_buffer: DrawBuffer,
     x: i32,
     y: i32,
@@ -159,7 +157,7 @@ pub struct CreateReadPixels<'a, GLContext: HasContext> {
     pack: Option<Pack>,
 
     // Arc used mainly for the clone
-    pixels: Option<Box<dyn WriteValue<LocalArray, Error = BoxedError> + 'a>>,
+    pixels: WriteField<'a, LocalArray>,
     dst_offset: u32,
 }
 
@@ -247,7 +245,7 @@ impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
 }
 
 pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
-    framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
+    framebuffer: ReadField<'a, Framebuffer<GLContext>>,
     draw_buffer: DrawBuffer,
     x: i32,
     y: i32,
@@ -257,7 +255,7 @@ pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
     datatype: ReadPixelsType,
     pack: Option<Pack>,
 
-    buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    buffer: ReadField<'a, Buffer<'a, GLContext>>,
     offset: u32,
 }
 
@@ -351,9 +349,9 @@ impl<'a, GLContext: HasContext> ReadPixelsBuffer<'a, GLContext> {
 
 // Copies a GPU framebuffer contents into an existing GPU 2D texture
 pub struct CreateCopyTexSubImage<'a, GLContext: HasContext> {
-    framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
+    framebuffer: ReadField<'a, Framebuffer<GLContext>>,
     buffer: DrawBuffer,
-    texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
+    texture: ReadField<'a, Texture<'a, GLContext>>,
     level: i32,
     x: i32,
     y: i32,
@@ -505,8 +503,8 @@ impl<'a, GLContext: HasContext> CopyTexSubImage<'a, GLContext> {
 
 // Copies a GPU buffer to another GPU buffer
 pub struct CreateCopyBufferSubData<'a, GLContext: HasContext> {
-    read_buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
-    write_buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    read_buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    write_buffer: ReadField<'a, Buffer<'a, GLContext>>,
     read_offset: i32,
     write_offset: i32,
     size: i32,
@@ -585,9 +583,9 @@ impl<'a, GLContext: HasContext> CopyBufferSubData<'a, GLContext> {
 
 // Downloads a GPU buffer data to a CPU array
 pub struct CreateGetBufferSubData<'a, GLContext: HasContext> {
-    buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    buffer: ReadField<'a, Buffer<'a, GLContext>>,
     src_byte_offset: i32,
-    dst_data: Option<Box<dyn WriteValue<LocalArray, Error = BoxedError>>>,
+    dst_data: WriteField<'a, LocalArray>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateGetBufferSubData<'a, GLContext> {
@@ -653,9 +651,9 @@ impl<'a, GLContext: HasContext> GetBufferSubData<'a, GLContext> {
 
 // Updates a portion of a GPU buffer with a CPU array
 pub struct CreateBufferSubData<'a, GLContext: HasContext> {
-    buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    buffer: ReadField<'a, Buffer<'a, GLContext>>,
     dst_byte_offset: i32,
-    src_data: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
+    src_data: ReadField<'a, LocalArray>,
     src_offset: u32,
     length: u32,
 }
@@ -724,13 +722,13 @@ impl<'a, GLContext: HasContext> BufferSubData<'a, GLContext> {
 }
 
 pub struct CreateTexSubImage<'a, GLContext: HasContext> {
-    texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
+    texture: ReadField<'a, Texture<'a, GLContext>>,
     level: i32,
     xoffset: i32,
     yoffset: i32,
     width: i32,
     height: i32,
-    src_data: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
+    src_data: ReadField<'a, LocalArray>,
 
     // 3D/2DArray textures only
     zoffset: Option<i32>,
@@ -925,13 +923,13 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
 }
 
 pub struct CreateTexSubImageBuffer<'a, GLContext: HasContext> {
-    texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
+    texture: ReadField<'a, Texture<'a, GLContext>>,
     level: i32,
     xoffset: i32,
     yoffset: i32,
     width: i32,
     height: i32,
-    buffer: Option<Box<dyn ReadValue<Buffer<'a, GLContext>, Error = BoxedError> + 'a>>,
+    buffer: ReadField<'a, Buffer<'a, GLContext>>,
     offset: u32,
 
     // 3D/2DArray textures only

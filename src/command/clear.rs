@@ -1,23 +1,23 @@
-use std::sync::Arc;
-
 use crate::{
+    CloneField, ReadField, clone_value,
     framebuffer::Framebuffer,
-    utils::{BoxedError, DisposableStack, ReadValue, read_value},
+    utils::{BoxedError, DisposableStack, read_value},
 };
 use glow::{self as GL, HasContext};
+use std::sync::Arc;
 
 #[derive(Default)]
-pub struct ClearColor {
+pub struct ClearColor<'a> {
     pub draw_buffer: u32,
-    pub color: Vec<f32>, // varys based on the data type of the buffer
+    pub color: CloneField<'a, Vec<f32>>, // varys based on the data type of the buffer
 }
 
 pub struct CreateClear<'a, GLContext: HasContext> {
-    pub framebuffer: Option<Box<dyn ReadValue<Framebuffer<GLContext>, Error = BoxedError> + 'a>>,
-    pub color_attachments: Option<Vec<ClearColor>>,
-    pub clear_depth: Option<f32>,
-    pub clear_stencil: Option<i32>,
-    pub clear_depth_stencil: Option<(f32, i32)>,
+    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub color_attachments: Option<Vec<ClearColor<'a>>>,
+    pub clear_depth: CloneField<'a, f32>,
+    pub clear_stencil: CloneField<'a, i32>,
+    pub clear_depth_stencil: CloneField<'a, (f32, i32)>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateClear<'a, GLContext> {
@@ -63,28 +63,32 @@ impl<'a, GLContext: HasContext> Clear<'a, GLContext> {
         if let Some(attachments) = &resource.color_attachments {
             for clear_color in attachments {
                 unsafe {
-                    gl.clear_buffer_f32_slice(
-                        GL::COLOR,
-                        clear_color.draw_buffer,
-                        &clear_color.color,
-                    );
+                    let color = clear_color
+                        .color
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default();
+
+                    gl.clear_buffer_f32_slice(GL::COLOR, clear_color.draw_buffer, &color);
                 }
             }
         }
 
-        if let Some(clear_depth) = resource.clear_depth {
+        if let Some(clear_depth) = resource.clear_depth.as_ref() {
             unsafe {
-                gl.clear_buffer_f32_slice(GL::DEPTH, 0, &[clear_depth]);
+                gl.clear_buffer_f32_slice(GL::DEPTH, 0, &[clone_value(clear_depth)]);
             }
         }
 
-        if let Some(clear_stencil) = resource.clear_stencil {
+        if let Some(clear_stencil) = resource.clear_stencil.as_ref() {
             unsafe {
-                gl.clear_buffer_i32_slice(GL::STENCIL, 0, &[clear_stencil]);
+                gl.clear_buffer_i32_slice(GL::STENCIL, 0, &[clone_value(clear_stencil)]);
             }
         }
 
-        if let Some((depth, stencil)) = resource.clear_depth_stencil {
+        if let Some(depth_stencil) = resource.clear_depth_stencil.as_ref() {
+            let (depth, stencil) = clone_value(depth_stencil);
+
             unsafe {
                 gl.clear_buffer_depth_stencil(GL::DEPTH_STENCIL, 0, depth, stencil);
             }

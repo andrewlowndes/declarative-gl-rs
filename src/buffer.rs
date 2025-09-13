@@ -1,7 +1,8 @@
 use crate::{
+    ReadField,
     constants::BufferUsage,
     local_array::LocalArray,
-    utils::{BoxedError, DisposableStack, ReadValue, read_value},
+    utils::{BoxedError, DisposableStack, read_value},
 };
 use glow::{self as GL, HasContext};
 use std::sync::Arc;
@@ -15,7 +16,7 @@ pub struct BufferSource {
 
 #[derive(Default)]
 pub struct CreateBuffer<'a> {
-    pub source: Option<Box<dyn ReadValue<LocalArray, Error = BoxedError> + 'a>>,
+    pub source: ReadField<'a, LocalArray>,
     pub size: Option<i32>,
     pub usage: BufferUsage,
 }
@@ -44,14 +45,12 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
             unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, None) };
         });
 
+        let usage = resource.usage;
+
         if let Some(source) = &resource.source {
             read_value(source, |value| {
                 unsafe {
-                    gl.buffer_data_u8_slice(
-                        GL::ARRAY_BUFFER,
-                        value.as_u8_slice(),
-                        resource.usage.into(),
-                    );
+                    gl.buffer_data_u8_slice(GL::ARRAY_BUFFER, value.as_u8_slice(), usage.into());
                 }
 
                 Ok(())
@@ -61,7 +60,7 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
                 gl.buffer_data_size(
                     GL::ARRAY_BUFFER,
                     resource.size.unwrap_or_default(),
-                    resource.usage.into(),
+                    usage.into(),
                 );
             }
         }

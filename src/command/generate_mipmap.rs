@@ -1,14 +1,15 @@
 use std::sync::Arc;
 
 use crate::{
+    ReadField,
     constants::MipmapHint,
     texture::Texture,
-    utils::{BoxedError, ReadValue, read_value},
+    utils::{BoxedError, read_value},
 };
 use glow::HasContext;
 
 pub struct CreateGenerateMipmap<'a, GLContext: HasContext> {
-    pub texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
+    pub texture: ReadField<'a, Texture<'a, GLContext>>,
     pub hint: MipmapHint,
 }
 

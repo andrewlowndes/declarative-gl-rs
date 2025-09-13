@@ -1,5 +1,8 @@
 #![allow(dead_code)] //temporary until complete
 
+#[cfg(feature = "example")]
+mod example;
+
 mod buffer;
 mod command;
 mod constants;
@@ -19,6 +22,9 @@ pub use rendering_loop::*;
 pub use shader::*;
 pub use texture::*;
 pub use utils::*;
+
+#[cfg(feature = "example")]
+pub use example::*;
 
 use glow::HasContext;
 

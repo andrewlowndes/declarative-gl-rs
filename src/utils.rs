@@ -1,13 +1,13 @@
 use glow::{self as GL, HasContext};
 use std::{
-    fmt::Debug,
-    ops::{Deref, DerefMut},
+    fmt::Debug, ops::{Deref, DerefMut}, sync::{Arc, RwLock}
 };
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub enum PackAlignment {
     One,
     Two,
+    #[default]
     Four,
     Eight,
 }
@@ -24,12 +24,12 @@ impl From<PackAlignment> for i32 {
 }
 
 // Downloads framebuffer contents from the GPU to a CPU array
-
+#[derive(Default)]
 pub struct Pack {
-    alignment: PackAlignment,
-    row_length: i32,
-    skip_pixels: i32,
-    skip_rows: i32,
+    pub alignment: PackAlignment,
+    pub row_length: i32,
+    pub skip_pixels: i32,
+    pub skip_rows: i32,
 }
 
 pub fn set_pack<GLContext: HasContext>(gl: &GLContext, pack: &Pack) {
@@ -41,10 +41,11 @@ pub fn set_pack<GLContext: HasContext>(gl: &GLContext, pack: &Pack) {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub enum UnpackAlignment {
     One,
     Two,
+    #[default]
     Four,
     Eight,
 }
@@ -60,16 +61,17 @@ impl From<UnpackAlignment> for i32 {
     }
 }
 
+#[derive(Default)]
 pub struct Unpack {
-    alignment: Option<UnpackAlignment>,
-    row_length: Option<i32>,
-    image_height: Option<i32>,
-    skip_pixels: Option<i32>,
-    skip_rows: Option<i32>,
-    skip_images: Option<i32>,
-    flip_y: Option<bool>,
-    premultiply_alpha: Option<bool>,
-    colorspace_conversion: Option<bool>,
+    pub alignment: Option<UnpackAlignment>,
+    pub row_length: Option<i32>,
+    pub image_height: Option<i32>,
+    pub skip_pixels: Option<i32>,
+    pub skip_rows: Option<i32>,
+    pub skip_images: Option<i32>,
+    pub flip_y: Option<bool>,
+    pub premultiply_alpha: Option<bool>,
+    pub colorspace_conversion: Option<bool>,
 }
 
 pub fn set_unpack<GLContext: HasContext>(gl: &GLContext, unpack: Option<&Unpack>) {
@@ -134,10 +136,10 @@ impl<'a> Drop for DisposableStack<'a> {
 
 pub type BoxedError = Box<dyn std::error::Error>;
 
-pub type ReadValueCallback<'a, T> = Box<dyn (FnMut(&T) -> Result<(), BoxedError>) + 'a>;
-
 // Some generic traits for synchronously borrowing and mutably borrowing values
 // to be used in boxed struct properties to abstract away the implementation
+pub type ReadValueCallback<'a, T> = Box<dyn (FnMut(&T) -> Result<(), BoxedError>) + 'a>;
+
 pub trait ReadValue<T> {
     type Error;
 
@@ -155,11 +157,23 @@ impl<T> ReadValue<T> for T {
     }
 }
 
+/*
 impl<T> ReadValue<T> for &T {
     type Error = BoxedError;
 
     fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
         func(self)
+    }
+}
+*/
+
+impl<T> ReadValue<T> for Arc<RwLock<T>> {
+    type Error = BoxedError;
+
+    fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
+        let val = self.read().unwrap();
+        func(&val)?;
+        Ok(())
     }
 }
 
@@ -182,6 +196,7 @@ impl<T> WriteValue<T> for T {
     }
 }
 
+/*
 impl<T> WriteValue<T> for &mut T {
     type Error = BoxedError;
 
@@ -189,6 +204,102 @@ impl<T> WriteValue<T> for &mut T {
         func(self)
     }
 }
+*/
+
+pub trait CloneValue<T> {
+    fn clone_value(&self) -> T;
+}
+
+// rather than implement a generic T, add specific instances covering the std types
+/*
+macro_rules! clone_primitive {
+    ($($name:ty,)*) => {
+        $(
+            impl CloneValue<$name> for $name {
+                fn clone_value(&self) -> Self {
+                    self.clone()
+                }
+            }
+        )*
+    };
+}
+
+clone_primitive!(u8, u16, u32, u64, usize, i8, i16, i32, i64, isize, f32, f64, bool,);
+
+macro_rules! clone_wrap {
+    ($($name:tt,)*) => {
+        $(
+            impl<T> CloneValue<$name<T>> for $name<T> where T: Clone {
+                fn clone_value(&self) -> Self {
+                    self.clone()
+                }
+            }
+        )*
+    };
+}
+
+clone_wrap!(Option, Arc, Rc, RefCell, Vec, HashSet, );
+
+impl<A> CloneValue<(A,)> for (A,) where {
+    fn clone_value(&self) -> (A,) {
+        self.clone()
+    }
+}
+*/
+
+impl<T> CloneValue<T> for T
+where
+    T: Clone,
+{
+    fn clone_value(&self) -> T {
+        self.clone()
+    }
+}
+
+/*
+impl<T> CloneValue<T> for &T
+where
+    T: Clone,
+{
+    fn clone_value(&self) -> T {
+        (*self).clone()
+    }
+}
+*/
+
+impl<T> CloneValue<T> for Arc<RwLock<T>> where T: Clone {
+    fn clone_value(&self) -> T {
+        self.read().unwrap().clone()
+    }
+}
+
+/* 
+pub struct MapValue<'a, O, T> where O: Clone {
+    orig_value: O,
+    func: Box<dyn Fn(O) -> T + 'a>
+}
+
+impl<'a, O, T> CloneValue<T> for MapValue<'a, O, T> where O: Clone {
+    fn clone_value(&self) -> T {
+        (self.func)(self.orig_value.clone())
+    }
+}
+
+pub fn map_value() {
+
+}
+*/
+
+/* */
+#[derive(Clone)]
+pub struct CloneFunc<T, F>(pub F) where F: Fn() -> T;
+
+impl<T, F> CloneValue<T> for CloneFunc<T, F> where F: Fn() -> T {
+    fn clone_value(&self) -> T {
+        (self.0)()
+    }
+}
+
 
 // helper functions so we can do more
 /*
@@ -227,7 +338,14 @@ where
     val.deref_mut().write_value(Box::new(func))
 }
 
-// composition trait to access both methods on a single stored object
-//pub trait RwValue<T, E>: WriteValue<T, Error = E> + ReadValue<T, Error = E> {}
+pub fn clone_value<V, R, T>(val: &V) -> T
+where
+    V: Deref<Target = R>,
+    R: CloneValue<T> + ?Sized,
+{
+    val.deref().clone_value()
+}
 
-//impl<S, T, E> RwValue<T, E> for S where S: WriteValue<T, Error = E> + ReadValue<T, Error = E> {}
+pub type ReadField<'a, T> = Option<Box<dyn ReadValue<T, Error = BoxedError> + 'a>>;
+pub type WriteField<'a, T> = Option<Box<dyn WriteValue<T, Error = BoxedError> + 'a>>;
+pub type CloneField<'a, T> = Option<Box<dyn CloneValue<T> + 'a>>;

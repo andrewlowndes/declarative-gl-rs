@@ -1,4 +1,5 @@
 use crate::{
+    ReadField,
     constants::{
         ATTACHMENT_NAMES, AttachmentColorEncoding, AttachmentComponentType, AttachmentName,
         AttachmentObjectType, DRAW_BUFFERS, FramebufferStatus, RenderbufferColorInternalFormat,
@@ -6,7 +7,7 @@ use crate::{
         RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace,
     },
     texture::{Texture, TextureType},
-    utils::{BoxedError, DisposableStack, ReadValue, read_value},
+    utils::{BoxedError, DisposableStack, read_value},
 };
 use glow::{self as GL, HasContext};
 use std::{collections::HashMap, sync::Arc};
@@ -39,7 +40,7 @@ pub enum Renderbuffer {
 }
 
 pub struct TextureAttachment<'a, GLContext: HasContext> {
-    pub texture: Option<Box<dyn ReadValue<Texture<'a, GLContext>, Error = BoxedError> + 'a>>,
+    pub texture: ReadField<'a, Texture<'a, GLContext>>,
     pub level: i32,
 
     // cubemap only

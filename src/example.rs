@@ -1,0 +1,199 @@
+use glow::Context;
+use glutin::{
+    config::{ConfigTemplateBuilder, GlConfig},
+    context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext},
+    display::{GetGlDisplay, GlDisplay},
+    surface::{GlSurface, Surface, SwapInterval, WindowSurface},
+};
+use glutin_winit::{DisplayBuilder, GlWindow};
+use raw_window_handle::HasWindowHandle;
+use std::{
+    num::NonZeroU32,
+    sync::Arc,
+};
+use winit::{
+    application::ApplicationHandler,
+    dpi::LogicalSize,
+    event::{DeviceEvent, DeviceId, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    window::{Window, WindowId},
+};
+
+use crate::{BoxedError, RenderingLoop};
+
+pub struct Example<'a> {
+    window: Window,
+    gl: Arc<Context>,
+    gl_surface: Surface<WindowSurface>,
+    gl_context: PossiblyCurrentContext,
+    rendering_loop: RenderingLoop<'a, Context>,
+    on_draw: Box<dyn Fn(&ExampleContext) -> Result<(), BoxedError> + 'a>,
+    window_size: (u32, u32),
+    mouse_pos: (u32, u32),
+    mouse_down: bool,
+}
+
+pub struct ExampleContext {
+    pub gl: Arc<Context>,
+    pub window_size: (u32, u32),
+    pub mouse_pos: (u32, u32),
+    pub mouse_down: bool,
+}
+
+impl<'a> Example<'a> {
+    fn new(
+        event_loop: &EventLoop<()>,
+        on_create: impl Fn(&ExampleContext) -> Result<RenderingLoop<'a, Context>, BoxedError>,
+        on_draw: impl Fn(&ExampleContext) -> Result<(), BoxedError> + 'a,
+    ) -> Result<Self, BoxedError> {
+        unsafe {
+            let window_size = (1024_u32, 768_u32);
+
+            let window_builder = Window::default_attributes()
+                .with_title("Example")
+                .with_inner_size(LogicalSize::new(window_size.0, window_size.1));
+
+            let template = ConfigTemplateBuilder::new();
+
+            let display_builder =
+                DisplayBuilder::new().with_window_attributes(Some(window_builder));
+
+            let (window, gl_config) = display_builder.build(event_loop, template, |configs| {
+                configs
+                    .reduce(|accum, config| {
+                        if config.num_samples() > accum.num_samples() {
+                            config
+                        } else {
+                            accum
+                        }
+                    })
+                    .unwrap()
+            })?;
+
+            let raw_window_handle = window
+                .as_ref()
+                .and_then(|window| window.window_handle().ok())
+                .map(|handle| handle.as_raw());
+
+            let gl_display = gl_config.display();
+            let context_attributes = ContextAttributesBuilder::new()
+                .with_context_api(ContextApi::OpenGl(Some(glutin::context::Version {
+                    major: 3,
+                    minor: 3,
+                })))
+                .build(raw_window_handle);
+
+            let not_current_gl_context =
+                gl_display.create_context(&gl_config, &context_attributes)?;
+
+            let window = window.unwrap();
+
+            let attrs = window.build_surface_attributes(Default::default())?;
+            let gl_surface = gl_display.create_window_surface(&gl_config, &attrs)?;
+
+            let gl_context = not_current_gl_context.make_current(&gl_surface).unwrap();
+
+            let gl = Arc::new(glow::Context::from_loader_function_cstr(|s| {
+                gl_display.get_proc_address(s)
+            }));
+
+            gl_surface
+                .set_swap_interval(&gl_context, SwapInterval::Wait(NonZeroU32::new(1).unwrap()))
+                .unwrap();
+
+            let mouse_pos= (0, 0);
+            let mouse_down = false;
+
+            let rendering_loop = on_create(&ExampleContext {
+                window_size,
+                mouse_pos,
+                mouse_down,
+                gl: Arc::clone(&gl),
+            })?;
+
+            Ok(Self {
+                window,
+                gl,
+                gl_surface,
+                gl_context,
+                rendering_loop,
+                window_size,
+                on_draw: Box::new(on_draw),
+                mouse_down: false,
+                mouse_pos,
+            })
+        }
+    }
+}
+
+impl<'a> ApplicationHandler for Example<'a> {
+    fn resumed(&mut self, _event_loop: &ActiveEventLoop) {}
+
+    fn device_event(
+            &mut self,
+            _event_loop: &ActiveEventLoop,
+            _device_id: DeviceId,
+            event: DeviceEvent,
+        ) {
+        match event {
+            DeviceEvent::Button { state, .. } => {
+                self.mouse_down =  state.is_pressed();
+            },
+            DeviceEvent::Key(_raw_key_event) => {},
+            _ => {},
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => {
+                event_loop.exit();
+            }
+            WindowEvent::Resized(size) => {
+                self.window_size = (size.width, size.height);
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let window_height = self.window.inner_size().height;
+                self.mouse_pos = (position.x as u32, (window_height - (position.y as u32).min(window_height)));
+            }
+            WindowEvent::RedrawRequested => {
+                //ignore errors for now
+                (self.on_draw)(&ExampleContext {
+                    window_size: self.window_size,
+                    mouse_pos: self.mouse_pos,
+                    mouse_down: self.mouse_down,
+                    gl: Arc::clone(&self.gl),
+                }).inspect_err(|err| {
+                    dbg!(err);
+                })
+                .ok();
+
+                // just step through the rendering loop resource (which runs the commands)
+                self.rendering_loop
+                    .run()
+                    .inspect_err(|err| {
+                        dbg!(err);
+                    })
+                    .ok();
+
+                self.gl_surface.swap_buffers(&self.gl_context).unwrap();
+
+                self.window.request_redraw();
+            }
+            _ => (),
+        }
+    }
+}
+
+pub fn example<'a>(
+    on_create: impl Fn(&ExampleContext) -> Result<RenderingLoop<'a, Context>, BoxedError> + 'a,
+    on_draw: impl Fn(&ExampleContext) -> Result<(), BoxedError> + 'a,
+) -> Result<(), BoxedError> {
+    let event_loop = EventLoop::new().unwrap();
+    event_loop.set_control_flow(ControlFlow::Poll);
+
+    let mut example = Example::new(&event_loop, on_create, on_draw)?;
+    event_loop.run_app(&mut example)?;
+
+    Ok(())
+}
