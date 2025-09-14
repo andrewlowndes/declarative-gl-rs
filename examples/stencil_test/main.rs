@@ -19,7 +19,7 @@ fn main() -> Result<(), BoxedError> {
             *window_height.write().unwrap() = window_size.1;
 
             let shader = Shader::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"#version 430 core
@@ -49,7 +49,7 @@ fn main() -> Result<(), BoxedError> {
             )?;
 
             let fullscreen_shader = Shader::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"#version 430 core
@@ -99,7 +99,7 @@ fn main() -> Result<(), BoxedError> {
             let pos_len = pos.len();
 
             let pos_buffer = Buffer::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateBuffer {
                     usage: BufferUsage::StaticDraw,
                     source: Some(Box::new(LocalArray::Float32(pos))),
@@ -109,10 +109,10 @@ fn main() -> Result<(), BoxedError> {
 
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 vec![
                     Command::Clear(Clear::new(
-                        Arc::clone(gl),
+                        Arc::clone(&gl),
                         CreateClear {
                             color_attachments: Some(vec![ClearColor {
                                 draw_buffer: 0,
@@ -124,10 +124,10 @@ fn main() -> Result<(), BoxedError> {
                     )),
                     // render our shapes to the stencil buffer only
                     Command::Draw(Box::new(Draw::new(
-                        Arc::clone(gl),
+                        Arc::clone(&gl),
                         CreateDraw {
                             mode: DrawMode::Triangles,
-                            count: (pos_len / 2) as i32,
+                            count: (pos_len / 2) as u32,
                             program: Some(Box::new(shader)),
                             attributes: HashMap::from([(
                                 "pos".to_string(),
@@ -186,7 +186,7 @@ fn main() -> Result<(), BoxedError> {
                     )?)),
                     // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
                     Command::Draw(Box::new(Draw::new(
-                        Arc::clone(gl),
+                        Arc::clone(&gl),
                         CreateDraw {
                             mode: DrawMode::Triangles,
                             count: 3,

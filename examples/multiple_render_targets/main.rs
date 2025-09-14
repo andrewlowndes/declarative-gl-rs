@@ -26,7 +26,7 @@ fn main() -> Result<(), BoxedError> {
             *window_height.write().unwrap() = window_size.1;
 
             let framebuffer_texture1 = Arc::new(Texture::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -46,7 +46,7 @@ fn main() -> Result<(), BoxedError> {
             )?);
 
             let framebuffer_texture2 = Arc::new(Texture::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -66,7 +66,7 @@ fn main() -> Result<(), BoxedError> {
             )?);
 
             let framebuffer_texture3 = Arc::new(Texture::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -86,7 +86,7 @@ fn main() -> Result<(), BoxedError> {
             )?);
 
             let framebuffer = Framebuffer::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![
                         ColorAttachment::Texture(TextureAttachment {
@@ -108,7 +108,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let shader = Shader::new(Arc::clone(gl), CreateShader {
+            let shader = Shader::new(Arc::clone(&gl), CreateShader {
                 vertex_shader: ShaderStage {
                     source: r#"#version 430 core
 
@@ -213,7 +213,7 @@ fn main() -> Result<(), BoxedError> {
                 ..Default::default()
             })?;
 
-            let shader2 = Shader::new(Arc::clone(gl), CreateShader {
+            let shader2 = Shader::new(Arc::clone(&gl), CreateShader {
                 vertex_shader: ShaderStage {
                     source: r#"#version 430 core
 
@@ -275,7 +275,7 @@ fn main() -> Result<(), BoxedError> {
                 .flipv();
 
             let texture = Texture::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -300,10 +300,10 @@ fn main() -> Result<(), BoxedError> {
 
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 vec![
                     Command::Draw(Box::new(Draw::new(
-                        Arc::clone(gl),
+                        Arc::clone(&gl),
                         CreateDraw {
                             mode: DrawMode::Triangles,
                             count: 3,
@@ -364,7 +364,7 @@ fn main() -> Result<(), BoxedError> {
                         },
                     )?)),
                     Command::Draw(Box::new(Draw::new(
-                        Arc::clone(gl),
+                        Arc::clone(&gl),
                         CreateDraw {
                             mode: DrawMode::Triangles,
                             count: 3,
@@ -463,7 +463,7 @@ fn main() -> Result<(), BoxedError> {
             i_resolution_value[1] = window_size.1 as f32;
 
             // update the iResolution and iMouse based on the latest values
-            if *mouse_down {
+            if mouse_down {
                 let mut i_mouse_pos_raw = i_mouse.write().unwrap();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()

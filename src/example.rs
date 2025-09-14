@@ -13,6 +13,7 @@ use winit::{
     dpi::LogicalSize,
     event::{DeviceEvent, DeviceId, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    keyboard::Key,
     window::{Window, WindowId},
 };
 
@@ -24,24 +25,28 @@ pub struct Example<'a> {
     gl_surface: Surface<WindowSurface>,
     gl_context: PossiblyCurrentContext,
     rendering_loop: RenderingLoop<'a, Context>,
-    on_draw: Box<dyn Fn(&ExampleContext) -> Result<(), BoxedError> + 'a>,
+    on_draw: Box<dyn Fn(ExampleContext) -> Result<(), BoxedError> + 'a>,
     window_size: (u32, u32),
     mouse_pos: (u32, u32),
     mouse_down: bool,
+    keys_down: [bool; 256],
+    keys_toggle: [bool; 256],
 }
 
-pub struct ExampleContext {
+pub struct ExampleContext<'a> {
     pub gl: Arc<Context>,
     pub window_size: (u32, u32),
     pub mouse_pos: (u32, u32),
     pub mouse_down: bool,
+    pub keys_down: &'a [bool; 256],
+    pub keys_toggle: &'a [bool; 256],
 }
 
 impl<'a> Example<'a> {
     fn new(
         event_loop: &EventLoop<()>,
-        on_create: impl Fn(&ExampleContext) -> Result<RenderingLoop<'a, Context>, BoxedError>,
-        on_draw: impl Fn(&ExampleContext) -> Result<(), BoxedError> + 'a,
+        on_create: impl Fn(ExampleContext) -> Result<RenderingLoop<'a, Context>, BoxedError>,
+        on_draw: impl Fn(ExampleContext) -> Result<(), BoxedError> + 'a,
     ) -> Result<Self, BoxedError> {
         unsafe {
             let window_size = (1024_u32, 768_u32);
@@ -100,11 +105,15 @@ impl<'a> Example<'a> {
 
             let mouse_pos = (0, 0);
             let mouse_down = false;
+            let keys_down = [false; 256];
+            let keys_toggle = [false; 256];
 
-            let rendering_loop = on_create(&ExampleContext {
+            let rendering_loop = on_create(ExampleContext {
                 window_size,
                 mouse_pos,
                 mouse_down,
+                keys_down: &keys_down,
+                keys_toggle: &keys_toggle,
                 gl: Arc::clone(&gl),
             })?;
 
@@ -116,8 +125,10 @@ impl<'a> Example<'a> {
                 rendering_loop,
                 window_size,
                 on_draw: Box::new(on_draw),
-                mouse_down: false,
+                mouse_down,
                 mouse_pos,
+                keys_down,
+                keys_toggle,
             })
         }
     }
@@ -136,13 +147,34 @@ impl<'a> ApplicationHandler for Example<'a> {
             DeviceEvent::Button { state, .. } => {
                 self.mouse_down = state.is_pressed();
             }
-            DeviceEvent::Key(_raw_key_event) => {}
             _ => {}
         }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
+            WindowEvent::KeyboardInput { event, .. } => {
+                let Key::Character(str) = &event.logical_key else {
+                    return;
+                };
+
+                let Some(character) = str.to_ascii_uppercase().chars().take(1).next() else {
+                    return;
+                };
+
+                if !character.is_ascii() {
+                    return;
+                }
+
+                let keycode = character as u8;
+
+                if event.state.is_pressed() {
+                    self.keys_down[keycode as usize] = true;
+                } else {
+                    self.keys_down[keycode as usize] = false;
+                    self.keys_toggle[keycode as usize] = !self.keys_toggle[keycode as usize];
+                }
+            }
             WindowEvent::CloseRequested => {
                 event_loop.exit();
             }
@@ -158,10 +190,12 @@ impl<'a> ApplicationHandler for Example<'a> {
             }
             WindowEvent::RedrawRequested => {
                 //ignore errors for now
-                (self.on_draw)(&ExampleContext {
+                (self.on_draw)(ExampleContext {
                     window_size: self.window_size,
                     mouse_pos: self.mouse_pos,
                     mouse_down: self.mouse_down,
+                    keys_down: &self.keys_down,
+                    keys_toggle: &self.keys_toggle,
                     gl: Arc::clone(&self.gl),
                 })
                 .inspect_err(|err| {
@@ -187,8 +221,8 @@ impl<'a> ApplicationHandler for Example<'a> {
 }
 
 pub fn example<'a>(
-    on_create: impl Fn(&ExampleContext) -> Result<RenderingLoop<'a, Context>, BoxedError> + 'a,
-    on_draw: impl Fn(&ExampleContext) -> Result<(), BoxedError> + 'a,
+    on_create: impl Fn(ExampleContext) -> Result<RenderingLoop<'a, Context>, BoxedError> + 'a,
+    on_draw: impl Fn(ExampleContext) -> Result<(), BoxedError> + 'a,
 ) -> Result<(), BoxedError> {
     let event_loop = EventLoop::new().unwrap();
     event_loop.set_control_flow(ControlFlow::Poll);

@@ -47,14 +47,6 @@ impl<'a> TextureLevelBase<'a> {
         if !texture_format_info.types.contains(&self.datatype) {
             Err("Datatype is not compatible with the format specified")?;
         }
-
-        //let byte_mapping = &BYTE_SIZE_MAPPING;
-        //let Some(item_size) = byte_mapping.get(&(texture_format_info.format, self.datatype)) else {
-        //    Err(format!("Could not determine byte size requirements from internal format: {:?} {:?}", texture_format_info.format, self.datatype))?
-        //};
-
-        //let size = *item_size as usize * self.width as usize * self.height as usize * depth as usize;
-
         if let Some(source) = &self.source {
             match source {
                 TextureSource::LocalArray(local_array) => {
@@ -81,24 +73,35 @@ impl<'a> TextureLevelBase<'a> {
         } else {
             // intensive creating many large vectors so just lazy init them instead and take the warning
             /*
-            match self.datatype {
-                TextureDataType::UNSIGNED_BYTE |
-                TextureDataType::BYTE => Some(Vec::with_capacity(size)),
-                TextureDataType::UNSIGNED_SHORT_5_6_5 |
-                TextureDataType::UNSIGNED_SHORT_4_4_4_4 |
-                TextureDataType::UNSIGNED_SHORT_5_5_5_1 |
-                TextureDataType::UNSIGNED_SHORT |
-                TextureDataType::HALF_FLOAT |
-                TextureDataType::SHORT => Some(Vec::with_capacity(size * 2)),
-                TextureDataType::FLOAT |
-                TextureDataType::INT |
-                TextureDataType::UNSIGNED_INT |
-                TextureDataType::UNSIGNED_INT_2_10_10_10_REV |
-                TextureDataType::UNSIGNED_INT_10F_11F_11F_REV |
-                TextureDataType::UNSIGNED_INT_5_9_9_9_REV |
-                TextureDataType::UNSIGNED_INT_24_8 => Some(Vec::with_capacity(size * 4)),
-                TextureDataType::FLOAT_32_UNSIGNED_INT_24_8_REV => None,
-            }*/
+
+            let byte_mapping = &BYTE_SIZE_MAPPING;
+            let Some(item_size) = byte_mapping.get(&(texture_format_info.format, self.datatype)) else {
+                Err(format!("Could not determine byte size requirements from internal format: {:?} {:?}", texture_format_info.format, self.datatype))?
+            };
+
+            let size = *item_size as usize * self.width.as_ref().map(clone_value).unwrap_or_default() as usize * self.height.as_ref().map(clone_value).unwrap_or_default() as usize * depth as usize;
+
+            let data = match self.datatype {
+                TextureDataType::UnsignedByte |
+                TextureDataType::Byte => Some(zeros::<u8>(size as u32)),
+                TextureDataType::UnsignedShort565 |
+                TextureDataType::UnsignedShort4444 |
+                TextureDataType::UnsignedShort5551 |
+                TextureDataType::UnsignedShort |
+                TextureDataType::HalfFloat |
+                TextureDataType::Short => Some(zeros::<u8>((size * 2) as u32)),
+                TextureDataType::Float |
+                TextureDataType::Int |
+                TextureDataType::UnsignedInt |
+                TextureDataType::UnsignedInt2101010Rev |
+                TextureDataType::UnsignedInt10f11f11fRev |
+                TextureDataType::UnsignedInt5999Rev |
+                TextureDataType::UnsignedInt248 => Some(zeros::<u8>((size * 4) as u32)),
+                TextureDataType::Float32UnsignedInt248Rev => None,
+            };
+
+            func(texture_format_info.format, PixelUnpackData::Slice(data.as_ref().map(|data| data.as_slice())));
+            */
             func(texture_format_info.format, PixelUnpackData::Slice(None));
         }
 
@@ -182,9 +185,9 @@ impl<'a> TextureType<'a> {
     pub fn target(&self) -> u32 {
         match self {
             TextureType::Texture2D(_) => GL::TEXTURE_2D,
-            TextureType::TextureCubeMap(_) => GL::TEXTURE_2D_ARRAY,
+            TextureType::TextureCubeMap(_) => GL::TEXTURE_CUBE_MAP,
             TextureType::Texture3D(_) => GL::TEXTURE_3D,
-            TextureType::Texture2DArray(_) => GL::TEXTURE_CUBE_MAP,
+            TextureType::Texture2DArray(_) => GL::TEXTURE_2D_ARRAY,
         }
     }
 }

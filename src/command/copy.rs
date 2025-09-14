@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use crate::{
-    ReadField, WriteField,
+    CloneField, ReadField, WriteField,
     buffer::Buffer,
+    clone_value,
     constants::{
         BlitFramebufferFilter, DrawBuffer, ReadPixelsFormat, ReadPixelsType,
         TEXTURE_FORMAT_MAPPING, TextureCubeMapFace,
@@ -19,14 +20,14 @@ pub struct CreateBlitFramebuffer<'a, GLContext: HasContext> {
     pub draw_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
     pub read_buffer: DrawBuffer,
     pub draw_buffers: Vec<DrawBuffer>,
-    pub src_x0: i32,
-    pub src_y0: i32,
-    pub src_x1: i32,
-    pub src_y1: i32,
-    pub dst_x0: i32,
-    pub dst_y0: i32,
-    pub dst_x1: i32,
-    pub dst_y1: i32,
+    pub src_x0: CloneField<'a, u32>,
+    pub src_y0: CloneField<'a, u32>,
+    pub src_x1: CloneField<'a, u32>,
+    pub src_y1: CloneField<'a, u32>,
+    pub dst_x0: CloneField<'a, u32>,
+    pub dst_y0: CloneField<'a, u32>,
+    pub dst_x1: CloneField<'a, u32>,
+    pub dst_y1: CloneField<'a, u32>,
     pub color: bool,
     pub depth: bool,
     pub stencil: bool,
@@ -128,14 +129,46 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
 
         unsafe {
             gl.blit_framebuffer(
-                resource.src_x0,
-                resource.src_y0,
-                resource.src_x1,
-                resource.src_y1,
-                resource.dst_x0,
-                resource.dst_y0,
-                resource.dst_x1,
-                resource.dst_y1,
+                resource
+                    .src_x0
+                    .as_ref()
+                    .map(clone_value)
+                    .unwrap_or_default() as i32,
+                resource
+                    .src_y0
+                    .as_ref()
+                    .map(clone_value)
+                    .unwrap_or_default() as i32,
+                resource
+                    .src_x1
+                    .as_ref()
+                    .map(clone_value)
+                    .unwrap_or_default() as i32,
+                resource
+                    .src_y1
+                    .as_ref()
+                    .map(clone_value)
+                    .unwrap_or_default() as i32,
+                resource
+                    .dst_x0
+                    .as_ref()
+                    .map(clone_value)
+                    .unwrap_or_default() as i32,
+                resource
+                    .dst_y0
+                    .as_ref()
+                    .map(clone_value)
+                    .unwrap_or_default() as i32,
+                resource
+                    .dst_x1
+                    .as_ref()
+                    .map(clone_value)
+                    .unwrap_or_default() as i32,
+                resource
+                    .dst_y1
+                    .as_ref()
+                    .map(clone_value)
+                    .unwrap_or_default() as i32,
                 mask,
                 resource.filter.into(),
             );

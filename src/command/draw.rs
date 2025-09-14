@@ -317,9 +317,9 @@ impl<'a, GLContext: HasContext> Default for DrawRasterize<'a, GLContext> {
 pub struct CreateDraw<'a, GLContext: HasContext> {
     pub mode: DrawMode,
     pub element: Option<Element<'a, GLContext>>,
-    pub count: i32,
-    pub offset: Option<i32>,
-    pub instance_count: Option<i32>, // only applicable where a range is not specified
+    pub count: u32,
+    pub offset: Option<u32>,
+    pub instance_count: Option<u32>, // only applicable where a range is not specified
 
     pub program: ReadField<'a, Shader<GLContext>>,
     pub uniforms: HashMap<String, UniformBinding<'a, GLContext>>,
@@ -1877,10 +1877,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             unsafe {
                 gl.draw_elements_instanced(
                     resource.mode.into(),
-                    resource.count,
+                    resource.count as i32,
                     element.ty.into(),
-                    resource.offset.unwrap_or_default(),
-                    resource.instance_count.unwrap_or(1),
+                    resource.offset.unwrap_or_default() as i32,
+                    resource.instance_count.unwrap_or(1) as i32,
                 );
             }
             //}
@@ -1888,9 +1888,9 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             unsafe {
                 gl.draw_arrays_instanced(
                     resource.mode.into(),
-                    resource.offset.unwrap_or_default(),
-                    resource.count,
-                    resource.instance_count.unwrap_or(1),
+                    resource.offset.unwrap_or_default() as i32,
+                    resource.count as i32,
+                    resource.instance_count.unwrap_or(1) as i32,
                 );
             }
         }

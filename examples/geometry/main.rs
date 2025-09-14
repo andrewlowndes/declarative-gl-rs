@@ -77,7 +77,7 @@ fn main() -> Result<(), BoxedError> {
             "#;
 
             let shader = Shader::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: [
@@ -140,10 +140,10 @@ fn main() -> Result<(), BoxedError> {
 
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 vec![
                     Command::Clear(Clear::new(
-                        Arc::clone(gl),
+                        Arc::clone(&gl),
                         CreateClear {
                             color_attachments: Some(vec![ClearColor {
                                 draw_buffer: 0,
@@ -154,7 +154,7 @@ fn main() -> Result<(), BoxedError> {
                         },
                     )),
                     Command::Draw(Box::new(Draw::new(
-                        Arc::clone(gl),
+                        Arc::clone(&gl),
                         CreateDraw {
                             mode: DrawMode::Triangles,
                             count: triangle_count * 3,
@@ -218,7 +218,7 @@ fn main() -> Result<(), BoxedError> {
             i_resolution_value[1] = window_size.1 as f32;
 
             // update the iResolution and iMouse based on the latest values
-            if *mouse_down {
+            if mouse_down {
                 let mut i_mouse_pos_raw = i_mouse.write().unwrap();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()

@@ -288,7 +288,7 @@ fn main() -> Result<(), BoxedError> {
 
             // since the cubemap shader can be self-referencial we double the textures and framebuffers
             let cubemap_framebuffer_texture1 = Arc::new(RwLock::new(Texture::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::TextureCubeMap(TextureCubeMap {
                         positive_x: Texture2DBase {
@@ -363,7 +363,7 @@ fn main() -> Result<(), BoxedError> {
             )?));
 
             let cubemap_framebuffer_texture2 = Arc::new(RwLock::new(Texture::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::TextureCubeMap(TextureCubeMap {
                         positive_x: Texture2DBase {

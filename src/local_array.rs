@@ -135,7 +135,7 @@ impl LocalArray {
     }
 }
 
-fn as_u8_slice<T>(buffer: &[T]) -> &[u8] {
+pub fn as_u8_slice<T>(buffer: &[T]) -> &[u8] {
     unsafe {
         core::slice::from_raw_parts::<u8>(
             buffer.as_ptr() as *const u8,
@@ -144,7 +144,7 @@ fn as_u8_slice<T>(buffer: &[T]) -> &[u8] {
     }
 }
 
-fn as_mut_u8_slice<T>(buffer: &mut [T]) -> &mut [u8] {
+pub fn as_mut_u8_slice<T>(buffer: &mut [T]) -> &mut [u8] {
     unsafe {
         core::slice::from_raw_parts_mut::<u8>(
             buffer.as_ptr() as *mut u8,

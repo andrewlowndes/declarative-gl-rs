@@ -26,7 +26,7 @@ fn main() -> Result<(), BoxedError> {
             *window_height.write().unwrap() = window_size.1;
 
             let shader = Shader::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"#version 430 core
@@ -102,7 +102,7 @@ fn main() -> Result<(), BoxedError> {
             let front_image = load_img("front.png")?;
 
             let texture = Texture::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::TextureCubeMap(TextureCubeMap {
                         positive_x: Texture2DBase {
@@ -211,13 +211,11 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            dbg!(texture.info());
-
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(
-                Arc::clone(gl),
+                Arc::clone(&gl),
                 vec![Command::Draw(Box::new(Draw::new(
-                    Arc::clone(gl),
+                    Arc::clone(&gl),
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: 3,
@@ -240,7 +238,7 @@ fn main() -> Result<(), BoxedError> {
                                 UniformBinding::Sampler(UniformSampler {
                                     value: Some(Box::new(texture)),
                                     sampler: Sampler {
-                                        min_filter: SamplerMinFilter::Linear, // mipmaps seem to be broken so disable in this demo for now
+                                        min_filter: SamplerMinFilter::LinearMipmapLinear,
                                         mag_filter: SamplerMagFilter::Linear,
                                         wrap_r: SamplerWrap::ClampToEdge,
                                         wrap_s: SamplerWrap::ClampToEdge,
@@ -288,7 +286,7 @@ fn main() -> Result<(), BoxedError> {
             i_resolution_value[1] = window_size.1 as f32;
 
             // update the iResolution and iMouse based on the latest values
-            if *mouse_down {
+            if mouse_down {
                 let mut i_mouse_pos_raw = i_mouse.write().unwrap();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()
