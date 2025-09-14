@@ -19,6 +19,7 @@ use winit::{
 
 use crate::{BoxedError, RenderingLoop};
 
+// TODO: replace this with an eframe struct so examples can be compiled to wasm too :)
 pub struct Example<'a> {
     window: Window,
     gl: Arc<Context>,
@@ -60,17 +61,19 @@ impl<'a> Example<'a> {
             let display_builder =
                 DisplayBuilder::new().with_window_attributes(Some(window_builder));
 
-            let (window, gl_config) = display_builder.build(event_loop, template, |configs| {
-                configs
-                    .reduce(|accum, config| {
-                        if config.num_samples() > accum.num_samples() {
-                            config
-                        } else {
-                            accum
-                        }
-                    })
-                    .unwrap()
-            })?;
+            let (window, gl_config) = display_builder
+                .build(event_loop, template, |configs| {
+                    configs
+                        .reduce(|accum, config| {
+                            if config.num_samples() > accum.num_samples() {
+                                config
+                            } else {
+                                accum
+                            }
+                        })
+                        .unwrap()
+                })
+                .map_err(|_| "Could not build window")?;
 
             let raw_window_handle = window
                 .as_ref()

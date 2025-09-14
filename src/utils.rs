@@ -136,7 +136,7 @@ impl<'a> Drop for DisposableStack<'a> {
     }
 }
 
-pub type BoxedError = Box<dyn std::error::Error>;
+pub type BoxedError = Box<dyn std::error::Error + Send + Sync>;
 
 // Some generic traits for synchronously borrowing and mutably borrowing values
 // to be used in boxed struct properties to abstract away the implementation
@@ -374,9 +374,9 @@ where
     val.deref().clone_value()
 }
 
-pub type ReadField<'a, T> = Option<Box<dyn ReadValue<T, Error = BoxedError> + 'a>>;
-pub type WriteField<'a, T> = Option<Box<dyn WriteValue<T, Error = BoxedError> + 'a>>;
-pub type CloneField<'a, T> = Option<Box<dyn CloneValue<T> + 'a>>;
+pub type ReadField<'a, T> = Option<Box<dyn ReadValue<T, Error = BoxedError> + Send + Sync + 'a>>;
+pub type WriteField<'a, T> = Option<Box<dyn WriteValue<T, Error = BoxedError> + Send + Sync + 'a>>;
+pub type CloneField<'a, T> = Option<Box<dyn CloneValue<T> + Send + Sync + 'a>>;
 
 // creates zeroed array from a dynamic size
 

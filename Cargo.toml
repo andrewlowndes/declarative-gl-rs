@@ -18,6 +18,9 @@ chrono = "0.4.42"
 declarative_gl = { path = ".", features = ["example"] }
 image = "0.25.8"
 cpal = "0.16.0"
+egui = "0.32.3"
+egui_glow = { version = "0.32.3", features = ["winit"] }
+eframe = "0.32.3"
 # glow = { version= "0.16.0", features = ["debug_trace_calls"] }
 
 [features]
