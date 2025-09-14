@@ -617,7 +617,7 @@ impl<'a, GLContext: HasContext> CopyBufferSubData<'a, GLContext> {
 // Downloads a GPU buffer data to a CPU array
 pub struct CreateGetBufferSubData<'a, GLContext: HasContext> {
     pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
-    pub src_byte_offset: i32,
+    pub src_byte_offset: Option<i32>,
     pub dst_data: WriteField<'a, LocalArray>,
 }
 
@@ -671,7 +671,7 @@ impl<'a, GLContext: HasContext> GetBufferSubData<'a, GLContext> {
             unsafe {
                 gl.get_buffer_sub_data(
                     GL::ARRAY_BUFFER,
-                    resource.src_byte_offset,
+                    resource.src_byte_offset.unwrap_or_default(),
                     dst_data.as_mut_u8_slice(),
                 );
             }
