@@ -56,7 +56,7 @@ pub struct Shader<GLContext: HasContext> {
     pub active_transform_feedback: HashMap<String, ActiveTransformFeedbackVarying>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ShaderInfo {
     pub active: bool,
     pub info_log: String,

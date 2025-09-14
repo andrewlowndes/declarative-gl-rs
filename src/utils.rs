@@ -71,9 +71,9 @@ pub struct Unpack {
     pub skip_pixels: Option<i32>,
     pub skip_rows: Option<i32>,
     pub skip_images: Option<i32>,
-    pub flip_y: Option<bool>,
-    pub premultiply_alpha: Option<bool>,
-    pub colorspace_conversion: Option<bool>,
+    //pub flip_y: Option<bool>,
+    //pub premultiply_alpha: Option<bool>,
+    //pub colorspace_conversion: Option<bool>,
 }
 
 pub fn set_unpack<GLContext: HasContext>(gl: &GLContext, unpack: Option<&Unpack>) {

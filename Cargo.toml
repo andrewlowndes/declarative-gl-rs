@@ -14,6 +14,7 @@ winit = { version = "0.30.12", features = ["rwh_05"], optional = true  }
 raw-window-handle = { version = "0.6.2", optional = true  }
 
 [dev-dependencies]
+chrono = "0.4.42"
 declarative_gl = { path = ".", features = ["example"] }
 image = "0.25.8"
 # glow = { version= "0.16.0", features = ["debug_trace_calls"] }

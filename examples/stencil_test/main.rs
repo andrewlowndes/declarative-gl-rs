@@ -22,7 +22,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 330 core
+                        source: r#"#version 430 core
 
                 in vec2 pos;
 
@@ -33,7 +33,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 330 core
+                        source: r#"#version 430 core
                 precision highp float;
                 
                 out vec4 fragColor;
@@ -52,7 +52,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 330 core
+                        source: r#"#version 430 core
 
                     void main() {
                         vec2 pos;
@@ -75,7 +75,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 330 core
+                        source: r#"#version 430 core
                 precision highp float;
                 
                 out vec4 fragColor;

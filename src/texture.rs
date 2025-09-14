@@ -201,7 +201,7 @@ pub struct Texture<'a, GLContext: HasContext> {
     pub resource: CreateTexture<'a>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct TextureInfo {
     pub active: bool,
     pub base_level: i32,
