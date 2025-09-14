@@ -1,5 +1,5 @@
 use crate::{
-    CloneField, ReadField,
+    CloneField, ReadField, WriteField,
     buffer::Buffer,
     clone_value,
     constants::{
@@ -15,7 +15,7 @@ use crate::{
     shader::Shader,
     texture::{Texture, TextureType},
     utils::{BoxedError, DisposableStack, read_value},
-    zeros,
+    write_value, zeros,
 };
 use glow::{self as GL, HasContext};
 use std::{collections::HashMap, sync::Arc};
@@ -280,7 +280,7 @@ impl<'a, GLContext: HasContext> Default for DrawTransformFeedback<'a, GLContext>
 }
 
 pub struct DrawRasterize<'a, GLContext: HasContext> {
-    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub framebuffer: WriteField<'a, Framebuffer<'a, GLContext>>,
     pub draw_buffers: Option<Vec<FramebufferDrawBuffer>>,
 
     pub cull_face: Option<CullFaceMode>,
@@ -729,7 +729,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         let resource = &mut self.resource;
         let mut cleanup = DisposableStack::new();
 
-        if let Some(rasterize) = &resource.rasterize {
+        if let Some(rasterize) = &mut resource.rasterize {
             // only pay a price when using something - once the state is changed it is changed back after the function is complete to revert the state
             if rasterize.dither == Some(false) {
                 // dithering is true by default
@@ -897,8 +897,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                 });
             }
 
-            if let Some(framebuffer) = &rasterize.framebuffer {
-                read_value(framebuffer, |framebuffer| {
+            if let Some(framebuffer) = &mut rasterize.framebuffer {
+                write_value(framebuffer, |framebuffer| {
+                    framebuffer.update()?;
+
                     unsafe {
                         gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(framebuffer.framebuffer));
                     }

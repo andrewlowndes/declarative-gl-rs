@@ -116,7 +116,7 @@ pub struct CreateFramebuffer<'a, GLContext: HasContext> {
     pub depth_stencil_attachments: Option<DepthStencilAttachments<'a, GLContext>>,
     pub width: CloneField<'a, u32>,
     pub height: CloneField<'a, u32>,
-    pub samples: Option<isize>,
+    pub samples: Option<u32>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateFramebuffer<'a, GLContext> {
@@ -131,10 +131,13 @@ impl<'a, GLContext: HasContext> Default for CreateFramebuffer<'a, GLContext> {
     }
 }
 
-pub struct Framebuffer<GLContext: HasContext> {
+pub struct Framebuffer<'a, GLContext: HasContext> {
     gl: Arc<GLContext>,
     pub framebuffer: GLContext::Framebuffer,
     pub renderbuffers: Vec<GLContext::Renderbuffer>,
+    pub resource: CreateFramebuffer<'a, GLContext>,
+    width: u32,
+    height: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -177,14 +180,71 @@ pub struct FramebufferInfo {
     pub renderbuffers: Vec<RenderbufferInfo>,
 }
 
-impl<GLContext: HasContext> Framebuffer<GLContext> {
+impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
     pub fn new(
         gl: Arc<GLContext>,
-        resource: CreateFramebuffer<'_, GLContext>,
+        resource: CreateFramebuffer<'a, GLContext>,
     ) -> Result<Self, BoxedError> {
-        let mut cleanup = DisposableStack::new();
-
         let framebuffer = unsafe { gl.create_framebuffer()? };
+
+        let width = resource.width.as_ref().map(clone_value).unwrap_or_default();
+        let height = resource
+            .height
+            .as_ref()
+            .map(clone_value)
+            .unwrap_or_default();
+
+        let renderbuffers = Self::create_renderbuffers(&gl, framebuffer, &resource, width, height)?;
+
+        Ok(Self {
+            gl: Arc::clone(&gl),
+            framebuffer,
+            renderbuffers,
+            resource,
+            width,
+            height,
+        })
+    }
+
+    pub fn update(&mut self) -> Result<(), BoxedError> {
+        let resource = &self.resource;
+
+        // if the dynamic fields of the framebuffer have changed then update the
+        let width = resource.width.as_ref().map(clone_value).unwrap_or_default();
+        let height = resource
+            .height
+            .as_ref()
+            .map(clone_value)
+            .unwrap_or_default();
+
+        if self.width == width && self.height == height {
+            return Ok(());
+        }
+
+        // delete the existing renderbuffers
+        for renderbuffer in self.renderbuffers.drain(..) {
+            unsafe { self.gl.delete_renderbuffer(renderbuffer) };
+        }
+
+        // regenerate the renderbuffers for the framebuffer
+        let new_renderbuffers =
+            Self::create_renderbuffers(&self.gl, self.framebuffer, resource, width, height)?;
+
+        self.renderbuffers = new_renderbuffers;
+        self.width = width;
+        self.height = height;
+
+        Ok(())
+    }
+
+    pub fn create_renderbuffers(
+        gl: &GLContext,
+        framebuffer: GLContext::Framebuffer,
+        resource: &CreateFramebuffer<'a, GLContext>,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<GLContext::Renderbuffer>, BoxedError> {
+        let mut cleanup = DisposableStack::new();
 
         unsafe { gl.bind_framebuffer(GL::FRAMEBUFFER, Some(framebuffer)) };
 
@@ -195,104 +255,6 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
 
         let mut renderbuffers: Vec<GLContext::Renderbuffer> = Vec::new();
 
-        let create_renderbuffer =
-            |name: u32, internalformat: u32| -> Result<GLContext::Renderbuffer, BoxedError> {
-                let renderbuffer = unsafe { gl.create_renderbuffer()? };
-
-                unsafe {
-                    gl.bind_renderbuffer(GL::RENDERBUFFER, Some(renderbuffer));
-                }
-
-                if let Some(samples) = resource.samples {
-                    unsafe {
-                        gl.renderbuffer_storage_multisample(
-                            GL::RENDERBUFFER,
-                            samples as i32,
-                            internalformat,
-                            resource.width.as_ref().map(clone_value).unwrap_or_default() as i32,
-                            resource
-                                .height
-                                .as_ref()
-                                .map(clone_value)
-                                .unwrap_or_default() as i32,
-                        );
-                    }
-                } else {
-                    unsafe {
-                        gl.renderbuffer_storage(
-                            GL::RENDERBUFFER,
-                            internalformat,
-                            resource.width.as_ref().map(clone_value).unwrap_or_default() as i32,
-                            resource
-                                .height
-                                .as_ref()
-                                .map(clone_value)
-                                .unwrap_or_default() as i32,
-                        );
-                    }
-                }
-
-                unsafe {
-                    gl.framebuffer_renderbuffer(
-                        GL::FRAMEBUFFER,
-                        name,
-                        GL::RENDERBUFFER,
-                        Some(renderbuffer),
-                    );
-                }
-
-                Ok(renderbuffer)
-            };
-
-        let bind_texture =
-            |name: u32, attachment: &TextureAttachment<'_, GLContext>| -> Result<(), BoxedError> {
-                let Some(texture) = &attachment.texture else {
-                    return Ok(());
-                };
-
-                read_value(texture, |texture| {
-                    match texture.resource.ty {
-                        TextureType::Texture2D(_) => unsafe {
-                            gl.framebuffer_texture_2d(
-                                GL::FRAMEBUFFER,
-                                name,
-                                GL::TEXTURE_2D,
-                                Some(texture.texture),
-                                attachment.level,
-                            );
-                        },
-                        TextureType::TextureCubeMap(_) => {
-                            let Some(face) = attachment.face else {
-                                Err("A face must be specified for cubemap textures attachments")?
-                            };
-
-                            unsafe {
-                                gl.framebuffer_texture_2d(
-                                    GL::FRAMEBUFFER,
-                                    name,
-                                    face.into(),
-                                    Some(texture.texture),
-                                    attachment.level,
-                                );
-                            }
-                        }
-                        TextureType::Texture3D(_) | TextureType::Texture2DArray(_) => unsafe {
-                            gl.framebuffer_texture_layer(
-                                GL::FRAMEBUFFER,
-                                name,
-                                Some(texture.texture),
-                                attachment.level,
-                                attachment.layer.unwrap_or_default(),
-                            );
-                        },
-                    }
-
-                    Ok(())
-                })?;
-
-                Ok(())
-            };
-
         for (index, attachment) in resource.color_attachments.iter().enumerate() {
             let attachment_name = u32::from(
                 *DRAW_BUFFERS
@@ -302,13 +264,17 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
 
             match attachment {
                 ColorAttachment::Renderbuffer(renderbuffer) => {
-                    renderbuffers.push(create_renderbuffer(
+                    renderbuffers.push(Self::create_renderbuffer(
+                        gl,
+                        width,
+                        height,
+                        resource.samples,
                         attachment_name,
                         renderbuffer.internal_format.into(),
                     )?);
                 }
                 ColorAttachment::Texture(texture_attachment) => {
-                    bind_texture(attachment_name, texture_attachment)?;
+                    Self::bind_texture(gl, attachment_name, texture_attachment)?;
                 }
             }
         }
@@ -321,13 +287,17 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
 
                         match depth_attachment {
                             DepthAttachment::Renderbuffer(renderbuffer) => {
-                                renderbuffers.push(create_renderbuffer(
+                                renderbuffers.push(Self::create_renderbuffer(
+                                    gl,
+                                    width,
+                                    height,
+                                    resource.samples,
                                     attachment_name,
                                     renderbuffer.internal_format.into(),
                                 )?);
                             }
                             DepthAttachment::Texture(texture_attachment) => {
-                                bind_texture(attachment_name, texture_attachment)?;
+                                Self::bind_texture(gl, attachment_name, texture_attachment)?;
                             }
                         }
                     }
@@ -337,13 +307,17 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
 
                         match stencil_attachment {
                             StencilAttachment::Renderbuffer(renderbuffer) => {
-                                renderbuffers.push(create_renderbuffer(
+                                renderbuffers.push(Self::create_renderbuffer(
+                                    gl,
+                                    width,
+                                    height,
+                                    resource.samples,
                                     attachment_name,
                                     renderbuffer.internal_format.into(),
                                 )?);
                             }
                             StencilAttachment::Texture(texture_attachment) => {
-                                bind_texture(attachment_name, texture_attachment)?;
+                                Self::bind_texture(gl, attachment_name, texture_attachment)?;
                             }
                         }
                     }
@@ -353,24 +327,124 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
 
                     match &attachments.attachment {
                         DepthStencilAttachment::Renderbuffer(renderbuffer) => {
-                            renderbuffers.push(create_renderbuffer(
+                            renderbuffers.push(Self::create_renderbuffer(
+                                gl,
+                                width,
+                                height,
+                                resource.samples,
                                 attachment_name,
                                 renderbuffer.internal_format.into(),
                             )?);
                         }
                         DepthStencilAttachment::Texture(texture_attachment) => {
-                            bind_texture(attachment_name, texture_attachment)?;
+                            Self::bind_texture(gl, attachment_name, texture_attachment)?;
                         }
                     }
                 }
             }
         }
 
-        Ok(Self {
-            gl: Arc::clone(&gl),
-            framebuffer,
-            renderbuffers,
-        })
+        Ok(renderbuffers)
+    }
+
+    pub fn create_renderbuffer(
+        gl: &GLContext,
+        width: u32,
+        height: u32,
+        samples: Option<u32>,
+        name: u32,
+        internalformat: u32,
+    ) -> Result<GLContext::Renderbuffer, BoxedError> {
+        let renderbuffer = unsafe { gl.create_renderbuffer()? };
+
+        unsafe {
+            gl.bind_renderbuffer(GL::RENDERBUFFER, Some(renderbuffer));
+        }
+
+        if let Some(samples) = samples {
+            unsafe {
+                gl.renderbuffer_storage_multisample(
+                    GL::RENDERBUFFER,
+                    samples as i32,
+                    internalformat,
+                    width as i32,
+                    height as i32,
+                );
+            }
+        } else {
+            unsafe {
+                gl.renderbuffer_storage(
+                    GL::RENDERBUFFER,
+                    internalformat,
+                    width as i32,
+                    height as i32,
+                );
+            }
+        }
+
+        unsafe {
+            gl.framebuffer_renderbuffer(
+                GL::FRAMEBUFFER,
+                name,
+                GL::RENDERBUFFER,
+                Some(renderbuffer),
+            );
+        }
+
+        Ok(renderbuffer)
+    }
+
+    // assumes the framebuffer is already bound
+    fn bind_texture(
+        gl: &GLContext,
+        name: u32,
+        attachment: &TextureAttachment<'_, GLContext>,
+    ) -> Result<(), BoxedError> {
+        let Some(texture) = &attachment.texture else {
+            return Ok(());
+        };
+
+        read_value(texture, |texture| {
+            match texture.resource.ty {
+                TextureType::Texture2D(_) => unsafe {
+                    gl.framebuffer_texture_2d(
+                        GL::FRAMEBUFFER,
+                        name,
+                        GL::TEXTURE_2D,
+                        Some(texture.texture),
+                        attachment.level,
+                    );
+                },
+                TextureType::TextureCubeMap(_) => {
+                    let Some(face) = attachment.face else {
+                        Err("A face must be specified for cubemap textures attachments")?
+                    };
+
+                    unsafe {
+                        gl.framebuffer_texture_2d(
+                            GL::FRAMEBUFFER,
+                            name,
+                            face.into(),
+                            Some(texture.texture),
+                            attachment.level,
+                        );
+                    }
+                }
+                TextureType::Texture3D(_) | TextureType::Texture2DArray(_) => unsafe {
+                    gl.framebuffer_texture_layer(
+                        GL::FRAMEBUFFER,
+                        name,
+                        Some(texture.texture),
+                        attachment.level,
+                        attachment.layer.unwrap_or_default(),
+                    );
+                },
+            }
+
+            Ok(())
+        })?;
+
+        Ok(())
     }
 
     pub fn info(&self) -> FramebufferInfo {
@@ -573,7 +647,7 @@ impl<GLContext: HasContext> Framebuffer<GLContext> {
     }
 }
 
-impl<GLContext: HasContext> Drop for Framebuffer<GLContext> {
+impl<'a, GLContext: HasContext> Drop for Framebuffer<'a, GLContext> {
     fn drop(&mut self) {
         for renderbuffer in self.renderbuffers.drain(..) {
             unsafe { self.gl.delete_renderbuffer(renderbuffer) };

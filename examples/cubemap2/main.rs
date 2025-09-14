@@ -22,259 +22,270 @@ fn main() -> Result<(), BoxedError> {
             *window_width.write().unwrap() = window_size.0;
             *window_height.write().unwrap() = window_size.1;
 
+            let framebuffer = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
+                        internal_format: RenderbufferColorInternalFormat::Rgba8,
+                    })],
+                    width: Some(Box::new(window_width.clone())),
+                    height: Some(Box::new(window_height.clone())),
+                    ..Default::default()
+                },
+            )?));
+
             let common_code = r#"
-            #define R iResolution.xy
-            #define Main void mainImage(out vec4 Q, in vec2 U)
-            #define R3 vec3(100)
-            float d1 (vec3 U) {
-                U = floor(U);
-                return U.x+U.y*R3.x+U.z*R3.x*R3.y;
-            }
-            vec3 d3 (float i) {
-                return vec3(mod(i,R3.x) , mod(floor(i/R3.x),R3.y), floor(i/R3.x/R3.y));
-            }
-            vec2 d2 (vec3 U) {
-                //U = clamp(U,vec3(0),R3);
-                U = mod(U,R3);
-                float i = d1(U);
-                return vec2(mod(i,1000.),floor(i/1000.));
-            }
-            vec3 d3 (vec2 u) {
-                u = floor(u);
-                float i = u.x+u.y*1000.;
-                return d3(i);
-            }
-        "#;
+                #define R iResolution.xy
+                #define Main void mainImage(out vec4 Q, in vec2 U)
+                #define R3 vec3(100)
+                float d1 (vec3 U) {
+                    U = floor(U);
+                    return U.x+U.y*R3.x+U.z*R3.x*R3.y;
+                }
+                vec3 d3 (float i) {
+                    return vec3(mod(i,R3.x) , mod(floor(i/R3.x),R3.y), floor(i/R3.x/R3.y));
+                }
+                vec2 d2 (vec3 U) {
+                    //U = clamp(U,vec3(0),R3);
+                    U = mod(U,R3);
+                    float i = d1(U);
+                    return vec2(mod(i,1000.),floor(i/1000.));
+                }
+                vec3 d3 (vec2 u) {
+                    u = floor(u);
+                    float i = u.x+u.y*1000.;
+                    return d3(i);
+                }
+            "#;
 
             let cubemap_program = Arc::new(Shader::new(
-            Arc::clone(&gl),
-            CreateShader {
-                vertex_shader: ShaderStage {
-                    source: r#"#version 430 core
-                    const vec2 vertices[3] = vec2[3](
-                        vec2(-1.0, -1.0),
-                        vec2(3.0, -1.0),
-                        vec2(-1.0, 3.0)
-                    );
+                Arc::clone(&gl),
+                CreateShader {
+                    vertex_shader: ShaderStage {
+                        source: r#"#version 410 core
+                        const vec2 vertices[3] = vec2[3](
+                            vec2(-1.0, -1.0),
+                            vec2(3.0, -1.0),
+                            vec2(-1.0, 3.0)
+                        );
 
-                    void main() {
-                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                    }
-                    "#
-                    .to_string(),
-                },
-                fragment_shader: ShaderStage {
-                    source: [r#"#version 330 core
-                    precision highp float;
+                        void main() {
+                            gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
+                        }
+                        "#
+                        .to_string(),
+                    },
+                    fragment_shader: ShaderStage {
+                        source: [r#"#version 330 core
+                        precision highp float;
 
-                    uniform vec2 iResolution;
-                    uniform samplerCube iChannel0;
-                    uniform int iFrame;
-                    uniform vec3 corners[4];
+                        uniform vec2 iResolution;
+                        uniform samplerCube iChannel0;
+                        uniform int iFrame;
+                        uniform vec3 corners[4];
 
-                    void mainCubemap( out vec4 Q, in vec2 U, in vec3 _, in vec3 d );
+                        void mainCubemap( out vec4 Q, in vec2 U, in vec3 _, in vec3 d );
 
-                    out vec4 outColor;
+                        out vec4 outColor;
 
-                    void main() {
-                        vec4 fragColor = vec4(1e20);
+                        void main() {
+                            vec4 fragColor = vec4(1e20);
 
-                        vec3 ro = vec3(0.0);
-                        vec2 uv = gl_FragCoord.xy / iResolution.xy;
-                        
-                        vec3 dir = normalize(mix(mix(corners[0], corners[1], uv.x ), mix(corners[2], corners[3], uv.x), uv.y));
-                        mainCubemap(fragColor, gl_FragCoord.xy, ro, dir);
-                        
-                        outColor = fragColor;
-                    }
+                            vec3 ro = vec3(0.0);
+                            vec2 uv = gl_FragCoord.xy / iResolution.xy;
+                            
+                            vec3 dir = normalize(mix(mix(corners[0], corners[1], uv.x ), mix(corners[2], corners[3], uv.x), uv.y));
+                            mainCubemap(fragColor, gl_FragCoord.xy, ro, dir);
+                            
+                            outColor = fragColor;
+                        }
 
-                    "#,common_code,r#"
+                        "#,common_code,r#"
 
-                    int face (vec3 dir){
-                        if        (dir.x>max(abs(dir.y),abs(dir.z))){
-                            return 0;
-                        } else if (dir.y>max(abs(dir.z),abs(dir.x))){
-                            return 1;
-                        } else if (dir.z>max(abs(dir.x),abs(dir.y))){
-                            return 2;
-                        } else if (-dir.x>max(abs(dir.y),abs(dir.z))){
-                            return 3;
-                        } else if (-dir.y>max(abs(dir.z),abs(dir.x))){
-                            return 4;
-                        } else if (-dir.z>max(abs(dir.x),abs(dir.y))){
-                            return 5;
-                        } else return -1;
-                    }
-                    vec4 TX (vec2 U, int i) {
-                        ivec3 p = ivec3(U,i);
-                        vec2 x = vec2(p-512) + 0.5;
-                        vec3 d;
-                            if (p.z==0){     d = vec3( 512,-x.y,-x.x);
-                        } else if (p.z==1){     d = vec3( x.x, 512, x.y);
-                        } else if (p.z==2){     d = vec3( x.x,-x.y, 512);
-                        } else if (p.z==3){     d = vec3(-512,-x.y, x.x);
-                        } else if (p.z==4){     d = vec3( x.x,-512,-x.y);
-                        } else if (p.z==5){     d = vec3(-x.x,-x.y,-512);
-                        } else d = vec3(0);
-                        return texture(iChannel0,d);
-                    }
-                    vec4 TX (vec3 v, int i) {
-                        return TX(d2(v),i);
-                    }
-                    vec4 LN (vec3 u, int i) {
-                        vec3 f = floor(u);
-                        vec3 c = ceil(u);
-                        #define G(_) TX(_, i);
-                        vec4 _000 = G(vec3(f));
-                        vec4 _001 = G(vec3(f.xy,c.z));
-                        vec4 _010 = G(vec3(f.x,c.y,f.z));
-                        vec4 _011 = G(vec3(f.x,c.yz));
-                        vec4 _100 = G(vec3(c.x,f.yz));
-                        vec4 _101 = G(vec3(c.x,f.y,c.z));
-                        vec4 _110 = G(vec3(c.xy,f.z));
-                        vec4 _111 = G(vec3(c));
-                        vec4 _00 = mix(_000,_001,fract(u.z));
-                        vec4 _01 = mix(_010,_011,fract(u.z));
-                        vec4 _10 = mix(_100,_101,fract(u.z));
-                        vec4 _11 = mix(_110,_111,fract(u.z));
-                        vec4 _0 = mix(_00,_01,fract(u.y));
-                        vec4 _1 = mix(_10,_11,fract(u.y));
-                        return mix(_0,_1,fract(u.x));
-                    }
-                    vec4 T (vec3 v, int i) {
-                        if (iFrame%8==0) {
-                            v -= TX(v,0).xyz;
-                            v -= LN(v,0).xyz;
-                            v -= LN(v,0).xyz;
-                            v -= LN(v,0).xyz;
-                            v -= TX(v,0).xyz;
-                            v -= LN(v,0).xyz;
-                            v -= LN(v,0).xyz;
-                            v -= LN(v,0).xyz;
-                            return LN(v,i);
-                        } else return TX(v,i);
-                    }
-                    void mainCubemap( out vec4 Q, in vec2 U, in vec3 _, in vec3 d )
-                    {
-                        int f = face(d);
-                        if (f > 1||U.x>=1000.||U.y>=1000.) discard;
-                        vec3 v = d3(U);
-                        if (f == 0) {
-                            Q = T(v,0);
-                            vec4 px = T(v+vec3(1,0,0),0);
-                            vec4 nx = T(v-vec3(1,0,0),0);
-                            vec4 py = T(v+vec3(0,1,0),0);
-                            vec4 ny = T(v-vec3(0,1,0),0);
-                            vec4 pz = T(v+vec3(0,0,1),0);
-                            vec4 nz = T(v-vec3(0,0,1),0);
-                            //Q.w = 1./6.*(px+nx+py+ny+pz+nz).w;
-                            if (iFrame%2==0)
-                            Q.w -= 1./2.*(px.x-nx.x+py.y-ny.y+pz.z-nz.z);
-                            else 
-                            Q.xyz -= 1./2.*vec3(px.w-nx.w,py.w-ny.w,pz.w-nz.w);
-                            Q.y += .01*T(v,1).w;
-                            if (v.x<1.||R3.x-v.x<2.||
-                                v.y<1.||R3.y-v.y<2.||
-                                v.z<1.||R3.z-v.z<2.) Q.xyz *= 0.;
-                        } else if (f == 1) {
-                            Q = T(v,1);
-                            Q *= 1.-.005*(4.-vec4(1,2,3,4));
-                            Q = mix(Q,length(Q)*vec4(1./sqrt(4.)),.01);
-                            {
-                                if (length(v - vec3(.5,.1,.5)*R3) < 10.) Q = 2.*vec4(5,1,0,1);
+                        int face (vec3 dir){
+                            if        (dir.x>max(abs(dir.y),abs(dir.z))){
+                                return 0;
+                            } else if (dir.y>max(abs(dir.z),abs(dir.x))){
+                                return 1;
+                            } else if (dir.z>max(abs(dir.x),abs(dir.y))){
+                                return 2;
+                            } else if (-dir.x>max(abs(dir.y),abs(dir.z))){
+                                return 3;
+                            } else if (-dir.y>max(abs(dir.z),abs(dir.x))){
+                                return 4;
+                            } else if (-dir.z>max(abs(dir.x),abs(dir.y))){
+                                return 5;
+                            } else return -1;
+                        }
+                        vec4 TX (vec2 U, int i) {
+                            ivec3 p = ivec3(U,i);
+                            vec2 x = vec2(p-512) + 0.5;
+                            vec3 d;
+                                if (p.z==0){     d = vec3( 512,-x.y,-x.x);
+                            } else if (p.z==1){     d = vec3( x.x, 512, x.y);
+                            } else if (p.z==2){     d = vec3( x.x,-x.y, 512);
+                            } else if (p.z==3){     d = vec3(-512,-x.y, x.x);
+                            } else if (p.z==4){     d = vec3( x.x,-512,-x.y);
+                            } else if (p.z==5){     d = vec3(-x.x,-x.y,-512);
+                            } else d = vec3(0);
+                            return texture(iChannel0,d);
+                        }
+                        vec4 TX (vec3 v, int i) {
+                            return TX(d2(v),i);
+                        }
+                        vec4 LN (vec3 u, int i) {
+                            vec3 f = floor(u);
+                            vec3 c = ceil(u);
+                            #define G(_) TX(_, i);
+                            vec4 _000 = G(vec3(f));
+                            vec4 _001 = G(vec3(f.xy,c.z));
+                            vec4 _010 = G(vec3(f.x,c.y,f.z));
+                            vec4 _011 = G(vec3(f.x,c.yz));
+                            vec4 _100 = G(vec3(c.x,f.yz));
+                            vec4 _101 = G(vec3(c.x,f.y,c.z));
+                            vec4 _110 = G(vec3(c.xy,f.z));
+                            vec4 _111 = G(vec3(c));
+                            vec4 _00 = mix(_000,_001,fract(u.z));
+                            vec4 _01 = mix(_010,_011,fract(u.z));
+                            vec4 _10 = mix(_100,_101,fract(u.z));
+                            vec4 _11 = mix(_110,_111,fract(u.z));
+                            vec4 _0 = mix(_00,_01,fract(u.y));
+                            vec4 _1 = mix(_10,_11,fract(u.y));
+                            return mix(_0,_1,fract(u.x));
+                        }
+                        vec4 T (vec3 v, int i) {
+                            if (iFrame%8==0) {
+                                v -= TX(v,0).xyz;
+                                v -= LN(v,0).xyz;
+                                v -= LN(v,0).xyz;
+                                v -= LN(v,0).xyz;
+                                v -= TX(v,0).xyz;
+                                v -= LN(v,0).xyz;
+                                v -= LN(v,0).xyz;
+                                v -= LN(v,0).xyz;
+                                return LN(v,i);
+                            } else return TX(v,i);
+                        }
+                        void mainCubemap( out vec4 Q, in vec2 U, in vec3 _, in vec3 d )
+                        {
+                            int f = face(d);
+                            if (f > 1||U.x>=1000.||U.y>=1000.) discard;
+                            vec3 v = d3(U);
+                            if (f == 0) {
+                                Q = T(v,0);
+                                vec4 px = T(v+vec3(1,0,0),0);
+                                vec4 nx = T(v-vec3(1,0,0),0);
+                                vec4 py = T(v+vec3(0,1,0),0);
+                                vec4 ny = T(v-vec3(0,1,0),0);
+                                vec4 pz = T(v+vec3(0,0,1),0);
+                                vec4 nz = T(v-vec3(0,0,1),0);
+                                //Q.w = 1./6.*(px+nx+py+ny+pz+nz).w;
+                                if (iFrame%2==0)
+                                Q.w -= 1./2.*(px.x-nx.x+py.y-ny.y+pz.z-nz.z);
+                                else 
+                                Q.xyz -= 1./2.*vec3(px.w-nx.w,py.w-ny.w,pz.w-nz.w);
+                                Q.y += .01*T(v,1).w;
+                                if (v.x<1.||R3.x-v.x<2.||
+                                    v.y<1.||R3.y-v.y<2.||
+                                    v.z<1.||R3.z-v.z<2.) Q.xyz *= 0.;
+                            } else if (f == 1) {
+                                Q = T(v,1);
+                                Q *= 1.-.005*(4.-vec4(1,2,3,4));
+                                Q = mix(Q,length(Q)*vec4(1./sqrt(4.)),.01);
+                                {
+                                    if (length(v - vec3(.5,.1,.5)*R3) < 10.) Q = 2.*vec4(5,1,0,1);
+                                }
                             }
                         }
-                    }
-                    "#].into_iter().collect(),
+                        "#].into_iter().collect(),
+                    },
+                    ..Default::default()
                 },
-                ..Default::default()
-            },
-        )?);
+            )?);
 
             let image_program = Shader::new(
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 430 core
-                    const vec2 vertices[3] = vec2[3](
-                        vec2(-1.0, -1.0),
-                        vec2(3.0, -1.0),
-                        vec2(-1.0, 3.0)
-                    );
+                        source: r#"#version 410 core
+                        const vec2 vertices[3] = vec2[3](
+                            vec2(-1.0, -1.0),
+                            vec2(3.0, -1.0),
+                            vec2(-1.0, 3.0)
+                        );
 
-                    void main() {
-                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                    }
-                    "#
+                        void main() {
+                            gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
+                        }
+                        "#
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
                         source: [
-                            r#"#version 430 core
-                    precision highp float;
+                            r#"#version 410 core
+                        precision highp float;
 
-                    uniform vec2 iResolution;
-                    uniform int iFrame;
-                    uniform samplerCube iChannel0;
+                        uniform vec2 iResolution;
+                        uniform int iFrame;
+                        uniform samplerCube iChannel0;
 
-                    out vec4 _fragColor;
+                        out vec4 _fragColor;
 
-                    void mainImage(out vec4 O, vec2 U);
+                        void mainImage(out vec4 O, vec2 U);
 
-                    void main() {
-                        vec4 color = vec4(1e20);
-                        mainImage(color, gl_FragCoord.xy);
-                        _fragColor = color;
-                    }
+                        void main() {
+                            vec4 color = vec4(1e20);
+                            mainImage(color, gl_FragCoord.xy);
+                            _fragColor = color;
+                        }
 
-                    "#,
+                        "#,
                             common_code,
                             r#"
-
-                    vec4 TX (vec2 U, int i) {
-                        ivec3 p = ivec3(U,i);
-                        vec2 x = vec2(p-512) + 0.5;
-                        vec3 d;
-                            if (p.z==0){     d = vec3( 512,-x.y,-x.x);
-                        } else if (p.z==1){     d = vec3( x.x, 512, x.y);
-                        } else if (p.z==2){     d = vec3( x.x,-x.y, 512);
-                        } else if (p.z==3){     d = vec3(-512,-x.y, x.x);
-                        } else if (p.z==4){     d = vec3( x.x,-512,-x.y);
-                        } else if (p.z==5){     d = vec3(-x.x,-x.y,-512);
-                        } else d = vec3(0);
-                        return texture(iChannel0,d);
-                    }
-                    vec4 TX (vec3 v, int i) {
-                        return TX(d2(v),i);
-                    }
-                    vec4 LN (vec3 u, int i) {
-                        vec3 f = floor(u);
-                        vec3 c = ceil(u);
-                        #define G(_) TX(_, i);
-                        vec4 _000 = G(vec3(f));
-                        vec4 _001 = G(vec3(f.xy,c.z));
-                        vec4 _010 = G(vec3(f.x,c.y,f.z));
-                        vec4 _011 = G(vec3(f.x,c.yz));
-                        vec4 _100 = G(vec3(c.x,f.yz));
-                        vec4 _101 = G(vec3(c.x,f.y,c.z));
-                        vec4 _110 = G(vec3(c.xy,f.z));
-                        vec4 _111 = G(vec3(c));
-                        vec4 _00 = mix(_000,_001,fract(u.z));
-                        vec4 _01 = mix(_010,_011,fract(u.z));
-                        vec4 _10 = mix(_100,_101,fract(u.z));
-                        vec4 _11 = mix(_110,_111,fract(u.z));
-                        vec4 _0 = mix(_00,_01,fract(u.y));
-                        vec4 _1 = mix(_10,_11,fract(u.y));
-                        return mix(_0,_1,fract(u.x));
-                    }
-                    Main {
-                        Q = vec4(0.0);
-                        if (iFrame %4>0)discard;
-                        for (float i = 0.; i < 100.; i++) {
-                            Q += .02*LN(vec3(U/R.y*100.,i),1);
+                        vec4 TX (vec2 U, int i) {
+                            ivec3 p = ivec3(U,i);
+                            vec2 x = vec2(p-512) + 0.5;
+                            vec3 d;
+                                if (p.z==0){     d = vec3( 512,-x.y,-x.x);
+                            } else if (p.z==1){     d = vec3( x.x, 512, x.y);
+                            } else if (p.z==2){     d = vec3( x.x,-x.y, 512);
+                            } else if (p.z==3){     d = vec3(-512,-x.y, x.x);
+                            } else if (p.z==4){     d = vec3( x.x,-512,-x.y);
+                            } else if (p.z==5){     d = vec3(-x.x,-x.y,-512);
+                            } else d = vec3(0);
+                            return texture(iChannel0,d);
                         }
-                    }
-                    "#,
+                        vec4 TX (vec3 v, int i) {
+                            return TX(d2(v),i);
+                        }
+                        vec4 LN (vec3 u, int i) {
+                            vec3 f = floor(u);
+                            vec3 c = ceil(u);
+                            #define G(_) TX(_, i);
+                            vec4 _000 = G(vec3(f));
+                            vec4 _001 = G(vec3(f.xy,c.z));
+                            vec4 _010 = G(vec3(f.x,c.y,f.z));
+                            vec4 _011 = G(vec3(f.x,c.yz));
+                            vec4 _100 = G(vec3(c.x,f.yz));
+                            vec4 _101 = G(vec3(c.x,f.y,c.z));
+                            vec4 _110 = G(vec3(c.xy,f.z));
+                            vec4 _111 = G(vec3(c));
+                            vec4 _00 = mix(_000,_001,fract(u.z));
+                            vec4 _01 = mix(_010,_011,fract(u.z));
+                            vec4 _10 = mix(_100,_101,fract(u.z));
+                            vec4 _11 = mix(_110,_111,fract(u.z));
+                            vec4 _0 = mix(_00,_01,fract(u.y));
+                            vec4 _1 = mix(_10,_11,fract(u.y));
+                            return mix(_0,_1,fract(u.x));
+                        }
+                        Main {
+                            Q = vec4(0.0);
+                            if (iFrame %4>0)discard;
+                            for (float i = 0.; i < 100.; i++) {
+                                Q += .02*LN(vec3(U/R.y*100.,i),1);
+                            }
+                        }
+                        "#,
                         ]
                         .into_iter()
                         .collect(),
@@ -837,6 +848,7 @@ fn main() -> Result<(), BoxedError> {
                         ),
                     ]),
                     rasterize: Some(DrawRasterize {
+                        framebuffer: Some(Box::new(framebuffer.clone())),
                         viewport: Viewport {
                             x: Some(Box::new(0)),
                             y: Some(Box::new(0)),
@@ -852,6 +864,28 @@ fn main() -> Result<(), BoxedError> {
                     ..Default::default()
                 },
             )?)));
+
+            commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
+                Arc::clone(&gl),
+                CreateBlitFramebuffer {
+                    read_framebuffer: Some(Box::new(framebuffer.clone())),
+                    read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+                    draw_buffers: vec![DrawBuffer::Back],
+                    src_x0: Some(Box::new(0)),
+                    src_y0: Some(Box::new(0)),
+                    src_x1: Some(Box::new(window_width.clone())),
+                    src_y1: Some(Box::new(window_height.clone())),
+                    dst_x0: Some(Box::new(0)),
+                    dst_y0: Some(Box::new(0)),
+                    dst_x1: Some(Box::new(window_width.clone())),
+                    dst_y1: Some(Box::new(window_height.clone())),
+                    color: true,
+                    depth: false,
+                    stencil: false,
+                    filter: BlitFramebufferFilter::Nearest,
+                    ..Default::default()
+                },
+            ))));
 
             let rendering_loop = RenderingLoop::new(Arc::clone(&gl), commands);
 

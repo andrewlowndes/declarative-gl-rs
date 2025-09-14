@@ -18,11 +18,33 @@ fn main() -> Result<(), BoxedError> {
             *window_width.write().unwrap() = window_size.0;
             *window_height.write().unwrap() = window_size.1;
 
+            let framebuffer = Arc::new(RwLock::new(Framebuffer::new(
+                Arc::clone(&gl),
+                CreateFramebuffer {
+                    color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
+                        internal_format: RenderbufferColorInternalFormat::Rgba8,
+                    })],
+                    depth_stencil_attachments: Some(DepthStencilAttachments::Combined(
+                        DepthStencilAttachmentsCombined {
+                            attachment: DepthStencilAttachment::Renderbuffer(
+                                RenderbufferDepthStencil {
+                                    internal_format:
+                                        RenderbufferDepthStencilInternalFormat::Depth24Stencil8,
+                                },
+                            ),
+                        },
+                    )),
+                    width: Some(Box::new(window_width.clone())),
+                    height: Some(Box::new(window_height.clone())),
+                    ..Default::default()
+                },
+            )?));
+
             let shader = Shader::new(
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 430 core
+                        source: r#"#version 410 core
 
                 in vec2 pos;
 
@@ -33,7 +55,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 430 core
+                        source: r#"#version 410 core
                 precision highp float;
                 
                 out vec4 fragColor;
@@ -52,7 +74,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 430 core
+                        source: r#"#version 410 core
 
                     void main() {
                         vec2 pos;
@@ -75,7 +97,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 430 core
+                        source: r#"#version 410 core
                 precision highp float;
                 
                 out vec4 fragColor;
@@ -114,6 +136,7 @@ fn main() -> Result<(), BoxedError> {
                     Command::Clear(Clear::new(
                         Arc::clone(&gl),
                         CreateClear {
+                            framebuffer: Some(Box::new(framebuffer.clone())),
                             color_attachments: Some(vec![ClearColor {
                                 draw_buffer: 0,
                                 color: Some(Box::new(vec![0.0, 0.0, 0.0, 0.0])),
@@ -145,6 +168,7 @@ fn main() -> Result<(), BoxedError> {
                                 },
                             )]),
                             rasterize: Some(DrawRasterize {
+                                framebuffer: Some(Box::new(framebuffer.clone())),
                                 viewport: Viewport {
                                     x: Some(Box::new(0)),
                                     y: Some(Box::new(0)),
@@ -192,6 +216,7 @@ fn main() -> Result<(), BoxedError> {
                             count: 3,
                             program: Some(Box::new(fullscreen_shader)),
                             rasterize: Some(DrawRasterize {
+                                framebuffer: Some(Box::new(framebuffer.clone())),
                                 viewport: Viewport {
                                     x: Some(Box::new(0)),
                                     y: Some(Box::new(0)),
@@ -221,6 +246,27 @@ fn main() -> Result<(), BoxedError> {
                             ..Default::default()
                         },
                     )?)),
+                    Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
+                        Arc::clone(&gl),
+                        CreateBlitFramebuffer {
+                            read_framebuffer: Some(Box::new(framebuffer.clone())),
+                            read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+                            draw_buffers: vec![DrawBuffer::Back],
+                            src_x0: Some(Box::new(0)),
+                            src_y0: Some(Box::new(0)),
+                            src_x1: Some(Box::new(window_width.clone())),
+                            src_y1: Some(Box::new(window_height.clone())),
+                            dst_x0: Some(Box::new(0)),
+                            dst_y0: Some(Box::new(0)),
+                            dst_x1: Some(Box::new(window_width.clone())),
+                            dst_y1: Some(Box::new(window_height.clone())),
+                            color: true,
+                            depth: false,
+                            stencil: false,
+                            filter: BlitFramebufferFilter::Nearest,
+                            ..Default::default()
+                        },
+                    ))),
                 ],
             );
 

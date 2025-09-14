@@ -81,7 +81,7 @@ fn main() -> Result<(), BoxedError> {
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: [
-                            r#"#version 430 core
+                            r#"#version 410 core
 
                     uniform vec2 iResolution;
                     uniform vec4 iMouse;
@@ -110,7 +110,7 @@ fn main() -> Result<(), BoxedError> {
                     },
                     fragment_shader: ShaderStage {
                         source: [
-                            r#"#version 430 core
+                            r#"#version 410 core
                     precision highp float;
 
                     uniform vec2 iResolution;

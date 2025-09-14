@@ -7,7 +7,10 @@ use glutin::{
 };
 use glutin_winit::{DisplayBuilder, GlWindow};
 use raw_window_handle::HasWindowHandle;
-use std::{num::NonZeroU32, sync::Arc};
+use std::{
+    num::{NonZero, NonZeroU32},
+    sync::Arc,
+};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -62,14 +65,12 @@ impl<'a> Example<'a> {
                 DisplayBuilder::new().with_window_attributes(Some(window_builder));
 
             let (window, gl_config) = display_builder
-                .build(event_loop, template, |configs| {
+                .build(event_loop, template, |mut configs| {
                     configs
-                        .reduce(|accum, config| {
-                            if config.num_samples() > accum.num_samples() {
-                                config
-                            } else {
-                                accum
-                            }
+                        .find(|config| {
+                            config.hardware_accelerated()
+                                && config.depth_size() >= 16
+                                && config.stencil_size() >= 8
                         })
                         .unwrap()
                 })
@@ -110,6 +111,12 @@ impl<'a> Example<'a> {
             let mouse_down = false;
             let keys_down = [false; 256];
             let keys_toggle = [false; 256];
+
+            let dpi = window.scale_factor();
+            let window_size = (
+                (window_size.0 as f64 * dpi) as u32,
+                (window_size.1 as f64 * dpi) as u32,
+            );
 
             let rendering_loop = on_create(ExampleContext {
                 window_size,
@@ -181,14 +188,30 @@ impl<'a> ApplicationHandler for Example<'a> {
             WindowEvent::CloseRequested => {
                 event_loop.exit();
             }
-            WindowEvent::Resized(size) => {
+            WindowEvent::Resized(physical_size) => {
+                //let size = physical_size.to_logical(self.window.scale_factor());
+                let size = physical_size;
                 self.window_size = (size.width, size.height);
+
+                // resize the underlying surface too
+                self.gl_surface.resize(
+                    &self.gl_context,
+                    NonZero::new(size.width).unwrap(),
+                    NonZero::new(size.height).unwrap(),
+                );
             }
             WindowEvent::CursorMoved { position, .. } => {
+                //let dpi = self.window.scale_factor();
+
+                //let window_height = self.window.inner_size().to_logical(dpi).height;
+                //let logical_position = position.to_logical::<f32>(dpi);
+
                 let window_height = self.window.inner_size().height;
+                let logical_position = position;
+
                 self.mouse_pos = (
-                    position.x as u32,
-                    (window_height - (position.y as u32).min(window_height)),
+                    logical_position.x as u32,
+                    (window_height - (logical_position.y as u32).min(window_height)),
                 );
             }
             WindowEvent::RedrawRequested => {
@@ -213,6 +236,8 @@ impl<'a> ApplicationHandler for Example<'a> {
                         dbg!(err);
                     })
                     .ok();
+
+                self.window.pre_present_notify();
 
                 self.gl_surface.swap_buffers(&self.gl_context).unwrap();
 

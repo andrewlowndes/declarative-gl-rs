@@ -70,11 +70,11 @@ fn main() -> Result<(), BoxedError> {
 
                 // some methods to package a 2 16-bit int into a single 32-bit float
                 float pack_2d_pos(in ivec2 pos) {
-                    return uintBitsToFloat(packSnorm2x16(vec2(pos) / 32767.0));
+                    return uintBitsToFloat(packUnorm2x16(vec2(pos + 32727.0) / 65535.0));
                 }
 
                 ivec2 unpack_2d_pos(in float col) {
-                    return ivec2(unpackSnorm2x16(floatBitsToUint(col)) * 32767.0);
+                    return ivec2(unpackUnorm2x16(floatBitsToUint(col)) * 65535.0 - 32727.0);
                 }
 
                 float dist(in ivec2 a) {
@@ -90,7 +90,7 @@ fn main() -> Result<(), BoxedError> {
 
             let buffer_a_program = Shader::new(Arc::clone(&gl), CreateShader {
                 vertex_shader: ShaderStage {
-                    source: r#"#version 430 core
+                    source: r#"#version 410 core
 
                     const vec2 vertices[3] = vec2[3](
                         vec2(-1.0, -1.0),
@@ -104,7 +104,7 @@ fn main() -> Result<(), BoxedError> {
                     "#.to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: [r#"#version 430 core
+                    source: [r#"#version 410 core
                     precision highp float;
                             
                     uniform vec2 iResolution;
@@ -526,7 +526,7 @@ fn main() -> Result<(), BoxedError> {
 
             let buffer_b_program = Shader::new(Arc::clone(&gl), CreateShader {
                 vertex_shader: ShaderStage {
-                    source: r#"#version 430 core
+                    source: r#"#version 410 core
 
                     const vec2 vertices[3] = vec2[3](
                         vec2(-1.0, -1.0),
@@ -540,7 +540,7 @@ fn main() -> Result<(), BoxedError> {
                     "#.to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: [r#"#version 430 core
+                    source: [r#"#version 410 core
                     precision highp float;
 
                     uniform vec2 iResolution;
@@ -590,7 +590,7 @@ fn main() -> Result<(), BoxedError> {
 
             let image_program = Shader::new(Arc::clone(&gl), CreateShader {
                 vertex_shader: ShaderStage {
-                    source: r#"#version 430 core
+                    source: r#"#version 410 core
 
                     const vec2 vertices[3] = vec2[3](
                         vec2(-1.0, -1.0),
@@ -604,7 +604,7 @@ fn main() -> Result<(), BoxedError> {
                     "#.to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: [r#"#version 430 core
+                    source: [r#"#version 410 core
                     precision highp float;
 
                     uniform vec2 iResolution;

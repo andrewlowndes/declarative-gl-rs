@@ -215,11 +215,11 @@ pub struct TextureInfo {
 
 impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
     pub fn new(gl: Arc<GLContext>, resource: CreateTexture<'a>) -> Result<Self, BoxedError> {
-        let mut cleanup = DisposableStack::new();
-
         let texture = unsafe { gl.create_texture()? };
 
         let target = resource.ty.target();
+
+        let mut cleanup = DisposableStack::new();
 
         unsafe { gl.bind_texture(target, Some(texture)) };
 

@@ -45,7 +45,7 @@ impl<'a, T> SwapResource<'a, T> {
 }
 
 pub enum Swap<'a, GLContext: HasContext> {
-    Framebuffer(SwapResource<'a, Framebuffer<GLContext>>),
+    Framebuffer(SwapResource<'a, Framebuffer<'a, GLContext>>),
     Buffer(SwapResource<'a, Buffer<'a, GLContext>>),
     Texture(SwapResource<'a, Texture<'a, GLContext>>),
     Shader(SwapResource<'a, Shader<GLContext>>),

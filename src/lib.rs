@@ -32,7 +32,7 @@ use glow::HasContext;
 pub enum Resource<'a, GLContext: HasContext> {
     Command(Command<'a, GLContext>),
     Buffer(Buffer<'a, GLContext>),
-    Framebuffer(Framebuffer<GLContext>),
+    Framebuffer(Framebuffer<'a, GLContext>),
     LocalArray(LocalArray),
     RenderingLoop(RenderingLoop<'a, GLContext>),
     Shader(Shader<GLContext>),

@@ -16,8 +16,8 @@ use crate::{
 use glow::{self as GL, HasContext, PixelPackData, PixelUnpackData};
 
 pub struct CreateBlitFramebuffer<'a, GLContext: HasContext> {
-    pub read_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
-    pub draw_framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub read_framebuffer: ReadField<'a, Framebuffer<'a, GLContext>>,
+    pub draw_framebuffer: ReadField<'a, Framebuffer<'a, GLContext>>,
     pub read_buffer: DrawBuffer,
     pub draw_buffers: Vec<DrawBuffer>,
     pub src_x0: CloneField<'a, u32>,
@@ -179,7 +179,7 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
 }
 
 pub struct CreateReadPixels<'a, GLContext: HasContext> {
-    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub framebuffer: ReadField<'a, Framebuffer<'a, GLContext>>,
     pub draw_buffer: DrawBuffer,
     pub x: i32,
     pub y: i32,
@@ -278,7 +278,7 @@ impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
 }
 
 pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
-    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub framebuffer: ReadField<'a, Framebuffer<'a, GLContext>>,
     pub draw_buffer: DrawBuffer,
     pub x: i32,
     pub y: i32,
@@ -382,7 +382,7 @@ impl<'a, GLContext: HasContext> ReadPixelsBuffer<'a, GLContext> {
 
 // Copies a GPU framebuffer contents into an existing GPU 2D texture
 pub struct CreateCopyTexSubImage<'a, GLContext: HasContext> {
-    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub framebuffer: ReadField<'a, Framebuffer<'a, GLContext>>,
     pub buffer: DrawBuffer,
     pub texture: ReadField<'a, Texture<'a, GLContext>>,
     pub level: i32,

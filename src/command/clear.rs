@@ -1,7 +1,8 @@
 use crate::{
-    CloneField, ReadField, clone_value,
+    CloneField, WriteField, clone_value,
     framebuffer::Framebuffer,
-    utils::{BoxedError, DisposableStack, read_value},
+    utils::{BoxedError, DisposableStack},
+    write_value,
 };
 use glow::{self as GL, HasContext};
 use std::sync::Arc;
@@ -13,7 +14,7 @@ pub struct ClearColor<'a> {
 }
 
 pub struct CreateClear<'a, GLContext: HasContext> {
-    pub framebuffer: ReadField<'a, Framebuffer<GLContext>>,
+    pub framebuffer: WriteField<'a, Framebuffer<'a, GLContext>>,
     pub color_attachments: Option<Vec<ClearColor<'a>>>,
     pub clear_depth: CloneField<'a, f32>,
     pub clear_stencil: CloneField<'a, i32>,
@@ -44,11 +45,13 @@ impl<'a, GLContext: HasContext> Clear<'a, GLContext> {
 
     pub fn run(&mut self) -> Result<(), BoxedError> {
         let gl = &self.gl;
-        let resource = &self.resource;
+        let resource = &mut self.resource;
         let mut cleanup = DisposableStack::new();
 
-        if let Some(framebuffer) = &resource.framebuffer {
-            read_value(framebuffer, |framebuffer| {
+        if let Some(framebuffer) = &mut resource.framebuffer {
+            write_value(framebuffer, |framebuffer| {
+                framebuffer.update()?;
+
                 unsafe {
                     gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(framebuffer.framebuffer));
                 }
