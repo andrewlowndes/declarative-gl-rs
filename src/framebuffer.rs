@@ -32,13 +32,6 @@ pub struct RenderbufferDepthStencil {
     pub internal_format: RenderbufferDepthStencilInternalFormat,
 }
 
-pub enum Renderbuffer {
-    Color(RenderbufferColor),
-    Depth(RenderbufferDepth),
-    Stencil(RenderbufferStencil),
-    DepthStencil(RenderbufferDepthStencil),
-}
-
 pub struct TextureAttachment<'a, GLContext: HasContext> {
     pub texture: ReadField<'a, Texture<'a, GLContext>>,
     pub level: i32,
@@ -134,8 +127,8 @@ impl<'a, GLContext: HasContext> Default for CreateFramebuffer<'a, GLContext> {
 pub struct Framebuffer<'a, GLContext: HasContext> {
     gl: Arc<GLContext>,
     pub framebuffer: GLContext::Framebuffer,
-    pub renderbuffers: Vec<GLContext::Renderbuffer>,
     pub resource: CreateFramebuffer<'a, GLContext>,
+    renderbuffers: Vec<Renderbuffer<GLContext>>,
     width: u32,
     height: u32,
 }
@@ -155,21 +148,6 @@ pub struct AttachmentInfo {
     pub green_size: i32,
     pub red_size: i32,
     pub stencil_size: i32,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RenderbufferInfo {
-    pub active: bool,
-    pub width: i32,
-    pub height: i32,
-    pub internal_format: RenderbufferInternalFormat,
-    pub green_size: i32,
-    pub blue_size: i32,
-    pub red_size: i32,
-    pub alpha_size: i32,
-    pub depth_size: i32,
-    pub stencil_size: i32,
-    pub samples: i32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -221,11 +199,6 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             return Ok(());
         }
 
-        // delete the existing renderbuffers
-        for renderbuffer in self.renderbuffers.drain(..) {
-            unsafe { self.gl.delete_renderbuffer(renderbuffer) };
-        }
-
         // regenerate the renderbuffers for the framebuffer
         let new_renderbuffers =
             Self::create_renderbuffers(&self.gl, self.framebuffer, resource, width, height)?;
@@ -237,26 +210,25 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
         Ok(())
     }
 
-    pub fn create_renderbuffers(
-        gl: &GLContext,
+    fn create_renderbuffers(
+        gl: &Arc<GLContext>,
         framebuffer: GLContext::Framebuffer,
         resource: &CreateFramebuffer<'a, GLContext>,
         width: u32,
         height: u32,
-    ) -> Result<Vec<GLContext::Renderbuffer>, BoxedError> {
+    ) -> Result<Vec<Renderbuffer<GLContext>>, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
         unsafe { gl.bind_framebuffer(GL::FRAMEBUFFER, Some(framebuffer)) };
 
         cleanup.defer(|| {
             unsafe { gl.bind_framebuffer(GL::FRAMEBUFFER, None) };
-            unsafe { gl.bind_renderbuffer(GL::RENDERBUFFER, None) };
         });
 
-        let mut renderbuffers: Vec<GLContext::Renderbuffer> = Vec::new();
+        let mut renderbuffers: Vec<Renderbuffer<GLContext>> = Vec::new();
 
         for (index, attachment) in resource.color_attachments.iter().enumerate() {
-            let attachment_name = u32::from(
+            let attachment_name = AttachmentName::Color(
                 *DRAW_BUFFERS
                     .get(index)
                     .ok_or("Could not find draw buffer for index")?,
@@ -264,13 +236,17 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
 
             match attachment {
                 ColorAttachment::Renderbuffer(renderbuffer) => {
-                    renderbuffers.push(Self::create_renderbuffer(
-                        gl,
-                        width,
-                        height,
-                        resource.samples,
-                        attachment_name,
-                        renderbuffer.internal_format.into(),
+                    renderbuffers.push(Renderbuffer::new(
+                        Arc::clone(gl),
+                        CreateRenderbuffer {
+                            width,
+                            height,
+                            samples: resource.samples,
+                            attachment_name,
+                            internal_format: RenderbufferInternalFormat::Color(
+                                renderbuffer.internal_format,
+                            ),
+                        },
                     )?);
                 }
                 ColorAttachment::Texture(texture_attachment) => {
@@ -283,121 +259,90 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             match depth_stencil_attachment {
                 DepthStencilAttachments::Separate(attachments) => {
                     if let Some(depth_attachment) = &attachments.depth {
-                        let attachment_name = u32::from(AttachmentName::DepthAttachment);
-
                         match depth_attachment {
                             DepthAttachment::Renderbuffer(renderbuffer) => {
-                                renderbuffers.push(Self::create_renderbuffer(
-                                    gl,
-                                    width,
-                                    height,
-                                    resource.samples,
-                                    attachment_name,
-                                    renderbuffer.internal_format.into(),
+                                renderbuffers.push(Renderbuffer::new(
+                                    Arc::clone(gl),
+                                    CreateRenderbuffer {
+                                        width,
+                                        height,
+                                        samples: resource.samples,
+                                        attachment_name: AttachmentName::DepthAttachment,
+                                        internal_format: RenderbufferInternalFormat::Depth(
+                                            renderbuffer.internal_format,
+                                        ),
+                                    },
                                 )?);
                             }
                             DepthAttachment::Texture(texture_attachment) => {
-                                Self::bind_texture(gl, attachment_name, texture_attachment)?;
+                                Self::bind_texture(
+                                    gl,
+                                    AttachmentName::DepthAttachment,
+                                    texture_attachment,
+                                )?;
                             }
                         }
                     }
 
                     if let Some(stencil_attachment) = &attachments.stencil {
-                        let attachment_name = u32::from(AttachmentName::StencilAttachment);
-
                         match stencil_attachment {
                             StencilAttachment::Renderbuffer(renderbuffer) => {
-                                renderbuffers.push(Self::create_renderbuffer(
-                                    gl,
-                                    width,
-                                    height,
-                                    resource.samples,
-                                    attachment_name,
-                                    renderbuffer.internal_format.into(),
+                                renderbuffers.push(Renderbuffer::new(
+                                    Arc::clone(gl),
+                                    CreateRenderbuffer {
+                                        width,
+                                        height,
+                                        samples: resource.samples,
+                                        attachment_name: AttachmentName::StencilAttachment,
+                                        internal_format: RenderbufferInternalFormat::Stencil(
+                                            renderbuffer.internal_format,
+                                        ),
+                                    },
                                 )?);
                             }
                             StencilAttachment::Texture(texture_attachment) => {
-                                Self::bind_texture(gl, attachment_name, texture_attachment)?;
+                                Self::bind_texture(
+                                    gl,
+                                    AttachmentName::StencilAttachment,
+                                    texture_attachment,
+                                )?;
                             }
                         }
                     }
                 }
-                DepthStencilAttachments::Combined(attachments) => {
-                    let attachment_name = u32::from(AttachmentName::DepthStencilAttachment);
-
-                    match &attachments.attachment {
-                        DepthStencilAttachment::Renderbuffer(renderbuffer) => {
-                            renderbuffers.push(Self::create_renderbuffer(
-                                gl,
+                DepthStencilAttachments::Combined(attachments) => match &attachments.attachment {
+                    DepthStencilAttachment::Renderbuffer(renderbuffer) => {
+                        renderbuffers.push(Renderbuffer::new(
+                            Arc::clone(gl),
+                            CreateRenderbuffer {
                                 width,
                                 height,
-                                resource.samples,
-                                attachment_name,
-                                renderbuffer.internal_format.into(),
-                            )?);
-                        }
-                        DepthStencilAttachment::Texture(texture_attachment) => {
-                            Self::bind_texture(gl, attachment_name, texture_attachment)?;
-                        }
+                                samples: resource.samples,
+                                attachment_name: AttachmentName::DepthStencilAttachment,
+                                internal_format: RenderbufferInternalFormat::DepthStencil(
+                                    renderbuffer.internal_format,
+                                ),
+                            },
+                        )?);
                     }
-                }
+                    DepthStencilAttachment::Texture(texture_attachment) => {
+                        Self::bind_texture(
+                            gl,
+                            AttachmentName::DepthStencilAttachment,
+                            texture_attachment,
+                        )?;
+                    }
+                },
             }
         }
 
         Ok(renderbuffers)
     }
 
-    pub fn create_renderbuffer(
-        gl: &GLContext,
-        width: u32,
-        height: u32,
-        samples: Option<u32>,
-        name: u32,
-        internalformat: u32,
-    ) -> Result<GLContext::Renderbuffer, BoxedError> {
-        let renderbuffer = unsafe { gl.create_renderbuffer()? };
-
-        unsafe {
-            gl.bind_renderbuffer(GL::RENDERBUFFER, Some(renderbuffer));
-        }
-
-        if let Some(samples) = samples {
-            unsafe {
-                gl.renderbuffer_storage_multisample(
-                    GL::RENDERBUFFER,
-                    samples as i32,
-                    internalformat,
-                    width as i32,
-                    height as i32,
-                );
-            }
-        } else {
-            unsafe {
-                gl.renderbuffer_storage(
-                    GL::RENDERBUFFER,
-                    internalformat,
-                    width as i32,
-                    height as i32,
-                );
-            }
-        }
-
-        unsafe {
-            gl.framebuffer_renderbuffer(
-                GL::FRAMEBUFFER,
-                name,
-                GL::RENDERBUFFER,
-                Some(renderbuffer),
-            );
-        }
-
-        Ok(renderbuffer)
-    }
-
     // assumes the framebuffer is already bound
     fn bind_texture(
         gl: &GLContext,
-        name: u32,
+        attachment_name: AttachmentName,
         attachment: &TextureAttachment<'_, GLContext>,
     ) -> Result<(), BoxedError> {
         let Some(texture) = &attachment.texture else {
@@ -409,7 +354,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
                 TextureType::Texture2D(_) => unsafe {
                     gl.framebuffer_texture_2d(
                         GL::FRAMEBUFFER,
-                        name,
+                        attachment_name.into(),
                         GL::TEXTURE_2D,
                         Some(texture.texture),
                         attachment.level,
@@ -423,7 +368,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
                     unsafe {
                         gl.framebuffer_texture_2d(
                             GL::FRAMEBUFFER,
-                            name,
+                            attachment_name.into(),
                             face.into(),
                             Some(texture.texture),
                             attachment.level,
@@ -433,7 +378,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
                 TextureType::Texture3D(_) | TextureType::Texture2DArray(_) => unsafe {
                     gl.framebuffer_texture_layer(
                         GL::FRAMEBUFFER,
-                        name,
+                        attachment_name.into(),
                         Some(texture.texture),
                         attachment.level,
                         attachment.layer.unwrap_or_default(),
@@ -577,66 +522,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             );
         }
 
-        // can get specific info on the renderbuffers too
-        let mut renderbuffer_infos = Vec::<RenderbufferInfo>::new();
-
-        cleanup.defer(|| {
-            unsafe { gl.bind_framebuffer(GL::RENDERBUFFER, None) };
-        });
-
-        for runtime_renderbuffer in renderbuffers {
-            let active = unsafe { gl.is_renderbuffer(*runtime_renderbuffer) };
-
-            unsafe { gl.bind_renderbuffer(GL::RENDERBUFFER, Some(*runtime_renderbuffer)) };
-
-            let width = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_WIDTH)
-            };
-            let height = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_HEIGHT)
-            };
-            let internal_format = unsafe {
-                gl.get_renderbuffer_parameter_i32(
-                    GL::RENDERBUFFER,
-                    GL::RENDERBUFFER_INTERNAL_FORMAT,
-                )
-            };
-            let green_size = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_GREEN_SIZE)
-            };
-            let blue_size = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_BLUE_SIZE)
-            };
-            let red_size = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_RED_SIZE)
-            };
-            let alpha_size = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_ALPHA_SIZE)
-            };
-            let depth_size = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_DEPTH_SIZE)
-            };
-            let stencil_size = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_STENCIL_SIZE)
-            };
-            let samples = unsafe {
-                gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_SAMPLES)
-            };
-
-            renderbuffer_infos.push(RenderbufferInfo {
-                active,
-                width,
-                height,
-                internal_format: RenderbufferInternalFormat::from(internal_format as u32),
-                green_size,
-                blue_size,
-                red_size,
-                alpha_size,
-                depth_size,
-                stencil_size,
-                samples,
-            });
-        }
+        let renderbuffer_infos = renderbuffers.iter().map(Renderbuffer::info).collect();
 
         FramebufferInfo {
             active,
@@ -649,10 +535,147 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
 
 impl<'a, GLContext: HasContext> Drop for Framebuffer<'a, GLContext> {
     fn drop(&mut self) {
-        for renderbuffer in self.renderbuffers.drain(..) {
-            unsafe { self.gl.delete_renderbuffer(renderbuffer) };
+        unsafe { self.gl.delete_framebuffer(self.framebuffer) };
+    }
+}
+
+struct CreateRenderbuffer {
+    width: u32,
+    height: u32,
+    samples: Option<u32>,
+    attachment_name: AttachmentName,
+    internal_format: RenderbufferInternalFormat,
+}
+
+struct Renderbuffer<GLContext: HasContext> {
+    gl: Arc<GLContext>,
+    pub renderbuffer: GLContext::Renderbuffer,
+    pub resource: CreateRenderbuffer,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RenderbufferInfo {
+    pub active: bool,
+    pub width: i32,
+    pub height: i32,
+    pub internal_format: RenderbufferInternalFormat,
+    pub green_size: i32,
+    pub blue_size: i32,
+    pub red_size: i32,
+    pub alpha_size: i32,
+    pub depth_size: i32,
+    pub stencil_size: i32,
+    pub samples: i32,
+}
+
+impl<GLContext: HasContext> Renderbuffer<GLContext> {
+    fn new(
+        gl: Arc<GLContext>,
+        resource: CreateRenderbuffer,
+    ) -> Result<Renderbuffer<GLContext>, BoxedError> {
+        let renderbuffer = unsafe { gl.create_renderbuffer()? };
+
+        unsafe {
+            gl.bind_renderbuffer(GL::RENDERBUFFER, Some(renderbuffer));
         }
 
-        unsafe { self.gl.delete_framebuffer(self.framebuffer) };
+        if let Some(samples) = resource.samples {
+            unsafe {
+                gl.renderbuffer_storage_multisample(
+                    GL::RENDERBUFFER,
+                    samples as i32,
+                    resource.internal_format.into(),
+                    resource.width as i32,
+                    resource.height as i32,
+                );
+            }
+        } else {
+            unsafe {
+                gl.renderbuffer_storage(
+                    GL::RENDERBUFFER,
+                    resource.internal_format.into(),
+                    resource.width as i32,
+                    resource.height as i32,
+                );
+            }
+        }
+
+        unsafe {
+            gl.framebuffer_renderbuffer(
+                GL::FRAMEBUFFER,
+                resource.attachment_name.into(),
+                GL::RENDERBUFFER,
+                Some(renderbuffer),
+            );
+        }
+
+        Ok(Self {
+            gl,
+            renderbuffer,
+            resource,
+        })
+    }
+
+    fn info(&self) -> RenderbufferInfo {
+        let gl = &self.gl;
+        let mut cleanup = DisposableStack::new();
+
+        let active = unsafe { gl.is_renderbuffer(self.renderbuffer) };
+
+        unsafe { gl.bind_renderbuffer(GL::RENDERBUFFER, Some(self.renderbuffer)) };
+
+        cleanup.defer(|| {
+            unsafe { gl.bind_framebuffer(GL::RENDERBUFFER, None) };
+        });
+
+        let width =
+            unsafe { gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_WIDTH) };
+        let height =
+            unsafe { gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_HEIGHT) };
+
+        let internal_format = unsafe {
+            gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_INTERNAL_FORMAT)
+        };
+        let green_size = unsafe {
+            gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_GREEN_SIZE)
+        };
+        let blue_size = unsafe {
+            gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_BLUE_SIZE)
+        };
+        let red_size = unsafe {
+            gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_RED_SIZE)
+        };
+        let alpha_size = unsafe {
+            gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_ALPHA_SIZE)
+        };
+        let depth_size = unsafe {
+            gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_DEPTH_SIZE)
+        };
+        let stencil_size = unsafe {
+            gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_STENCIL_SIZE)
+        };
+        let samples = unsafe {
+            gl.get_renderbuffer_parameter_i32(GL::RENDERBUFFER, GL::RENDERBUFFER_SAMPLES)
+        };
+
+        RenderbufferInfo {
+            active,
+            width,
+            height,
+            internal_format: RenderbufferInternalFormat::from(internal_format as u32),
+            green_size,
+            blue_size,
+            red_size,
+            alpha_size,
+            depth_size,
+            stencil_size,
+            samples,
+        }
+    }
+}
+
+impl<GLContext: HasContext> Drop for Renderbuffer<GLContext> {
+    fn drop(&mut self) {
+        unsafe { self.gl.delete_renderbuffer(self.renderbuffer) };
     }
 }

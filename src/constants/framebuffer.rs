@@ -132,6 +132,17 @@ impl Default for RenderbufferInternalFormat {
     }
 }
 
+impl From<RenderbufferInternalFormat> for u32 {
+    fn from(value: RenderbufferInternalFormat) -> Self {
+        match value {
+            RenderbufferInternalFormat::Color(format) => format.into(),
+            RenderbufferInternalFormat::Depth(format) => format.into(),
+            RenderbufferInternalFormat::Stencil(format) => format.into(),
+            RenderbufferInternalFormat::DepthStencil(format) => format.into(),
+        }
+    }
+}
+
 impl From<u32> for RenderbufferInternalFormat {
     fn from(value: u32) -> Self {
         match value {
