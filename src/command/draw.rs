@@ -32,12 +32,12 @@ pub struct SampleCoverage {
     pub invert: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct ScissorTest {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
+#[derive(Default)]
+pub struct ScissorTest<'a> {
+    pub x: CloneField<'a, i32>,
+    pub y: CloneField<'a, i32>,
+    pub width: CloneField<'a, u32>,
+    pub height: CloneField<'a, u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -287,7 +287,7 @@ pub struct DrawRasterize<'a, GLContext: HasContext> {
     pub dither: Option<bool>,
     pub polygon_offset_fill: Option<PolygonOffsetFill>,
     pub sample_coverage: Option<SampleCoverage>,
-    pub scissor_test: Option<ScissorTest>,
+    pub scissor_test: Option<ScissorTest<'a>>,
     pub stencil_test: Option<StencilTest>,
     pub depth_test: Option<DepthTest>,
     pub sample_alpha_to_coverage: Option<bool>,
@@ -786,7 +786,12 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                     gl.enable(GL::SCISSOR_TEST);
                 }
                 unsafe {
-                    gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height);
+                    gl.scissor(
+                        scissor.x.as_ref().map(clone_value).unwrap_or_default(),
+                        scissor.y.as_ref().map(clone_value).unwrap_or_default(),
+                        scissor.width.as_ref().map(clone_value).unwrap_or_default() as i32,
+                        scissor.height.as_ref().map(clone_value).unwrap_or_default() as i32,
+                    );
                 }
 
                 cleanup.defer(|| unsafe {

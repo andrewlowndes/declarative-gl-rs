@@ -2,7 +2,7 @@
 
 use declarative_gl::*;
 use eframe::{egui, egui_glow, glow};
-use egui::{Label, Response, Stroke, Widget};
+use egui::{Label, PaintCallbackInfo, Response, Widget};
 use std::{
     collections::HashMap,
     sync::{Arc, RwLock},
@@ -36,9 +36,9 @@ impl App {
 
         let callback = egui::PaintCallback {
             rect,
-            callback: std::sync::Arc::new(egui_glow::CallbackFn::new(move |_info, _painter| {
+            callback: std::sync::Arc::new(egui_glow::CallbackFn::new(move |info, _painter| {
                 let mut writer = example.write().unwrap();
-                writer.paint(response.clone());
+                writer.paint(info, response.clone());
             })),
         };
 
@@ -55,11 +55,9 @@ impl eframe::App for App {
                     .ui(ui)
             });
 
-            egui::Frame::canvas(ui.style())
-                .stroke(Stroke::NONE)
-                .show(ui, |ui| {
-                    self.custom_painting(ui);
-                });
+            egui::Frame::canvas(ui.style()).show(ui, |ui| {
+                self.custom_painting(ui);
+            });
             Label::new("Drag to rotate!").selectable(false).ui(ui)
         });
     }
@@ -71,6 +69,11 @@ struct Example {
     viewport_y: Arc<RwLock<i32>>,
     viewport_width: Arc<RwLock<u32>>,
     viewport_height: Arc<RwLock<u32>>,
+    clip_x: Arc<RwLock<i32>>,
+    clip_y: Arc<RwLock<i32>>,
+    clip_width: Arc<RwLock<u32>>,
+    clip_height: Arc<RwLock<u32>>,
+
     rendering_loop: RenderingLoop<'static, glow::Context>,
 }
 
@@ -87,6 +90,10 @@ impl Example {
         let viewport_y = Arc::new(RwLock::new(0_i32));
         let viewport_width = Arc::new(RwLock::new(0_u32));
         let viewport_height = Arc::new(RwLock::new(0_u32));
+        let clip_x = Arc::new(RwLock::new(0_i32));
+        let clip_y = Arc::new(RwLock::new(0_i32));
+        let clip_width = Arc::new(RwLock::new(0_u32));
+        let clip_height = Arc::new(RwLock::new(0_u32));
 
         let shader = Shader::new(
             Arc::clone(&gl),
@@ -174,6 +181,12 @@ impl Example {
                                 width: Some(Box::new(viewport_width.clone())),
                                 height: Some(Box::new(viewport_height.clone())),
                             },
+                            scissor_test: Some(ScissorTest {
+                                x: Some(Box::new(clip_x.clone())),
+                                y: Some(Box::new(clip_y.clone())),
+                                width: Some(Box::new(clip_width.clone())),
+                                height: Some(Box::new(clip_height.clone())),
+                            }),
                             draw_buffers: Some(vec![FramebufferDrawBuffer {
                                 draw: true,
                                 ..Default::default()
@@ -193,22 +206,41 @@ impl Example {
             viewport_y,
             viewport_width,
             viewport_height,
+            clip_x,
+            clip_y,
+            clip_width,
+            clip_height,
         })
     }
 
-    fn paint(&mut self, response: Response) {
+    fn paint(&mut self, info: PaintCallbackInfo, response: Response) {
         {
             let mut angle = self.angle.write().unwrap();
             let angle_val = angle.as_mut_float32().unwrap();
             angle_val[0] += response.drag_motion().x * 0.01;
 
-            let window_rect = response.ctx.screen_rect();
+            //let viewport_size = info.viewport_in_pixels();
+            // need to bake own viewport settings so we get the clipping behaviour when resizing
+            let left_px = (info.pixels_per_point * info.viewport.min.x).round() as i32;
+            let top_px = (info.pixels_per_point * info.viewport.min.y).round() as i32;
+            let right_px = (info.pixels_per_point * info.viewport.max.x).round() as i32;
+            let bottom_px = (info.pixels_per_point * info.viewport.max.y).round() as i32;
 
-            *self.viewport_x.write().unwrap() = response.interact_rect.left() as i32;
-            *self.viewport_y.write().unwrap() =
-                (window_rect.height() - response.rect.bottom()) as i32;
-            *self.viewport_width.write().unwrap() = response.rect.width() as u32;
-            *self.viewport_height.write().unwrap() = response.rect.height() as u32;
+            let width_px = right_px - left_px;
+            let height_px = bottom_px - top_px;
+            let from_bottom_px = info.screen_size_px[1] as i32 - height_px - top_px;
+
+            *self.viewport_x.write().unwrap() = left_px;
+            *self.viewport_y.write().unwrap() = from_bottom_px;
+            *self.viewport_width.write().unwrap() = width_px as u32;
+            *self.viewport_height.write().unwrap() = height_px as u32;
+
+            let clip_size = info.clip_rect_in_pixels();
+
+            *self.clip_x.write().unwrap() = clip_size.left_px;
+            *self.clip_y.write().unwrap() = clip_size.from_bottom_px;
+            *self.clip_width.write().unwrap() = clip_size.width_px as u32;
+            *self.clip_height.write().unwrap() = clip_size.height_px as u32;
         }
 
         self.rendering_loop.run().ok();
@@ -220,6 +252,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_inner_size([350.0, 380.0]),
         multisampling: 0,
         renderer: eframe::Renderer::Glow,
+        hardware_acceleration: eframe::HardwareAcceleration::Required,
         ..Default::default()
     };
 
