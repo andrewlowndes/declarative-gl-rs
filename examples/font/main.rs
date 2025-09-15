@@ -122,7 +122,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
 
                         const vec2 vertices[3] = vec2[3](
                             vec2(-1.0, -1.0),
@@ -137,7 +137,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                         precision highp float;
                         
                         out vec4 fragColor;
@@ -156,7 +156,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
 
                         uniform mat4 transform;
 
@@ -188,7 +188,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                         precision highp float;
                         
                         out vec4 fragColor;
@@ -207,7 +207,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
 
                         // the curve is passed through as a uniform
                         uniform vec2 curve[3];
@@ -237,7 +237,7 @@ fn main() -> Result<(), BoxedError> {
                         "#.to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                         precision highp float;
                         
                         out vec4 fragColor;
@@ -252,7 +252,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?);
 
-            let frag_shader_code = r#"#version 410 core
+            let frag_shader_code = r#"
                 precision highp float;
 
                 uniform vec2 iResolution;
@@ -293,7 +293,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
 
                         uniform mat4 transform;
                         uniform vec2 iResolution;
@@ -335,7 +335,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
 
                          // the curve is passed through as a uniform
                         uniform vec2 curve[3];

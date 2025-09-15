@@ -28,7 +28,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                     uniform int frame_start;
 
                     out vec2 samples;
@@ -44,7 +44,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                     precision highp float;
 
                     void main() {

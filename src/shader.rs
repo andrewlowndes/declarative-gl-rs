@@ -77,9 +77,20 @@ impl<GLContext: HasContext> Shader<GLContext> {
             unsafe { gl.hint(GL::FRAGMENT_SHADER_DERIVATIVE_HINT, derivative_hint.into()) };
         }
 
+        let shader_version = if cfg!(target_arch = "wasm32") {
+            "#version 300 es\n"
+        } else {
+            "#version 410\n"
+        };
+
         let vertex_shader = unsafe { gl.create_shader(GL::VERTEX_SHADER)? };
 
-        unsafe { gl.shader_source(vertex_shader, &resource.vertex_shader.source) };
+        unsafe {
+            gl.shader_source(
+                vertex_shader,
+                &[shader_version, &resource.vertex_shader.source].concat(),
+            )
+        };
         unsafe {
             gl.compile_shader(vertex_shader);
         }
@@ -92,7 +103,10 @@ impl<GLContext: HasContext> Shader<GLContext> {
         let fragment_shader = unsafe { gl.create_shader(GL::FRAGMENT_SHADER)? };
 
         unsafe {
-            gl.shader_source(fragment_shader, &resource.fragment_shader.source);
+            gl.shader_source(
+                fragment_shader,
+                &[shader_version, &resource.fragment_shader.source].concat(),
+            );
         }
         unsafe {
             gl.compile_shader(fragment_shader);

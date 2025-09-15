@@ -62,7 +62,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                         const vec2 vertices[3] = vec2[3](
                             vec2(-1.0, -1.0),
                             vec2(3.0, -1.0),
@@ -76,7 +76,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: [r#"#version 330 core
+                        source: [r#"
                         precision highp float;
 
                         uniform vec2 iResolution;
@@ -207,7 +207,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                         const vec2 vertices[3] = vec2[3](
                             vec2(-1.0, -1.0),
                             vec2(3.0, -1.0),
@@ -222,7 +222,7 @@ fn main() -> Result<(), BoxedError> {
                     },
                     fragment_shader: ShaderStage {
                         source: [
-                            r#"#version 410 core
+                            r#"
                         precision highp float;
 
                         uniform vec2 iResolution;

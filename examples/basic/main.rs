@@ -19,7 +19,7 @@ fn main() -> Result<(), BoxedError> {
                 Arc::clone(&gl),
                 CreateShader {
                     vertex_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                     const vec2 verts[3] = vec2[3](
                         vec2(0.5f, 1.0f),
                         vec2(0.0f, 0.0f),
@@ -33,7 +33,7 @@ fn main() -> Result<(), BoxedError> {
                         .to_string(),
                     },
                     fragment_shader: ShaderStage {
-                        source: r#"#version 410 core
+                        source: r#"
                     precision mediump float;
                     in vec2 vert;
                     out vec4 color;

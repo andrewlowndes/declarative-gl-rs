@@ -79,12 +79,6 @@ struct Example {
 
 impl Example {
     fn new(gl: Arc<glow::Context>) -> Result<Self, BoxedError> {
-        let shader_version = if cfg!(target_arch = "wasm32") {
-            "#version 300 es"
-        } else {
-            "#version 330"
-        };
-
         let angle = Arc::new(RwLock::new(LocalArray::Float32(vec![0.0])));
         let viewport_x = Arc::new(RwLock::new(0_i32));
         let viewport_y = Arc::new(RwLock::new(0_i32));
@@ -99,9 +93,7 @@ impl Example {
             Arc::clone(&gl),
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: [
-                        shader_version,
-                        r#"
+                    source: r#"
                     const vec2 verts[3] = vec2[3](
                         vec2(0.0, 1.0),
                         vec2(-1.0, -1.0),
@@ -123,15 +115,11 @@ impl Example {
                         gl_Position.x *= cos(u_angle);
                     }
 
-                    "#,
-                    ]
-                    .into_iter()
-                    .collect(),
+                    "#
+                    .to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: [
-                        shader_version,
-                        r#"
+                    source: r#"
                     precision mediump float;
 
                     in vec4 v_color;
@@ -141,10 +129,8 @@ impl Example {
                     void main() {
                         out_color = v_color;
                     }
-                    "#,
-                    ]
-                    .into_iter()
-                    .collect(),
+                    "#
+                    .to_string(),
                 },
                 ..Default::default()
             },
