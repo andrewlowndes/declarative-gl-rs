@@ -187,12 +187,13 @@ impl<'a> ApplicationHandler for Example<'a> {
                     self.keys_toggle[keycode as usize] = !self.keys_toggle[keycode as usize];
                 }
             }
-            WindowEvent::CloseRequested => {
+            WindowEvent::Destroyed => {
                 let gl = &self.gl;
 
                 self.rendering_loop.delete(gl);
                 self.resources.delete(gl);
-
+            }
+            WindowEvent::CloseRequested => {
                 event_loop.exit();
             }
             WindowEvent::Resized(physical_size) => {
