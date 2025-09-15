@@ -47,7 +47,7 @@ impl<'a, GLContext: HasContext> Clear<'a, GLContext> {
 
         if let Some(framebuffer) = &mut resource.framebuffer {
             write_value(framebuffer, |framebuffer| {
-                framebuffer.update()?;
+                framebuffer.update(gl)?;
 
                 unsafe {
                     gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(framebuffer.framebuffer));

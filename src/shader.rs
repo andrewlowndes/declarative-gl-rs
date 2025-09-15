@@ -1,12 +1,10 @@
 use crate::{
+    Resource,
     constants::{ActiveUniformType, DerivativeHint, ShaderTransformFeedbackBufferMode},
     utils::BoxedError,
 };
 use glow::{self as GL, HasContext};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub struct ShaderStage {
@@ -35,10 +33,11 @@ pub struct ActiveAttribute {
     pub location: u32,
 }
 
-pub struct ActiveUniform<GLContext: HasContext> {
+pub struct ActiveUniform {
+    //<GLContext: HasContext> {
     pub ty: ActiveUniformType,
     pub size: u32,
-    pub location: GLContext::UniformLocation,
+    //pub location: GLContext::UniformLocation,
 }
 
 pub struct ActiveTransformFeedbackVarying {
@@ -46,13 +45,12 @@ pub struct ActiveTransformFeedbackVarying {
 }
 
 pub struct Shader<GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub program: GLContext::Program,
     pub resource: CreateShader,
 
     pub active_uniform_blocks: HashMap<String, ActiveUniformBlock>,
     pub active_attributes: HashMap<String, ActiveAttribute>,
-    pub active_uniforms: HashMap<String, ActiveUniform<GLContext>>,
+    pub active_uniforms: HashMap<String, ActiveUniform>,
     pub active_transform_feedback: HashMap<String, ActiveTransformFeedbackVarying>,
 }
 
@@ -72,7 +70,7 @@ pub struct ShaderInfo {
 }
 
 impl<GLContext: HasContext> Shader<GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateShader) -> Result<Self, BoxedError> {
+    pub fn new(gl: &GLContext, resource: CreateShader) -> Result<Self, BoxedError> {
         if let Some(derivative_hint) = resource.derivative_hint {
             unsafe { gl.hint(GL::FRAGMENT_SHADER_DERIVATIVE_HINT, derivative_hint.into()) };
         }
@@ -230,7 +228,7 @@ impl<GLContext: HasContext> Shader<GLContext> {
         let num_active_uniforms =
             unsafe { gl.get_program_parameter_i32(program, GL::ACTIVE_UNIFORMS) as u32 };
 
-        let mut active_uniforms = HashMap::<String, ActiveUniform<GLContext>>::new();
+        let mut active_uniforms = HashMap::<String, ActiveUniform>::new();
         for i in 0..num_active_uniforms {
             let uniform_info = unsafe { gl.get_active_uniform(program, i) }
                 .ok_or_else(|| format!("Could not obtain uniform info for uniform at index {i}"))?;
@@ -253,15 +251,16 @@ impl<GLContext: HasContext> Shader<GLContext> {
             }
 
             // for sampler uniform types we need to store sampler objects
-            let uniform_location = unsafe { gl.get_uniform_location(program, name) }
-                .ok_or_else(|| format!("Could not find uniform location for '{name}'"))?;
+            // can't seem to do this for wasm so do it at runtime instead
+            // let uniform_location = unsafe { gl.get_uniform_location(program, name) }
+            //    .ok_or_else(|| format!("Could not find uniform location for '{name}'"))?;
 
             active_uniforms.insert(
                 name.to_string(),
                 ActiveUniform {
                     ty: ActiveUniformType::from(uniform_info.utype),
                     size: uniform_info.size as u32,
-                    location: uniform_location,
+                    //location: uniform_location.clone(),
                 },
             );
         }
@@ -285,7 +284,6 @@ impl<GLContext: HasContext> Shader<GLContext> {
         }
 
         Ok(Shader {
-            gl,
             program,
             active_attributes,
             active_uniform_blocks,
@@ -295,8 +293,8 @@ impl<GLContext: HasContext> Shader<GLContext> {
         })
     }
 
-    pub fn info(&self) -> ShaderInfo {
-        let Self { gl, program, .. } = self;
+    pub fn info(&self, gl: &GLContext) -> ShaderInfo {
+        let Self { program, .. } = self;
 
         let active = unsafe { gl.is_program(*program) };
         let info_log = unsafe { gl.get_program_info_log(*program) };
@@ -336,10 +334,8 @@ impl<GLContext: HasContext> Shader<GLContext> {
     }
 }
 
-impl<GLContext: HasContext> Drop for Shader<GLContext> {
-    fn drop(&mut self) {
-        unsafe {
-            self.gl.delete_program(self.program);
-        }
+impl<GLContext: HasContext> Resource<GLContext> for Shader<GLContext> {
+    fn delete(&self, gl: &GLContext) {
+        unsafe { gl.delete_program(self.program) };
     }
 }

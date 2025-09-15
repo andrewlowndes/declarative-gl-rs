@@ -1,13 +1,10 @@
-use std::sync::Arc;
-
-use glow::{self as GL, HasContext};
-
 use crate::{
-    BoxedError,
+    BoxedError, Resource,
     constants::{
         SamplerCompareFunc, SamplerCompareMode, SamplerMagFilter, SamplerMinFilter, SamplerWrap,
     },
 };
+use glow::{self as GL, HasContext};
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CreateSampler {
@@ -23,13 +20,25 @@ pub struct CreateSampler {
     pub max_anisotropy: Option<f32>,
 }
 
+#[derive(Debug)]
+pub struct SamplerInfo {
+    pub compare_func: SamplerCompareFunc,
+    pub compare_mode: SamplerCompareMode,
+    pub mag_filter: SamplerMagFilter,
+    pub min_filter: SamplerMinFilter,
+    pub max_lod: f32,
+    pub min_lod: f32,
+    pub wrap_r: SamplerWrap,
+    pub wrap_s: SamplerWrap,
+    pub wrap_t: SamplerWrap,
+}
+
 pub struct Sampler<GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub sampler: GLContext::Sampler,
 }
 
 impl<GLContext: HasContext> Sampler<GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateSampler) -> Result<Self, BoxedError> {
+    pub fn new(gl: &GLContext, resource: CreateSampler) -> Result<Self, BoxedError> {
         let sampler = unsafe { gl.create_sampler()? };
 
         // TODO: only effective with multiple levels (mipmaps)
@@ -108,12 +117,40 @@ impl<GLContext: HasContext> Sampler<GLContext> {
             }
         }
 
-        Ok(Self { gl, sampler })
+        Ok(Self { sampler })
+    }
+
+    pub fn info(&self, gl: &GLContext) -> SamplerInfo {
+        let compare_func =
+            unsafe { gl.get_sampler_parameter_i32(self.sampler, GL::TEXTURE_COMPARE_FUNC) };
+        let compare_mode =
+            unsafe { gl.get_sampler_parameter_i32(self.sampler, GL::TEXTURE_COMPARE_MODE) };
+        let mag_filter =
+            unsafe { gl.get_sampler_parameter_i32(self.sampler, GL::TEXTURE_MAG_FILTER) };
+        let max_lod = unsafe { gl.get_sampler_parameter_f32(self.sampler, GL::TEXTURE_MAX_LOD) };
+        let min_filter =
+            unsafe { gl.get_sampler_parameter_i32(self.sampler, GL::TEXTURE_MIN_FILTER) };
+        let min_lod = unsafe { gl.get_sampler_parameter_f32(self.sampler, GL::TEXTURE_MIN_LOD) };
+        let wrap_r = unsafe { gl.get_sampler_parameter_i32(self.sampler, GL::TEXTURE_WRAP_R) };
+        let wrap_s = unsafe { gl.get_sampler_parameter_i32(self.sampler, GL::TEXTURE_WRAP_S) };
+        let wrap_t = unsafe { gl.get_sampler_parameter_i32(self.sampler, GL::TEXTURE_WRAP_T) };
+
+        SamplerInfo {
+            compare_func: (compare_func as u32).into(),
+            compare_mode: (compare_mode as u32).into(),
+            mag_filter: (mag_filter as u32).into(),
+            max_lod,
+            min_filter: (min_filter as u32).into(),
+            min_lod,
+            wrap_r: (wrap_r as u32).into(),
+            wrap_s: (wrap_s as u32).into(),
+            wrap_t: (wrap_t as u32).into(),
+        }
     }
 }
 
-impl<GLContext: HasContext> Drop for Sampler<GLContext> {
-    fn drop(&mut self) {
-        unsafe { self.gl.delete_sampler(self.sampler) };
+impl<GLContext: HasContext> Resource<GLContext> for Sampler<GLContext> {
+    fn delete(&self, gl: &GLContext) {
+        unsafe { gl.delete_sampler(self.sampler) };
     }
 }

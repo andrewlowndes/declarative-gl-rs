@@ -28,10 +28,20 @@ impl<'a, GLContext: HasContext> Command<'a, GLContext> {
             Command::Clear(clear) => clear.run(gl)?,
             Command::Draw(draw) => draw.run(gl)?,
             Command::Copy(copy) => copy.run(gl)?,
-            Command::GenerateMipmap(generate_mipmap) => generate_mipmap.run()?,
-            Command::Swap(swap) => swap.run()?,
+            Command::GenerateMipmap(generate_mipmap) => generate_mipmap.run(gl)?,
+            Command::Swap(swap) => swap.run(gl)?,
         }
 
         Ok(())
+    }
+
+    pub fn delete(&self, gl: &GLContext) {
+        match self {
+            Command::Draw(draw) => draw.delete(gl),
+            Command::Clear(_)
+            | Command::Copy(_)
+            | Command::GenerateMipmap(_)
+            | Command::Swap(_) => {}
+        }
     }
 }

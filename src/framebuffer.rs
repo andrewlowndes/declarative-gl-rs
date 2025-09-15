@@ -1,5 +1,5 @@
 use crate::{
-    CloneField, ReadField, clone_value,
+    CloneField, Resource, WriteField, clone_value,
     constants::{
         ATTACHMENT_NAMES, AttachmentColorEncoding, AttachmentComponentType, AttachmentName,
         AttachmentObjectType, DRAW_BUFFERS, FramebufferStatus, RenderbufferColorInternalFormat,
@@ -7,10 +7,11 @@ use crate::{
         RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace,
     },
     texture::{Texture, TextureType},
-    utils::{BoxedError, DisposableStack, read_value},
+    utils::{BoxedError, DisposableStack},
+    write_value,
 };
 use glow::{self as GL, HasContext};
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 #[derive(Default)]
 pub struct RenderbufferColor {
@@ -33,7 +34,7 @@ pub struct RenderbufferDepthStencil {
 }
 
 pub struct TextureAttachment<'a, GLContext: HasContext> {
-    pub texture: ReadField<'a, Texture<'a, GLContext>>,
+    pub texture: WriteField<'a, Texture<'a, GLContext>>,
     pub level: i32,
 
     // cubemap only
@@ -125,7 +126,6 @@ impl<'a, GLContext: HasContext> Default for CreateFramebuffer<'a, GLContext> {
 }
 
 pub struct Framebuffer<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub framebuffer: GLContext::Framebuffer,
     pub resource: CreateFramebuffer<'a, GLContext>,
     renderbuffers: Vec<Renderbuffer<GLContext>>,
@@ -160,8 +160,8 @@ pub struct FramebufferInfo {
 
 impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
     pub fn new(
-        gl: Arc<GLContext>,
-        resource: CreateFramebuffer<'a, GLContext>,
+        gl: &GLContext,
+        mut resource: CreateFramebuffer<'a, GLContext>,
     ) -> Result<Self, BoxedError> {
         let framebuffer = unsafe { gl.create_framebuffer()? };
 
@@ -172,10 +172,10 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             .map(clone_value)
             .unwrap_or_default();
 
-        let renderbuffers = Self::create_renderbuffers(&gl, framebuffer, &resource, width, height)?;
+        let renderbuffers =
+            Self::create_renderbuffers(gl, framebuffer, &mut resource, width, height)?;
 
         Ok(Self {
-            gl: Arc::clone(&gl),
             framebuffer,
             renderbuffers,
             resource,
@@ -184,8 +184,8 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
         })
     }
 
-    pub fn update(&mut self) -> Result<(), BoxedError> {
-        let resource = &self.resource;
+    pub fn update(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
+        let resource = &mut self.resource;
 
         // if the dynamic fields of the framebuffer have changed then update the
         let width = resource.width.as_ref().map(clone_value).unwrap_or_default();
@@ -199,9 +199,14 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             return Ok(());
         }
 
+        // delete all of the existing renderbuffers
+        for renderbuffer in &self.renderbuffers {
+            renderbuffer.delete(gl);
+        }
+
         // regenerate the renderbuffers for the framebuffer
         let new_renderbuffers =
-            Self::create_renderbuffers(&self.gl, self.framebuffer, resource, width, height)?;
+            Self::create_renderbuffers(gl, self.framebuffer, resource, width, height)?;
 
         self.renderbuffers = new_renderbuffers;
         self.width = width;
@@ -211,9 +216,9 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
     }
 
     fn create_renderbuffers(
-        gl: &Arc<GLContext>,
+        gl: &GLContext,
         framebuffer: GLContext::Framebuffer,
-        resource: &CreateFramebuffer<'a, GLContext>,
+        resource: &mut CreateFramebuffer<'a, GLContext>,
         width: u32,
         height: u32,
     ) -> Result<Vec<Renderbuffer<GLContext>>, BoxedError> {
@@ -227,7 +232,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
 
         let mut renderbuffers: Vec<Renderbuffer<GLContext>> = Vec::new();
 
-        for (index, attachment) in resource.color_attachments.iter().enumerate() {
+        for (index, attachment) in resource.color_attachments.iter_mut().enumerate() {
             let attachment_name = AttachmentName::Color(
                 *DRAW_BUFFERS
                     .get(index)
@@ -237,7 +242,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             match attachment {
                 ColorAttachment::Renderbuffer(renderbuffer) => {
                     renderbuffers.push(Renderbuffer::new(
-                        Arc::clone(gl),
+                        gl,
                         CreateRenderbuffer {
                             width,
                             height,
@@ -255,14 +260,14 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             }
         }
 
-        if let Some(depth_stencil_attachment) = &resource.depth_stencil_attachments {
+        if let Some(depth_stencil_attachment) = &mut resource.depth_stencil_attachments {
             match depth_stencil_attachment {
                 DepthStencilAttachments::Separate(attachments) => {
-                    if let Some(depth_attachment) = &attachments.depth {
+                    if let Some(depth_attachment) = &mut attachments.depth {
                         match depth_attachment {
                             DepthAttachment::Renderbuffer(renderbuffer) => {
                                 renderbuffers.push(Renderbuffer::new(
-                                    Arc::clone(gl),
+                                    gl,
                                     CreateRenderbuffer {
                                         width,
                                         height,
@@ -284,11 +289,11 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
                         }
                     }
 
-                    if let Some(stencil_attachment) = &attachments.stencil {
+                    if let Some(stencil_attachment) = &mut attachments.stencil {
                         match stencil_attachment {
                             StencilAttachment::Renderbuffer(renderbuffer) => {
                                 renderbuffers.push(Renderbuffer::new(
-                                    Arc::clone(gl),
+                                    gl,
                                     CreateRenderbuffer {
                                         width,
                                         height,
@@ -310,10 +315,11 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
                         }
                     }
                 }
-                DepthStencilAttachments::Combined(attachments) => match &attachments.attachment {
+                DepthStencilAttachments::Combined(attachments) => match &mut attachments.attachment
+                {
                     DepthStencilAttachment::Renderbuffer(renderbuffer) => {
                         renderbuffers.push(Renderbuffer::new(
-                            Arc::clone(gl),
+                            gl,
                             CreateRenderbuffer {
                                 width,
                                 height,
@@ -343,13 +349,15 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
     fn bind_texture(
         gl: &GLContext,
         attachment_name: AttachmentName,
-        attachment: &TextureAttachment<'_, GLContext>,
+        attachment: &mut TextureAttachment<'_, GLContext>,
     ) -> Result<(), BoxedError> {
-        let Some(texture) = &attachment.texture else {
+        let Some(texture) = &mut attachment.texture else {
             return Ok(());
         };
 
-        read_value(texture, |texture| {
+        write_value(texture, |texture| {
+            texture.update(gl)?;
+
             match texture.resource.ty {
                 TextureType::Texture2D(_) => unsafe {
                     gl.framebuffer_texture_2d(
@@ -392,9 +400,8 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
         Ok(())
     }
 
-    pub fn info(&self) -> FramebufferInfo {
+    pub fn info(&self, gl: &GLContext) -> FramebufferInfo {
         let Self {
-            gl,
             framebuffer,
             renderbuffers,
             ..
@@ -522,7 +529,10 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             );
         }
 
-        let renderbuffer_infos = renderbuffers.iter().map(Renderbuffer::info).collect();
+        let renderbuffer_infos = renderbuffers
+            .iter()
+            .map(|renderbuffer| renderbuffer.info(gl))
+            .collect();
 
         FramebufferInfo {
             active,
@@ -533,9 +543,13 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
     }
 }
 
-impl<'a, GLContext: HasContext> Drop for Framebuffer<'a, GLContext> {
-    fn drop(&mut self) {
-        unsafe { self.gl.delete_framebuffer(self.framebuffer) };
+impl<'a, GLContext: HasContext> Resource<GLContext> for Framebuffer<'a, GLContext> {
+    fn delete(&self, gl: &GLContext) {
+        for renderbuffer in &self.renderbuffers {
+            renderbuffer.delete(gl);
+        }
+
+        unsafe { gl.delete_framebuffer(self.framebuffer) };
     }
 }
 
@@ -548,7 +562,6 @@ struct CreateRenderbuffer {
 }
 
 struct Renderbuffer<GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub renderbuffer: GLContext::Renderbuffer,
     pub resource: CreateRenderbuffer,
 }
@@ -570,14 +583,20 @@ pub struct RenderbufferInfo {
 
 impl<GLContext: HasContext> Renderbuffer<GLContext> {
     fn new(
-        gl: Arc<GLContext>,
+        gl: &GLContext,
         resource: CreateRenderbuffer,
     ) -> Result<Renderbuffer<GLContext>, BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
         let renderbuffer = unsafe { gl.create_renderbuffer()? };
 
         unsafe {
             gl.bind_renderbuffer(GL::RENDERBUFFER, Some(renderbuffer));
         }
+
+        cleanup.defer(|| {
+            unsafe { gl.bind_framebuffer(GL::RENDERBUFFER, None) };
+        });
 
         if let Some(samples) = resource.samples {
             unsafe {
@@ -610,14 +629,12 @@ impl<GLContext: HasContext> Renderbuffer<GLContext> {
         }
 
         Ok(Self {
-            gl,
             renderbuffer,
             resource,
         })
     }
 
-    fn info(&self) -> RenderbufferInfo {
-        let gl = &self.gl;
+    pub fn info(&self, gl: &GLContext) -> RenderbufferInfo {
         let mut cleanup = DisposableStack::new();
 
         let active = unsafe { gl.is_renderbuffer(self.renderbuffer) };
@@ -672,10 +689,8 @@ impl<GLContext: HasContext> Renderbuffer<GLContext> {
             samples,
         }
     }
-}
 
-impl<GLContext: HasContext> Drop for Renderbuffer<GLContext> {
-    fn drop(&mut self) {
-        unsafe { self.gl.delete_renderbuffer(self.renderbuffer) };
+    pub fn delete(&self, gl: &GLContext) {
+        unsafe { gl.delete_renderbuffer(self.renderbuffer) };
     }
 }

@@ -1,4 +1,4 @@
-use crate::{command::Command, utils::BoxedError};
+use crate::{Resource, command::Command, utils::BoxedError};
 use glow::HasContext;
 
 pub struct RenderingLoop<'a, GLContext: HasContext> {
@@ -25,5 +25,13 @@ impl<'a, GLContext: HasContext> RenderingLoop<'a, GLContext> {
         //}
 
         Ok(())
+    }
+}
+
+impl<'a, GLContext: HasContext> Resource<GLContext> for RenderingLoop<'a, GLContext> {
+    fn delete(&self, gl: &GLContext) {
+        for command in &self.commands {
+            command.delete(gl);
+        }
     }
 }

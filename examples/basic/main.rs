@@ -11,14 +11,13 @@ fn main() -> Result<(), BoxedError> {
     let window_height_update = Arc::clone(&window_height);
 
     example(
-        |ExampleContext {
-             gl, window_size, ..
-         }| {
-            *window_width.lock() = window_size.0;
-            *window_height.lock() = window_size.1;
+        |gl| {
+            let gl = gl.as_ref();
 
-            let shader = Shader::new(
-                Arc::clone(&gl),
+            let mut resources = Resources::new();
+
+            let shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -57,10 +56,10 @@ fn main() -> Result<(), BoxedError> {
                     ..Default::default()
                 })),
                 Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         count: 3,
-                        program: Some(Box::new(shader)),
+                        program: Some(Box::new(shader.clone())),
                         rasterize: Some(DrawRasterize {
                             viewport: Viewport {
                                 x: Some(Box::new(0)),
@@ -79,7 +78,7 @@ fn main() -> Result<(), BoxedError> {
                 )?)),
             ]);
 
-            Ok(rendering_loop)
+            Ok((rendering_loop, resources))
         },
         |ExampleContext { window_size, .. }| {
             *window_width_update.lock() = window_size.0;

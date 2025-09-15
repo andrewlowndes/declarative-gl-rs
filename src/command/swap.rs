@@ -52,14 +52,51 @@ pub enum Swap<'a, GLContext: HasContext> {
     LocalArray(SwapResource<'a, LocalArray>),
 }
 
+// update assets before using them
 impl<'a, GLContext: HasContext> Swap<'a, GLContext> {
-    pub fn run(&mut self) -> Result<(), BoxedError> {
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         match self {
-            Swap::Framebuffer(resource) => resource.run()?,
-            Swap::Buffer(resource) => resource.run()?,
-            Swap::Texture(resource) => resource.run()?,
-            Swap::Shader(resource) => resource.run()?,
-            Swap::LocalArray(resource) => resource.run()?,
+            Swap::Framebuffer(resource) => {
+                if let Some(first) = resource.first.as_mut() {
+                    write_value(first, |first| {
+                        first.update(gl)?;
+                        Ok(())
+                    })?;
+                };
+                if let Some(second) = resource.second.as_mut() {
+                    write_value(second, |second| {
+                        second.update(gl)?;
+                        Ok(())
+                    })?;
+                };
+
+                resource.run()?;
+            }
+            Swap::Buffer(resource) => {
+                resource.run()?;
+            }
+            Swap::Texture(resource) => {
+                if let Some(first) = resource.first.as_mut() {
+                    write_value(first, |first| {
+                        first.update(gl)?;
+                        Ok(())
+                    })?;
+                };
+                if let Some(second) = resource.second.as_mut() {
+                    write_value(second, |second| {
+                        second.update(gl)?;
+                        Ok(())
+                    })?;
+                };
+
+                resource.run()?;
+            }
+            Swap::Shader(resource) => {
+                resource.run()?;
+            }
+            Swap::LocalArray(resource) => {
+                resource.run()?;
+            }
         }
 
         Ok(())

@@ -13,19 +13,22 @@ fn main() -> Result<(), BoxedError> {
     let window_width = Arc::new(Mutex::new(0));
     let window_height = Arc::new(Mutex::new(0));
 
+    let mouse_previously_down = Mutex::new(false);
+
     let window_width_update = Arc::clone(&window_width);
     let window_height_update = Arc::clone(&window_height);
-
-    let mouse_previously_down = Mutex::new(false);
+    let i_time_update = Arc::clone(&i_time);
+    let i_resolution_update = Arc::clone(&i_resolution);
+    let i_mouse_update = Arc::clone(&i_mouse);
+    let i_frame_update = Arc::clone(&i_frame);
 
     let start_time = Utc::now();
 
     example(
-        |ExampleContext {
-             gl, window_size, ..
-         }| {
-            *window_width.lock() = window_size.0;
-            *window_height.lock() = window_size.1;
+        move |gl| {
+            let gl = gl.as_ref();
+
+            let mut resources = Resources::new();
 
             let common_code = r#"
                 const float PI = 3.14159265359;
@@ -85,7 +88,7 @@ fn main() -> Result<(), BoxedError> {
                 }
             "#;
 
-            let buffer_a_program = Shader::new(Arc::clone(&gl), CreateShader {
+            let buffer_a_program = resources.new_shader(gl, CreateShader {
                 vertex_shader: ShaderStage {
                     source: r#"
 
@@ -521,7 +524,7 @@ fn main() -> Result<(), BoxedError> {
                 ..Default::default()
             })?;
 
-            let buffer_b_program = Shader::new(Arc::clone(&gl), CreateShader {
+            let buffer_b_program = resources.new_shader(gl, CreateShader {
                 vertex_shader: ShaderStage {
                     source: r#"
 
@@ -585,7 +588,7 @@ fn main() -> Result<(), BoxedError> {
                 ..Default::default()
             })?;
 
-            let image_program = Shader::new(Arc::clone(&gl), CreateShader {
+            let image_program = resources.new_shader(gl, CreateShader {
                 vertex_shader: ShaderStage {
                     source: r#"
 
@@ -783,8 +786,8 @@ fn main() -> Result<(), BoxedError> {
                 ..Default::default()
             })?;
 
-            let buffer_a_framebuffer_texture_1 = Arc::new(Mutex::new(Texture::new(
-                Arc::clone(&gl),
+            let buffer_a_framebuffer_texture_1 = resources.new_mut_texture(
+                gl,
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -801,10 +804,10 @@ fn main() -> Result<(), BoxedError> {
                     }),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let buffer_a_framebuffer_texture_2 = Arc::new(Mutex::new(Texture::new(
-                Arc::clone(&gl),
+            let buffer_a_framebuffer_texture_2 = resources.new_mut_texture(
+                gl,
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -821,10 +824,10 @@ fn main() -> Result<(), BoxedError> {
                     }),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let buffer_a_framebuffer_1 = Arc::new(Mutex::new(Framebuffer::new(
-                Arc::clone(&gl),
+            let buffer_a_framebuffer_1 = resources.new_mut_framebuffer(
+                gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
                         texture: Some(Box::new(buffer_a_framebuffer_texture_1.clone())),
@@ -834,10 +837,10 @@ fn main() -> Result<(), BoxedError> {
                     height: Some(Box::new(window_height.clone())),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let buffer_a_framebuffer_2 = Arc::new(Mutex::new(Framebuffer::new(
-                Arc::clone(&gl),
+            let buffer_a_framebuffer_2 = resources.new_mut_framebuffer(
+                gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
                         texture: Some(Box::new(buffer_a_framebuffer_texture_2.clone())),
@@ -847,10 +850,10 @@ fn main() -> Result<(), BoxedError> {
                     height: Some(Box::new(window_height.clone())),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let buffer_b_framebuffer_texture_1 = Arc::new(Mutex::new(Texture::new(
-                Arc::clone(&gl),
+            let buffer_b_framebuffer_texture_1 = resources.new_mut_texture(
+                gl,
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -867,10 +870,10 @@ fn main() -> Result<(), BoxedError> {
                     }),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let buffer_b_framebuffer_texture_2 = Arc::new(Mutex::new(Texture::new(
-                Arc::clone(&gl),
+            let buffer_b_framebuffer_texture_2 = resources.new_mut_texture(
+                gl,
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -887,10 +890,10 @@ fn main() -> Result<(), BoxedError> {
                     }),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let buffer_b_framebuffer_1 = Arc::new(Mutex::new(Framebuffer::new(
-                Arc::clone(&gl),
+            let buffer_b_framebuffer_1 = resources.new_mut_framebuffer(
+                gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
                         texture: Some(Box::new(buffer_b_framebuffer_texture_1.clone())),
@@ -900,10 +903,10 @@ fn main() -> Result<(), BoxedError> {
                     height: Some(Box::new(window_height.clone())),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let buffer_b_framebuffer_2 = Arc::new(Mutex::new(Framebuffer::new(
-                Arc::clone(&gl),
+            let buffer_b_framebuffer_2 = resources.new_mut_framebuffer(
+                gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
                         texture: Some(Box::new(buffer_b_framebuffer_texture_2.clone())),
@@ -913,7 +916,7 @@ fn main() -> Result<(), BoxedError> {
                     height: Some(Box::new(window_height.clone())),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
             let example_dir = Path::new(file!())
                 .parent()
@@ -923,8 +926,8 @@ fn main() -> Result<(), BoxedError> {
                 .decode()?
                 .flipv();
 
-            let texture = Arc::new(Texture::new(
-                Arc::clone(&gl),
+            let texture = resources.new_mut_texture(
+                gl,
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -946,12 +949,12 @@ fn main() -> Result<(), BoxedError> {
                     generate_mipmap: Some(MipmapHint::Nicest),
                     ..Default::default()
                 },
-            )?);
+            )?;
 
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(vec![
                 Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: 3,
@@ -1036,7 +1039,7 @@ fn main() -> Result<(), BoxedError> {
                     second: Some(Box::new(buffer_a_framebuffer_2.clone())),
                 })),
                 Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: 3,
@@ -1121,7 +1124,7 @@ fn main() -> Result<(), BoxedError> {
                     second: Some(Box::new(buffer_b_framebuffer_2.clone())),
                 })),
                 Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: 3,
@@ -1192,7 +1195,7 @@ fn main() -> Result<(), BoxedError> {
                 )?)),
             ]);
 
-            Ok(rendering_loop)
+            Ok((rendering_loop, resources))
         },
         |ExampleContext {
              window_size,
@@ -1203,7 +1206,7 @@ fn main() -> Result<(), BoxedError> {
             *window_width_update.lock() = window_size.0;
             *window_height_update.lock() = window_size.1;
 
-            let mut i_resolution_raw = i_resolution.lock();
+            let mut i_resolution_raw = i_resolution_update.lock();
             let i_resolution_value = i_resolution_raw
                 .as_mut_float32()
                 .ok_or("iResolution should be a float")?;
@@ -1212,7 +1215,7 @@ fn main() -> Result<(), BoxedError> {
 
             // update the iResolution and iMouse based on the latest values
             if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse.lock();
+                let mut i_mouse_pos_raw = i_mouse_update.lock();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()
                     .ok_or("iResolution should be a float")?;
@@ -1229,13 +1232,13 @@ fn main() -> Result<(), BoxedError> {
                 *mouse_previously_down.lock() = false;
             }
 
-            let mut i_time_raw = i_time.lock();
+            let mut i_time_raw = i_time_update.lock();
             let i_time_value = i_time_raw
                 .as_mut_float32()
                 .ok_or("iTime should be a float")?;
             i_time_value[0] = (Utc::now() - start_time).as_seconds_f32();
 
-            let mut i_frame_raw = i_frame.lock();
+            let mut i_frame_raw = i_frame_update.lock();
             let i_frame_value = i_frame_raw
                 .as_mut_int32()
                 .ok_or("iFrame should be an int")?;

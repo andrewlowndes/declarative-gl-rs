@@ -20,7 +20,7 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use crate::{BoxedError, RenderingLoop};
+use crate::{BoxedError, RenderingLoop, Resource, Resources};
 
 // TODO: replace this with an eframe struct so examples can be compiled to wasm too :)
 pub struct Example<'a> {
@@ -29,7 +29,9 @@ pub struct Example<'a> {
     gl_surface: Surface<WindowSurface>,
     gl_context: PossiblyCurrentContext,
     rendering_loop: RenderingLoop<'a, Context>,
+    resources: Resources<'a, Context>,
     on_draw: Box<dyn Fn(ExampleContext) -> Result<(), BoxedError> + 'a>,
+    //on_exit: Box<dyn Fn(ExampleContext) -> Result<(), BoxedError> + 'a>,
     window_size: (u32, u32),
     mouse_pos: (u32, u32),
     mouse_down: bool,
@@ -38,7 +40,7 @@ pub struct Example<'a> {
 }
 
 pub struct ExampleContext<'a> {
-    pub gl: Arc<Context>,
+    pub gl: &'a Context,
     pub window_size: (u32, u32),
     pub mouse_pos: (u32, u32),
     pub mouse_down: bool,
@@ -46,11 +48,16 @@ pub struct ExampleContext<'a> {
     pub keys_toggle: &'a [bool; 256],
 }
 
-impl<'a> Example<'a> {
+impl<'a: 'b, 'b> Example<'a> {
     fn new(
         event_loop: &EventLoop<()>,
-        on_create: impl Fn(ExampleContext) -> Result<RenderingLoop<'a, Context>, BoxedError>,
-        on_draw: impl Fn(ExampleContext) -> Result<(), BoxedError> + 'a,
+        on_create: impl Fn(
+            Arc<Context>,
+        )
+            -> Result<(RenderingLoop<'a, Context>, Resources<'a, Context>), BoxedError>
+        + 'b,
+        on_draw: impl Fn(ExampleContext<'_>) -> Result<(), BoxedError> + 'a,
+        //on_exit: impl Fn(ExampleContext) -> Result<(), BoxedError> + 'a,
     ) -> Result<Self, BoxedError> {
         unsafe {
             let window_size = (1024_u32, 768_u32);
@@ -118,14 +125,7 @@ impl<'a> Example<'a> {
                 (window_size.1 as f64 * dpi) as u32,
             );
 
-            let rendering_loop = on_create(ExampleContext {
-                window_size,
-                mouse_pos,
-                mouse_down,
-                keys_down: &keys_down,
-                keys_toggle: &keys_toggle,
-                gl: Arc::clone(&gl),
-            })?;
+            let (rendering_loop, resources) = on_create(gl.clone())?;
 
             Ok(Self {
                 window,
@@ -133,8 +133,10 @@ impl<'a> Example<'a> {
                 gl_surface,
                 gl_context,
                 rendering_loop,
+                resources,
                 window_size,
                 on_draw: Box::new(on_draw),
+                //on_exit: Box::new(on_exit),
                 mouse_down,
                 mouse_pos,
                 keys_down,
@@ -186,6 +188,11 @@ impl<'a> ApplicationHandler for Example<'a> {
                 }
             }
             WindowEvent::CloseRequested => {
+                let gl = &self.gl;
+
+                self.rendering_loop.delete(gl);
+                self.resources.delete(gl);
+
                 event_loop.exit();
             }
             WindowEvent::Resized(physical_size) => {
@@ -196,8 +203,8 @@ impl<'a> ApplicationHandler for Example<'a> {
                 // resize the underlying surface too
                 self.gl_surface.resize(
                     &self.gl_context,
-                    NonZero::new(size.width).unwrap(),
-                    NonZero::new(size.height).unwrap(),
+                    NonZero::new(size.width.max(1)).unwrap(),
+                    NonZero::new(size.height.max(1)).unwrap(),
                 );
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -222,7 +229,7 @@ impl<'a> ApplicationHandler for Example<'a> {
                     mouse_down: self.mouse_down,
                     keys_down: &self.keys_down,
                     keys_toggle: &self.keys_toggle,
-                    gl: Arc::clone(&self.gl),
+                    gl: &self.gl,
                 })
                 .inspect_err(|err| {
                     dbg!(err);
@@ -249,13 +256,16 @@ impl<'a> ApplicationHandler for Example<'a> {
 }
 
 pub fn example<'a>(
-    on_create: impl Fn(ExampleContext) -> Result<RenderingLoop<'a, Context>, BoxedError> + 'a,
-    on_draw: impl Fn(ExampleContext) -> Result<(), BoxedError> + 'a,
+    on_create: impl Fn(
+        Arc<Context>,
+    ) -> Result<(RenderingLoop<'a, Context>, Resources<'a, Context>), BoxedError>,
+    on_draw: impl Fn(ExampleContext<'_>) -> Result<(), BoxedError> + 'a,
+    //on_exit: impl Fn(ExampleContext) -> Result<(), BoxedError> + 'a,
 ) -> Result<(), BoxedError> {
     let event_loop = EventLoop::new().unwrap();
     event_loop.set_control_flow(ControlFlow::Poll);
 
-    let mut example = Example::new(&event_loop, on_create, on_draw)?;
+    let mut example = Example::new(&event_loop, on_create, on_draw)?; //, on_exit)?;
     event_loop.run_app(&mut example)?;
 
     Ok(())

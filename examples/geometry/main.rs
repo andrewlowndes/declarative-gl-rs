@@ -11,17 +11,18 @@ fn main() -> Result<(), BoxedError> {
 
     let window_width_update = Arc::clone(&window_width);
     let window_height_update = Arc::clone(&window_height);
+    let i_resolution_update = Arc::clone(&i_resolution);
+    let i_mouse_update = Arc::clone(&i_mouse);
 
     let mouse_previously_down = Mutex::new(false);
 
-    example(
-        |ExampleContext {
-             gl, window_size, ..
-         }| {
-            *window_width.lock() = window_size.0;
-            *window_height.lock() = window_size.1;
+    let triangle_count = 65536;
 
-            let triangle_count = 65536;
+    example(
+        move |gl| {
+            let gl = gl.as_ref();
+
+            let mut resources = Resources::new();
 
             let geo_shader_code = r#"
 
@@ -74,8 +75,8 @@ fn main() -> Result<(), BoxedError> {
             }
             "#;
 
-            let shader = Shader::new(
-                Arc::clone(&gl),
+            let shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: [
@@ -147,7 +148,7 @@ fn main() -> Result<(), BoxedError> {
                     ..Default::default()
                 })),
                 Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: triangle_count * 3,
@@ -191,7 +192,7 @@ fn main() -> Result<(), BoxedError> {
                 )?)),
             ]);
 
-            Ok(rendering_loop)
+            Ok((rendering_loop, resources))
         },
         |ExampleContext {
              window_size,
@@ -202,7 +203,7 @@ fn main() -> Result<(), BoxedError> {
             *window_width_update.lock() = window_size.0;
             *window_height_update.lock() = window_size.1;
 
-            let mut i_resolution_raw = i_resolution.lock();
+            let mut i_resolution_raw = i_resolution_update.lock();
             let i_resolution_value = i_resolution_raw
                 .as_mut_float32()
                 .ok_or("iResolution should be a float")?;
@@ -211,7 +212,7 @@ fn main() -> Result<(), BoxedError> {
 
             // update the iResolution and iMouse based on the latest values
             if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse.lock();
+                let mut i_mouse_pos_raw = i_mouse_update.lock();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()
                     .ok_or("iResolution should be a float")?;

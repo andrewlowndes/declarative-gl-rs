@@ -1,7 +1,5 @@
-use std::sync::Arc;
-
 use crate::{
-    CloneField, ReadField, clone_value,
+    CloneField, ReadField, Resource, clone_value,
     constants::{
         MipmapHint, TEXTURE_FORMAT_MAPPING, TextureCubeMapFace, TextureDataType, TextureFormat,
         TextureInternalFormat,
@@ -192,6 +190,65 @@ impl<'a> TextureType<'a> {
     }
 }
 
+#[derive(Debug, Default)]
+pub struct TextureLevelBaseDetails {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Default)]
+pub struct Texture2DLevelDetails {
+    pub base: TextureLevelBaseDetails,
+}
+
+#[derive(Debug, Default)]
+pub struct Texture2DBaseDetails {
+    pub levels: Vec<Texture2DLevelDetails>,
+}
+
+#[derive(Debug, Default)]
+pub struct Texture3DLevelDetails {
+    pub base: TextureLevelBaseDetails,
+}
+
+#[derive(Debug, Default)]
+pub struct Texture3DBaseDetails {
+    pub levels: Vec<Texture3DLevelDetails>,
+}
+
+#[derive(Debug, Default)]
+pub struct Texture2DDetails {
+    pub base: Texture2DBaseDetails,
+}
+
+#[derive(Debug, Default)]
+pub struct TextureCubeMapDetails {
+    pub positive_x: Texture2DBaseDetails,
+    pub negative_x: Texture2DBaseDetails,
+    pub positive_y: Texture2DBaseDetails,
+    pub negative_y: Texture2DBaseDetails,
+    pub positive_z: Texture2DBaseDetails,
+    pub negative_z: Texture2DBaseDetails,
+}
+
+#[derive(Debug, Default)]
+pub struct Texture3DDetails {
+    pub base: Texture3DBaseDetails,
+}
+
+#[derive(Debug, Default)]
+pub struct Texture2DArrayDetails {
+    pub base: Texture3DBaseDetails,
+}
+
+#[derive(Debug)]
+pub enum TextureDetails {
+    Texture2D(Texture2DDetails),
+    TextureCubeMap(TextureCubeMapDetails),
+    Texture3D(Texture3DDetails),
+    Texture2DArray(Texture2DArrayDetails),
+}
+
 #[derive(Default)]
 pub struct CreateTexture<'a> {
     pub ty: TextureType<'a>,
@@ -199,9 +256,9 @@ pub struct CreateTexture<'a> {
 }
 
 pub struct Texture<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub texture: GLContext::Texture,
     pub resource: CreateTexture<'a>,
+    details: TextureDetails,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -214,101 +271,207 @@ pub struct TextureInfo {
 }
 
 impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateTexture<'a>) -> Result<Self, BoxedError> {
+    pub fn new(gl: &GLContext, resource: CreateTexture<'a>) -> Result<Self, BoxedError> {
         let texture = unsafe { gl.create_texture()? };
 
+        let details = Self::load_texture(gl, texture, &resource)?;
+
+        Ok(Self {
+            texture,
+            resource,
+            details,
+        })
+    }
+
+    pub fn load_texture(
+        gl: &GLContext,
+        texture: GLContext::Texture,
+        resource: &CreateTexture<'a>,
+    ) -> Result<TextureDetails, BoxedError> {
         let target = resource.ty.target();
 
         let mut cleanup = DisposableStack::new();
 
         unsafe { gl.bind_texture(target, Some(texture)) };
 
-        let cleanup_gl = Arc::clone(&gl);
-
         cleanup.defer(move || {
-            unsafe { cleanup_gl.bind_texture(target, None) };
+            unsafe { gl.bind_texture(target, None) };
         });
+
+        let details;
 
         match &resource.ty {
             TextureType::Texture2D(tex) => {
+                let mut level_details = vec![];
+
                 for (index, level) in tex.base.levels.iter().enumerate() {
-                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                    set_unpack(gl, level.base.unpack.as_ref());
+
+                    let width = level
+                        .base
+                        .width
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default();
+
+                    let height = level
+                        .base
+                        .height
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default();
 
                     level.base.texture_data(1, |format, data| unsafe {
                         gl.tex_image_2d(
                             GL::TEXTURE_2D,
                             index as i32,
                             u32::from(level.base.internalformat) as i32,
-                            level
-                                .base
-                                .width
-                                .as_ref()
-                                .map(clone_value)
-                                .unwrap_or_default() as i32,
-                            level
-                                .base
-                                .height
-                                .as_ref()
-                                .map(clone_value)
-                                .unwrap_or_default() as i32,
+                            width as i32,
+                            height as i32,
                             0,
                             format.into(),
                             level.base.datatype.into(),
                             data,
                         );
                     })?;
+
+                    level_details.push(Texture2DLevelDetails {
+                        base: TextureLevelBaseDetails { width, height },
+                    });
                 }
+
+                details = TextureDetails::Texture2D(Texture2DDetails {
+                    base: Texture2DBaseDetails {
+                        levels: level_details,
+                    },
+                });
             }
             TextureType::TextureCubeMap(tex) => {
-                // same as texture 2d but for each cube face
-                let faces = [
-                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_X, &tex.negative_x),
-                    (GL::TEXTURE_CUBE_MAP_POSITIVE_X, &tex.positive_x),
-                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_Y, &tex.negative_y),
-                    (GL::TEXTURE_CUBE_MAP_POSITIVE_Y, &tex.positive_y),
-                    (GL::TEXTURE_CUBE_MAP_NEGATIVE_Z, &tex.negative_z),
-                    (GL::TEXTURE_CUBE_MAP_POSITIVE_Z, &tex.positive_z),
-                ];
+                let positive_x_details: Texture2DBaseDetails;
+                let negative_x_details: Texture2DBaseDetails;
+                let positive_y_details: Texture2DBaseDetails;
+                let negative_y_details: Texture2DBaseDetails;
+                let positive_z_details: Texture2DBaseDetails;
+                let negative_z_details: Texture2DBaseDetails;
 
-                for (target, base) in faces {
-                    for (index, level) in base.levels.iter().enumerate() {
-                        set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                macro_rules! bind_faces {
+                    ($(($target:expr, $base:expr, $face_details:ident),)*) => {
+                        $(
+                            {
+                                let mut level_details = vec![];
 
-                        level.base.texture_data(1, |format, data| {
-                            unsafe {
-                                gl.tex_image_2d(
-                                    target,
-                                    index as i32,
-                                    u32::from(level.base.internalformat) as i32,
-                                    level
+                                for (index, level) in $base.levels.iter().enumerate() {
+                                    set_unpack(gl, level.base.unpack.as_ref());
+
+                                    let width = level
                                         .base
                                         .width
                                         .as_ref()
                                         .map(clone_value)
-                                        .unwrap_or_default()
-                                        as i32,
-                                    level
+                                        .unwrap_or_default();
+
+                                    let height = level
                                         .base
                                         .height
                                         .as_ref()
                                         .map(clone_value)
-                                        .unwrap_or_default()
-                                        as i32,
-                                    0,
-                                    format.into(),
-                                    level.base.datatype.into(),
-                                    data,
-                                )
-                            };
-                        })?;
+                                        .unwrap_or_default();
+
+                                    level.base.texture_data(1, |format, data| {
+                                        unsafe {
+                                            gl.tex_image_2d(
+                                                $target,
+                                                index as i32,
+                                                u32::from(level.base.internalformat) as i32,
+                                                width as i32,
+                                                height as i32,
+                                                0,
+                                                format.into(),
+                                                level.base.datatype.into(),
+                                                data,
+                                            )
+                                        };
+                                    })?;
+
+                                    level_details.push(Texture2DLevelDetails {
+                                        base: TextureLevelBaseDetails {
+                                            width,
+                                            height
+                                        }
+                                    });
+                                }
+
+                                $face_details = Texture2DBaseDetails {
+                                    levels: level_details
+                                };
+                            }
+                        )*
                     }
                 }
+
+                bind_faces![
+                    (
+                        GL::TEXTURE_CUBE_MAP_NEGATIVE_X,
+                        &tex.negative_x,
+                        positive_x_details
+                    ),
+                    (
+                        GL::TEXTURE_CUBE_MAP_POSITIVE_X,
+                        &tex.positive_x,
+                        negative_x_details
+                    ),
+                    (
+                        GL::TEXTURE_CUBE_MAP_NEGATIVE_Y,
+                        &tex.negative_y,
+                        positive_y_details
+                    ),
+                    (
+                        GL::TEXTURE_CUBE_MAP_POSITIVE_Y,
+                        &tex.positive_y,
+                        negative_y_details
+                    ),
+                    (
+                        GL::TEXTURE_CUBE_MAP_NEGATIVE_Z,
+                        &tex.negative_z,
+                        positive_z_details
+                    ),
+                    (
+                        GL::TEXTURE_CUBE_MAP_POSITIVE_Z,
+                        &tex.positive_z,
+                        negative_z_details
+                    ),
+                ];
+
+                details = TextureDetails::TextureCubeMap(TextureCubeMapDetails {
+                    positive_x: positive_x_details,
+                    negative_x: negative_x_details,
+                    positive_y: positive_y_details,
+                    negative_y: negative_y_details,
+                    positive_z: positive_z_details,
+                    negative_z: negative_z_details,
+                });
             }
             TextureType::Texture3D(tex) => {
+                let mut level_details = vec![];
+
                 for (index, level) in tex.base.levels.iter().enumerate() {
-                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                    set_unpack(gl, level.base.unpack.as_ref());
 
                     let depth = level.depth.as_ref().map(clone_value).unwrap_or_default();
+
+                    let width = level
+                        .base
+                        .width
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default();
+
+                    let height = level
+                        .base
+                        .height
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default();
 
                     level.base.texture_data(depth as u32, |format, data| {
                         unsafe {
@@ -316,18 +479,8 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                                 GL::TEXTURE_3D,
                                 index as i32,
                                 u32::from(level.base.internalformat) as i32,
-                                level
-                                    .base
-                                    .width
-                                    .as_ref()
-                                    .map(clone_value)
-                                    .unwrap_or_default() as i32,
-                                level
-                                    .base
-                                    .height
-                                    .as_ref()
-                                    .map(clone_value)
-                                    .unwrap_or_default() as i32,
+                                width as i32,
+                                height as i32,
                                 depth,
                                 0,
                                 format.into(),
@@ -336,13 +489,39 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                             )
                         };
                     })?;
+
+                    level_details.push(Texture3DLevelDetails {
+                        base: TextureLevelBaseDetails { width, height },
+                    });
                 }
+
+                details = TextureDetails::Texture3D(Texture3DDetails {
+                    base: Texture3DBaseDetails {
+                        levels: level_details,
+                    },
+                });
             }
             TextureType::Texture2DArray(tex) => {
+                let mut level_details = vec![];
+
                 for (index, level) in tex.base.levels.iter().enumerate() {
-                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                    set_unpack(gl, level.base.unpack.as_ref());
 
                     let depth = level.depth.as_ref().map(clone_value).unwrap_or_default();
+
+                    let width = level
+                        .base
+                        .width
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default();
+
+                    let height = level
+                        .base
+                        .height
+                        .as_ref()
+                        .map(clone_value)
+                        .unwrap_or_default();
 
                     level.base.texture_data(depth as u32, |format, data| {
                         unsafe {
@@ -350,18 +529,8 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                                 GL::TEXTURE_2D_ARRAY,
                                 index as i32,
                                 u32::from(level.base.internalformat) as i32,
-                                level
-                                    .base
-                                    .width
-                                    .as_ref()
-                                    .map(clone_value)
-                                    .unwrap_or_default() as i32,
-                                level
-                                    .base
-                                    .height
-                                    .as_ref()
-                                    .map(clone_value)
-                                    .unwrap_or_default() as i32,
+                                width as i32,
+                                height as i32,
                                 depth,
                                 0,
                                 format.into(),
@@ -370,7 +539,17 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
                             )
                         };
                     })?;
+
+                    level_details.push(Texture3DLevelDetails {
+                        base: TextureLevelBaseDetails { width, height },
+                    });
                 }
+
+                details = TextureDetails::Texture2DArray(Texture2DArrayDetails {
+                    base: Texture3DBaseDetails {
+                        levels: level_details,
+                    },
+                });
             }
         }
 
@@ -379,19 +558,138 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
             unsafe { gl.generate_mipmap(target) };
         }
 
-        Ok(Self {
-            gl,
-            texture,
-            resource,
-        })
+        Ok(details)
     }
 
-    pub fn info(&self) -> TextureInfo {
+    pub fn update(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
+        // if the dimensions of any of the texture levels has changed then resize the texture
+        // only do this where the source is empty for now otherwise the source will also need updating
+        let size_changed = match (&self.resource.ty, &self.details) {
+            (TextureType::Texture2D(tex), TextureDetails::Texture2D(tex_details)) => tex
+                .base
+                .levels
+                .iter()
+                .map(|level| {
+                    (
+                        level
+                            .base
+                            .width
+                            .as_ref()
+                            .map(clone_value)
+                            .unwrap_or_default(),
+                        level
+                            .base
+                            .height
+                            .as_ref()
+                            .map(clone_value)
+                            .unwrap_or_default(),
+                    )
+                })
+                .ne(tex_details
+                    .base
+                    .levels
+                    .iter()
+                    .map(|level| (level.base.width, level.base.height))),
+            (TextureType::TextureCubeMap(tex), TextureDetails::TextureCubeMap(tex_details)) => [
+                (&tex.positive_x, &tex_details.positive_x),
+                (&tex.negative_x, &tex_details.negative_x),
+                (&tex.positive_y, &tex_details.positive_y),
+                (&tex.negative_y, &tex_details.negative_y),
+                (&tex.positive_z, &tex_details.positive_z),
+                (&tex.negative_z, &tex_details.negative_z),
+            ]
+            .iter()
+            .any(|(face, face_details)| {
+                face.levels
+                    .iter()
+                    .map(|level| {
+                        (
+                            level
+                                .base
+                                .width
+                                .as_ref()
+                                .map(clone_value)
+                                .unwrap_or_default(),
+                            level
+                                .base
+                                .height
+                                .as_ref()
+                                .map(clone_value)
+                                .unwrap_or_default(),
+                        )
+                    })
+                    .ne(face_details
+                        .levels
+                        .iter()
+                        .map(|level| (level.base.width, level.base.height)))
+            }),
+            (TextureType::Texture3D(tex), TextureDetails::Texture3D(tex_details)) => tex
+                .base
+                .levels
+                .iter()
+                .map(|level| {
+                    (
+                        level
+                            .base
+                            .width
+                            .as_ref()
+                            .map(clone_value)
+                            .unwrap_or_default(),
+                        level
+                            .base
+                            .height
+                            .as_ref()
+                            .map(clone_value)
+                            .unwrap_or_default(),
+                    )
+                })
+                .ne(tex_details
+                    .base
+                    .levels
+                    .iter()
+                    .map(|level| (level.base.width, level.base.height))),
+            (TextureType::Texture2DArray(tex), TextureDetails::Texture2DArray(tex_details)) => tex
+                .base
+                .levels
+                .iter()
+                .map(|level| {
+                    (
+                        level
+                            .base
+                            .width
+                            .as_ref()
+                            .map(clone_value)
+                            .unwrap_or_default(),
+                        level
+                            .base
+                            .height
+                            .as_ref()
+                            .map(clone_value)
+                            .unwrap_or_default(),
+                    )
+                })
+                .ne(tex_details
+                    .base
+                    .levels
+                    .iter()
+                    .map(|level| (level.base.width, level.base.height))),
+            _ => false,
+        };
+
+        // no changes
+        if !size_changed {
+            return Ok(());
+        }
+
+        let new_details = Self::load_texture(gl, self.texture, &self.resource)?;
+        self.details = new_details;
+
+        Ok(())
+    }
+
+    pub fn info(&self, gl: &GLContext) -> TextureInfo {
         let Self {
-            gl,
-            texture,
-            resource,
-            ..
+            texture, resource, ..
         } = self;
         let mut cleanup = DisposableStack::new();
 
@@ -422,12 +720,13 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
     }
 
     // warning: this changes and then unsets the bound texture when called
-    pub fn generate_mipmap(&self, mipmap_hint: MipmapHint) -> Result<(), BoxedError> {
+    pub fn generate_mipmap(
+        &self,
+        gl: &GLContext,
+        mipmap_hint: MipmapHint,
+    ) -> Result<(), BoxedError> {
         let Self {
-            gl,
-            texture,
-            resource,
-            ..
+            texture, resource, ..
         } = self;
 
         let target = resource.ty.target();
@@ -447,8 +746,8 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
     }
 }
 
-impl<'a, GLContext: HasContext> Drop for Texture<'a, GLContext> {
-    fn drop(&mut self) {
-        unsafe { self.gl.delete_texture(self.texture) };
+impl<'a, GLContext: HasContext> Resource<GLContext> for Texture<'a, GLContext> {
+    fn delete(&self, gl: &GLContext) {
+        unsafe { gl.delete_texture(self.texture) };
     }
 }

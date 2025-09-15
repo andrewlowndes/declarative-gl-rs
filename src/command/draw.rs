@@ -1,4 +1,5 @@
 use crate::{
+    Resource,
     buffer::Buffer,
     constants::{
         ActiveUniformType, AttributeBindingFloatType, AttributeBindingIntType,
@@ -20,7 +21,7 @@ use crate::{
     vertex_array::VertexArray,
 };
 use glow::{self as GL, HasContext};
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PolygonOffsetFill {
@@ -121,7 +122,7 @@ pub struct UniformMatrix<'a> {
 
 pub struct UniformSampler<'a, GLContext: HasContext> {
     pub sampler: CreateSampler,
-    pub value: ReadField<'a, Texture<'a, GLContext>>,
+    pub value: WriteField<'a, Texture<'a, GLContext>>,
 }
 
 impl<'a, GLContext: HasContext> Default for UniformSampler<'a, GLContext> {
@@ -347,8 +348,8 @@ pub struct Draw<'a, GLContext: HasContext> {
 
 impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
     pub fn new(
-        gl: Arc<GLContext>,
-        resource: CreateDraw<'a, GLContext>,
+        gl: &GLContext,
+        mut resource: CreateDraw<'a, GLContext>,
     ) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
@@ -356,7 +357,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
 
         let mut transform_feedback: Option<TransformFeedback<GLContext>> = None;
 
-        let vertex_array_object = VertexArray::new(Arc::clone(&gl))?;
+        let vertex_array_object = VertexArray::new(gl)?;
 
         unsafe {
             gl.bind_vertex_array(Some(vertex_array_object.vertex_array));
@@ -382,7 +383,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                     // create a sampler for the uniform if it is a texture
                     let uniform_resource = resource
                         .uniforms
-                        .get(name)
+                        .get_mut(name)
                         .ok_or_else(|| format!("Could not obtain uniform resource for '{name}'"))?;
 
                     if uniform_sampler_types.contains(&active_uniform.ty) {
@@ -395,9 +396,9 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
 
                         // if the minFilter requires a mipmap and one is not specified then error
                         if SAMPLER_MIPMAP_MIN_FILTERS.contains(&sampler_resource.sampler.min_filter)
-                            && let Some(texture) = &sampler_resource.value
+                            && let Some(texture) = &mut sampler_resource.value
                         {
-                            read_value(texture, |texture| {
+                            write_value(texture, |texture| {
                                 let num_levels = match &texture.resource.ty {
                                     TextureType::Texture2D(tex) => tex.base.levels.len(),
                                     TextureType::TextureCubeMap(tex) => [
@@ -425,15 +426,14 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         }
 
-                        let sampler =
-                            Sampler::new(Arc::clone(&gl), sampler_resource.sampler.clone())?;
+                        let sampler = Sampler::new(gl, sampler_resource.sampler.clone())?;
 
                         samplers.insert(name.to_string(), sampler);
                     }
                 }
 
                 if !program.active_transform_feedback.is_empty() {
-                    let transform_feedback_obj = TransformFeedback::new(Arc::clone(&gl))?;
+                    let transform_feedback_obj = TransformFeedback::new(gl)?;
 
                     unsafe {
                         gl.bind_transform_feedback(
@@ -814,7 +814,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
 
             if let Some(framebuffer) = &mut rasterize.framebuffer {
                 write_value(framebuffer, |framebuffer| {
-                    framebuffer.update()?;
+                    framebuffer.update(gl)?;
 
                     unsafe {
                         gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(framebuffer.framebuffer));
@@ -985,10 +985,20 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             let mut texture_number = 0; // increment as we associate textures for a shader
 
             for (name, active_uniform) in &shader.active_uniforms {
-                let uniform_location = &active_uniform.location;
+                //let uniform_location = &active_uniform.location;
+
+                let shader_uniform_location =
+                    unsafe { gl.get_uniform_location(shader.program, name) };
+
+                let Some(uniform_location) = shader_uniform_location.as_ref() else {
+                    Err(format!(
+                        "Could not get the program uniform location for '{name}'"
+                    ))?
+                };
+
                 let uniform = resource
                     .uniforms
-                    .get(name)
+                    .get_mut(name)
                     .ok_or_else(|| format!("Could not find uniform for '{name}'"))?;
 
                 match (active_uniform.ty, uniform) {
@@ -1686,7 +1696,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             .ok_or_else(|| format!("Invalid texture unit: {texture_number}"))?;
 
                         // if there is no associated texture then we don't need to do anything with the sampler
-                        let Some(texture) = &sampler.value else {
+                        let Some(texture) = &mut sampler.value else {
                             break;
                         };
 
@@ -1694,7 +1704,9 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             gl.active_texture(texture_unit);
                         }
 
-                        read_value(texture, |texture| {
+                        write_value(texture, |texture| {
+                            texture.update(gl)?;
+
                             let target = texture.resource.ty.target();
 
                             unsafe {
@@ -1817,5 +1829,17 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         }
 
         Ok(())
+    }
+
+    pub fn delete(&self, gl: &GLContext) {
+        for sampler in self.samplers.values() {
+            sampler.delete(gl);
+        }
+
+        if let Some(transform_feedback) = &self.transform_feedback {
+            transform_feedback.delete(gl);
+        }
+
+        self.vertex_array_object.delete(gl);
     }
 }

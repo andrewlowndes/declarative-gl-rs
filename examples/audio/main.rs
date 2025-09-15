@@ -19,11 +19,13 @@ fn main() -> Result<(), BoxedError> {
 
     // create an app just to get access to the gl context
     example(
-        |ctx| {
-            let gl = ctx.gl;
+        |gl| {
+            let gl = gl.as_ref();
 
-            let shader = Shader::new(
-                Arc::clone(&gl),
+            let mut resources = Resources::new();
+
+            let shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -65,22 +67,22 @@ fn main() -> Result<(), BoxedError> {
                 RESULT_ITEMS as u32,
             ))));
 
-            let samples_buffer = Arc::new(Buffer::new(
-                Arc::clone(&gl),
+            let samples_buffer = resources.new_buffer(
+                gl,
                 CreateBuffer {
                     usage: BufferUsage::StreamRead,
                     size: Some(RESULT_BUFFER_SIZE as i32),
                     ..Default::default()
                 },
-            )?);
+            )?;
 
-            let mut rendering_loop = RenderingLoop::new(vec![
+            let rendering_loop = resources.new_mut_rendering_loop(vec![
                 Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::Points,
                         count: NUM_ITEMS as u32,
-                        program: Some(Box::new(shader)),
+                        program: Some(Box::new(shader.clone())),
                         uniforms: HashMap::from([(
                             "frame_start".to_string(),
                             UniformBinding::LocalArray(UniformLocalArray {
@@ -103,12 +105,12 @@ fn main() -> Result<(), BoxedError> {
                 )?)),
                 Command::Copy(Copy::GetBufferSubData(GetBufferSubData::new(
                     CreateGetBufferSubData {
-                        buffer: Some(Box::new(samples_buffer)),
+                        buffer: Some(Box::new(samples_buffer.clone())),
                         dst_data: Some(Box::new(samples_data.clone())),
                         ..Default::default()
                     },
                 ))),
-            ]);
+            ])?;
 
             // we can control rendering of the rendering loop by manually running inside of another thread
             let render_samples = Arc::new(Mutex::new([0.0f32; RESULT_ITEMS]));
@@ -210,7 +212,7 @@ fn main() -> Result<(), BoxedError> {
             while let Ok(new_frame_number) = render_receiver.recv() {
                 frame_start_uniform.lock().as_mut_int32().unwrap()[0] = new_frame_number;
 
-                rendering_loop.run(&gl).unwrap();
+                rendering_loop.lock().run(&gl).unwrap();
 
                 // transform and write the samples to the shared buffer
                 render_samples_copy
@@ -218,7 +220,7 @@ fn main() -> Result<(), BoxedError> {
                     .copy_from_slice(samples_data.lock().as_float32().unwrap());
             }
 
-            Ok(RenderingLoop::new(vec![]))
+            Ok((RenderingLoop::new(vec![]), resources))
         },
         |_| Ok(()),
     )?;

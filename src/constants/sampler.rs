@@ -16,6 +16,16 @@ impl From<SamplerMagFilter> for u32 {
     }
 }
 
+impl From<u32> for SamplerMagFilter {
+    fn from(value: u32) -> Self {
+        match value {
+            GL::LINEAR => SamplerMagFilter::Linear,
+            GL::NEAREST => SamplerMagFilter::Nearest,
+            _ => SamplerMagFilter::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SamplerMinFilter {
     Linear,
@@ -36,6 +46,20 @@ impl From<SamplerMinFilter> for u32 {
             SamplerMinFilter::LinearMipmapNearest => GL::LINEAR_MIPMAP_NEAREST,
             SamplerMinFilter::NearestMipmapLinear => GL::NEAREST_MIPMAP_LINEAR,
             SamplerMinFilter::LinearMipmapLinear => GL::LINEAR_MIPMAP_LINEAR,
+        }
+    }
+}
+
+impl From<u32> for SamplerMinFilter {
+    fn from(value: u32) -> Self {
+        match value {
+            GL::LINEAR => SamplerMinFilter::Linear,
+            GL::NEAREST => SamplerMinFilter::Nearest,
+            GL::NEAREST_MIPMAP_NEAREST => SamplerMinFilter::NearestMipmapNearest,
+            GL::LINEAR_MIPMAP_NEAREST => SamplerMinFilter::LinearMipmapNearest,
+            GL::NEAREST_MIPMAP_LINEAR => SamplerMinFilter::NearestMipmapLinear,
+            GL::LINEAR_MIPMAP_LINEAR => SamplerMinFilter::LinearMipmapLinear,
+            _ => SamplerMinFilter::default(),
         }
     }
 }
@@ -61,6 +85,17 @@ impl From<SamplerWrap> for u32 {
             SamplerWrap::Repeat => GL::REPEAT,
             SamplerWrap::ClampToEdge => GL::CLAMP_TO_EDGE,
             SamplerWrap::MirroredRepeat => GL::MIRRORED_REPEAT,
+        }
+    }
+}
+
+impl From<u32> for SamplerWrap {
+    fn from(value: u32) -> Self {
+        match value {
+            GL::REPEAT => SamplerWrap::Repeat,
+            GL::CLAMP_TO_EDGE => SamplerWrap::ClampToEdge,
+            GL::MIRRORED_REPEAT => SamplerWrap::MirroredRepeat,
+            _ => SamplerWrap::default(),
         }
     }
 }
@@ -93,6 +128,22 @@ impl From<SamplerCompareFunc> for u32 {
     }
 }
 
+impl From<u32> for SamplerCompareFunc {
+    fn from(value: u32) -> Self {
+        match value {
+            GL::LEQUAL => SamplerCompareFunc::LessOrEqual,
+            GL::GEQUAL => SamplerCompareFunc::GreaterOrEqual,
+            GL::LESS => SamplerCompareFunc::Less,
+            GL::GREATER => SamplerCompareFunc::Greater,
+            GL::EQUAL => SamplerCompareFunc::Equal,
+            GL::NOTEQUAL => SamplerCompareFunc::Notequal,
+            GL::ALWAYS => SamplerCompareFunc::Always,
+            GL::NEVER => SamplerCompareFunc::Never,
+            _ => SamplerCompareFunc::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SamplerCompareMode {
     #[default]
@@ -105,6 +156,16 @@ impl From<SamplerCompareMode> for u32 {
         match value {
             SamplerCompareMode::None => GL::NONE,
             SamplerCompareMode::CompareRefToTexture => GL::COMPARE_REF_TO_TEXTURE,
+        }
+    }
+}
+
+impl From<u32> for SamplerCompareMode {
+    fn from(value: u32) -> Self {
+        match value {
+            GL::NONE => SamplerCompareMode::None,
+            GL::COMPARE_REF_TO_TEXTURE => SamplerCompareMode::CompareRefToTexture,
+            _ => SamplerCompareMode::default(),
         }
     }
 }

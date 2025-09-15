@@ -8,18 +8,18 @@ fn main() -> Result<(), BoxedError> {
     let window_width = Arc::new(Mutex::new(0));
     let window_height = Arc::new(Mutex::new(0));
 
+    let i_resolution_update = Arc::clone(&i_resolution);
     let window_width_update = Arc::clone(&window_width);
     let window_height_update = Arc::clone(&window_height);
 
     example(
-        |ExampleContext {
-             gl, window_size, ..
-         }| {
-            *window_width.lock() = window_size.0;
-            *window_height.lock() = window_size.1;
+        move |gl| {
+            let gl = gl.as_ref();
 
-            let framebuffer = Arc::new(Mutex::new(Framebuffer::new(
-                Arc::clone(&gl),
+            let mut resources = Resources::new();
+
+            let framebuffer = resources.new_mut_framebuffer(
+                gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
                         internal_format: RenderbufferColorInternalFormat::Rgba8,
@@ -38,7 +38,7 @@ fn main() -> Result<(), BoxedError> {
                     height: Some(Box::new(window_height.clone())),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
             let lines = &[
                 [0.74120, -0.01030, 0.71340, 0.05570],
@@ -57,7 +57,7 @@ fn main() -> Result<(), BoxedError> {
                 LocalArray::Float32(lines.iter().flatten().cloned().collect::<Vec<_>>());
 
             let lines_buffer = Arc::new(Buffer::new(
-                Arc::clone(&gl),
+                gl,
                 CreateBuffer {
                     source: Some(Box::new(lines_array)),
                     usage: BufferUsage::DynamicDraw,
@@ -116,8 +116,8 @@ fn main() -> Result<(), BoxedError> {
                 [1.31150, -0.09690, 1.37010, -0.12060, 1.40040, -0.14750],
             ];
 
-            let fill_shader = Shader::new(
-                Arc::clone(&gl),
+            let fill_shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -150,8 +150,8 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let line_shader = Shader::new(
-                Arc::clone(&gl),
+            let line_shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -201,8 +201,8 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let quadratic_shader = Arc::new(Shader::new(
-                Arc::clone(&gl),
+            let quadratic_shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -248,7 +248,7 @@ fn main() -> Result<(), BoxedError> {
                     },
                     ..Default::default()
                 },
-            )?);
+            )?;
 
             let frag_shader_code = r#"
                 precision highp float;
@@ -287,8 +287,8 @@ fn main() -> Result<(), BoxedError> {
                 }
             "#;
 
-            let line_edge_shader = Shader::new(
-                Arc::clone(&gl),
+            let line_edge_shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -329,8 +329,8 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let quadratic_edge_shader = Arc::new(Shader::new(
-                Arc::clone(&gl),
+            let quadratic_edge_shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -368,7 +368,7 @@ fn main() -> Result<(), BoxedError> {
                     },
                     ..Default::default()
                 },
-            )?);
+            )?;
 
             let scale = 0.6;
             let transform = Arc::new(LocalArray::Float32(vec![
@@ -394,7 +394,7 @@ fn main() -> Result<(), BoxedError> {
 
             // draw all of the lines in one command since the number of vertices is fixed for each line
             commands.push(Command::Draw(Box::new(Draw::new(
-                Arc::clone(&gl),
+                gl,
                 CreateDraw {
                     mode: DrawMode::TriangleStrip,
                     count: 4,
@@ -471,7 +471,7 @@ fn main() -> Result<(), BoxedError> {
                 let num_points = 10;
 
                 commands.push(Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::TriangleStrip,
                         count: num_points * 2,
@@ -550,7 +550,7 @@ fn main() -> Result<(), BoxedError> {
 
             // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
             commands.push(Command::Draw(Box::new(Draw::new(
-                Arc::clone(&gl),
+                gl,
                 CreateDraw {
                     mode: DrawMode::Triangles,
                     count: 3,
@@ -592,7 +592,7 @@ fn main() -> Result<(), BoxedError> {
             // for now this is estimated by assuming the line covers the whole pixel and only a single line goes through a pixel (not correct for small text or shape edges)
 
             commands.push(Command::Draw(Box::new(Draw::new(
-                Arc::clone(&gl),
+                gl,
                 CreateDraw {
                     mode: DrawMode::Lines,
                     count: 2,
@@ -649,7 +649,7 @@ fn main() -> Result<(), BoxedError> {
                 let num_points = 10;
 
                 commands.push(Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::LineStrip,
                         count: num_points,
@@ -723,13 +723,13 @@ fn main() -> Result<(), BoxedError> {
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(commands);
 
-            Ok(rendering_loop)
+            Ok((rendering_loop, resources))
         },
         |ExampleContext { window_size, .. }| {
             *window_width_update.lock() = window_size.0;
             *window_height_update.lock() = window_size.1;
 
-            let mut i_resolution_raw = i_resolution.lock();
+            let mut i_resolution_raw = i_resolution_update.lock();
             let i_resolution_value = i_resolution_raw
                 .as_mut_float32()
                 .ok_or("iResolution should be a float")?;

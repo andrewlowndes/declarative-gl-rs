@@ -6,96 +6,96 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 fn main() -> Result<(), BoxedError> {
     let i_resolution = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0])));
     let i_mouse = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0])));
-
     let window_width = Arc::new(Mutex::new(0));
     let window_height = Arc::new(Mutex::new(0));
 
+    let i_resolution_update = Arc::clone(&i_resolution);
+    let i_mouse_update = Arc::clone(&i_mouse);
     let window_width_update = Arc::clone(&window_width);
     let window_height_update = Arc::clone(&window_height);
 
     let mouse_previously_down = Mutex::new(false);
 
     example(
-        |ExampleContext {
-             gl, window_size, ..
-         }| {
-            *window_width.lock() = window_size.0;
-            *window_height.lock() = window_size.1;
+        move |gl| {
+            let gl = gl.as_ref();
 
-            let shader = Shader::new(Arc::clone(&gl), CreateShader {
-            vertex_shader: ShaderStage {
-                source: r#"
+            let mut resources = Resources::new();
 
-                const vec2 vertices[3] = vec2[3](
-                    vec2(-1.0, -1.0),
-                    vec2(3.0, -1.0),
-                    vec2(-1.0, 3.0)
-                );
+            let shader = resources.new_shader(gl, CreateShader {
+                vertex_shader: ShaderStage {
+                    source: r#"
 
-                void main() {
-                    gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                }
-                "#.to_string(),
-            },
-            fragment_shader: ShaderStage {
-                source: r#"
-                precision highp float;
+                    const vec2 vertices[3] = vec2[3](
+                        vec2(-1.0, -1.0),
+                        vec2(3.0, -1.0),
+                        vec2(-1.0, 3.0)
+                    );
 
-                uniform vec2 iResolution;
-                uniform vec4 iMouse;
-                uniform sampler2D iChannel0;
-
-                out vec4 fragColor;
-
-                void mainImage(out vec4 O, vec2 U);
-
-                void main() {
-                    vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
-                    mainImage(color, gl_FragCoord.xy);
-                    fragColor = color;
-                }
-
-                const float NUM_PLEATS = 20.0;
-                const float MAX_SHADOW = 0.3;
-                const float PLEAT_HEIGHT = 4.0; // pixel wave amplitude
-                const float GRAB_AMOUNT = 0.5;
-
-                const float TAU = 6.2831852;
-
-                void mainImage( out vec4 fragColor, in vec2 fragCoord )
-                {
-                    vec2 uv = fragCoord/iResolution.xy;
-                    
-                    vec2 grabPos = iMouse.xy / iResolution.xy;
-                    
-                    //move left and right
-                    uv.x = (uv.x - grabPos.x) / (1.0 - grabPos.x);
-                    
-                    //grab distance offset
-                    uv.x += abs(uv.y - grabPos.y) * (1.0 - uv.x) * GRAB_AMOUNT * grabPos.x;
-                    
-                    //pleats
-                    float pleatZ = (cos(uv.x * TAU * NUM_PLEATS) + 1.0) / 2.0;
-                    
-                    //pleat position offset
-                    uv.y += pleatZ * PLEAT_HEIGHT * grabPos.x / iResolution.y;
-                    
-                    //no texture hit
-                    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
-                        fragColor = vec4(vec3(0.0), 1.0);
-                        return;
+                    void main() {
+                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
                     }
-                    
-                    //pleat shadow
-                    vec3 shadow = vec3(pleatZ * MAX_SHADOW * clamp(grabPos.x * 2.0, 0.0, 1.0));
-                    shadow = mix(shadow, vec3(MAX_SHADOW), grabPos.x); //fade to solid colour to hide aliasing
+                    "#.to_string(),
+                },
+                fragment_shader: ShaderStage {
+                    source: r#"
+                    precision highp float;
 
-                    fragColor = texture(iChannel0, uv) - vec4(shadow, 0.0);
-                }
-                "#.to_string()
-            },
-            ..Default::default()
-        })?;
+                    uniform vec2 iResolution;
+                    uniform vec4 iMouse;
+                    uniform sampler2D iChannel0;
+
+                    out vec4 fragColor;
+
+                    void mainImage(out vec4 O, vec2 U);
+
+                    void main() {
+                        vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
+                        mainImage(color, gl_FragCoord.xy);
+                        fragColor = color;
+                    }
+
+                    const float NUM_PLEATS = 20.0;
+                    const float MAX_SHADOW = 0.3;
+                    const float PLEAT_HEIGHT = 4.0; // pixel wave amplitude
+                    const float GRAB_AMOUNT = 0.5;
+
+                    const float TAU = 6.2831852;
+
+                    void mainImage( out vec4 fragColor, in vec2 fragCoord )
+                    {
+                        vec2 uv = fragCoord/iResolution.xy;
+                        
+                        vec2 grabPos = iMouse.xy / iResolution.xy;
+                        
+                        //move left and right
+                        uv.x = (uv.x - grabPos.x) / (1.0 - grabPos.x);
+                        
+                        //grab distance offset
+                        uv.x += abs(uv.y - grabPos.y) * (1.0 - uv.x) * GRAB_AMOUNT * grabPos.x;
+                        
+                        //pleats
+                        float pleatZ = (cos(uv.x * TAU * NUM_PLEATS) + 1.0) / 2.0;
+                        
+                        //pleat position offset
+                        uv.y += pleatZ * PLEAT_HEIGHT * grabPos.x / iResolution.y;
+                        
+                        //no texture hit
+                        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+                            fragColor = vec4(vec3(0.0), 1.0);
+                            return;
+                        }
+                        
+                        //pleat shadow
+                        vec3 shadow = vec3(pleatZ * MAX_SHADOW * clamp(grabPos.x * 2.0, 0.0, 1.0));
+                        shadow = mix(shadow, vec3(MAX_SHADOW), grabPos.x); //fade to solid colour to hide aliasing
+
+                        fragColor = texture(iChannel0, uv) - vec4(shadow, 0.0);
+                    }
+                    "#.to_string()
+                },
+                ..Default::default()
+            })?;
 
             let example_dir = Path::new(file!())
                 .parent()
@@ -105,8 +105,8 @@ fn main() -> Result<(), BoxedError> {
                 .decode()?
                 .flipv();
 
-            let texture = Texture::new(
-                Arc::clone(&gl),
+            let texture = resources.new_mut_texture(
+                gl,
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
                         base: Texture2DBase {
@@ -132,7 +132,7 @@ fn main() -> Result<(), BoxedError> {
 
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(vec![Command::Draw(Box::new(Draw::new(
-                Arc::clone(&gl),
+                gl,
                 CreateDraw {
                     mode: DrawMode::Triangles,
                     count: 3,
@@ -182,7 +182,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?))]);
 
-            Ok(rendering_loop)
+            Ok((rendering_loop, resources))
         },
         |ExampleContext {
              window_size,
@@ -193,7 +193,7 @@ fn main() -> Result<(), BoxedError> {
             *window_width_update.lock() = window_size.0;
             *window_height_update.lock() = window_size.1;
 
-            let mut i_resolution_raw = i_resolution.lock();
+            let mut i_resolution_raw = i_resolution_update.lock();
             let i_resolution_value = i_resolution_raw
                 .as_mut_float32()
                 .ok_or("iResolution should be a float")?;
@@ -202,7 +202,7 @@ fn main() -> Result<(), BoxedError> {
 
             // update the iResolution and iMouse based on the latest values
             if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse.lock();
+                let mut i_mouse_pos_raw = i_mouse_update.lock();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()
                     .ok_or("iResolution should be a float")?;

@@ -10,14 +10,13 @@ fn main() -> Result<(), BoxedError> {
     let window_height_update = Arc::clone(&window_height);
 
     example(
-        |ExampleContext {
-             gl, window_size, ..
-         }| {
-            *window_width.lock() = window_size.0;
-            *window_height.lock() = window_size.1;
+        move |gl| {
+            let gl = gl.as_ref();
 
-            let framebuffer = Arc::new(Mutex::new(Framebuffer::new(
-                Arc::clone(&gl),
+            let mut resources = Resources::new();
+
+            let framebuffer = resources.new_mut_framebuffer(
+                gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
                         internal_format: RenderbufferColorInternalFormat::Rgba8,
@@ -36,10 +35,10 @@ fn main() -> Result<(), BoxedError> {
                     height: Some(Box::new(window_height.clone())),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let shader = Shader::new(
-                Arc::clone(&gl),
+            let shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -68,8 +67,8 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let fullscreen_shader = Shader::new(
-                Arc::clone(&gl),
+            let fullscreen_shader = resources.new_shader(
+                gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
                         source: r#"
@@ -118,8 +117,8 @@ fn main() -> Result<(), BoxedError> {
 
             let pos_len = pos.len();
 
-            let pos_buffer = Buffer::new(
-                Arc::clone(&gl),
+            let pos_buffer = resources.new_buffer(
+                gl,
                 CreateBuffer {
                     usage: BufferUsage::StaticDraw,
                     source: Some(Box::new(LocalArray::Float32(pos))),
@@ -140,7 +139,7 @@ fn main() -> Result<(), BoxedError> {
                 })),
                 // render our shapes to the stencil buffer only
                 Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: (pos_len / 2) as u32,
@@ -203,7 +202,7 @@ fn main() -> Result<(), BoxedError> {
                 )?)),
                 // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
                 Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
+                    gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: 3,
@@ -261,7 +260,7 @@ fn main() -> Result<(), BoxedError> {
                 ))),
             ]);
 
-            Ok(rendering_loop)
+            Ok((rendering_loop, resources))
         },
         |ExampleContext { window_size, .. }| {
             *window_width_update.lock() = window_size.0;

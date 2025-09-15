@@ -208,7 +208,7 @@ impl App {
             .expect("You need to run eframe with the glow backend")
             .clone();
 
-        let example = Example::new(gl)?;
+        let example = Example::new(&gl)?;
 
         Ok(Self {
             example: Arc::new(Mutex::new(example)),
@@ -225,9 +225,9 @@ impl App {
         // using callbacks is not something we can do really since in wasm the gl structures are not Send!
         let callback = egui::PaintCallback {
             rect,
-            callback: Arc::new(egui_glow::CallbackFn::new(move |info, _painter| {
+            callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
                 let mut writer = example.lock();
-                writer.paint(info, response.clone());
+                writer.paint(&painter.gl(), info, response.clone());
             })),
         };
 
@@ -253,7 +253,6 @@ impl eframe::App for App {
 }
 
 struct Example {
-    gl: Arc<glow::Context>,
     angle: Arc<Mutex<LocalArray>>,
     viewport_x: Arc<Mutex<i32>>,
     viewport_y: Arc<Mutex<i32>>,
@@ -268,7 +267,7 @@ struct Example {
 }
 
 impl Example {
-    fn new(gl: Arc<glow::Context>) -> Result<Self, BoxedError> {
+    fn new(gl: &glow::Context) -> Result<Self, BoxedError> {
         let angle = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0])));
         let viewport_x = Arc::new(Mutex::new(0_i32));
         let viewport_y = Arc::new(Mutex::new(0_i32));
@@ -280,7 +279,7 @@ impl Example {
         let clip_height = Arc::new(Mutex::new(0_u32));
 
         let shader = Arc::new(Shader::new(
-            Arc::clone(&gl),
+            gl,
             CreateShader {
                 vertex_shader: ShaderStage {
                     source: r#"
@@ -337,7 +336,7 @@ impl Example {
                 },
             )),*/
             Command::Draw(Box::new(Draw::new(
-                Arc::clone(&gl),
+                gl,
                 CreateDraw {
                     count: 3,
                     program: Some(Box::new(shader)),
@@ -372,7 +371,6 @@ impl Example {
         ]);
 
         Ok(Self {
-            gl,
             rendering_loop,
             angle,
             viewport_x,
@@ -386,7 +384,7 @@ impl Example {
         })
     }
 
-    fn paint(&mut self, info: PaintCallbackInfo, response: Response) {
+    fn paint(&mut self, gl: &glow::Context, info: PaintCallbackInfo, response: Response) {
         {
             let mut angle = self.angle.lock();
             let angle_val = angle.as_mut_float32().unwrap();
@@ -416,7 +414,7 @@ impl Example {
             *self.clip_height.lock() = clip_size.height_px as u32;
         }
 
-        self.rendering_loop.run(&self.gl).ok();
+        self.rendering_loop.run(gl).ok();
     }
 }
 

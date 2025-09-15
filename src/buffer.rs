@@ -1,11 +1,10 @@
 use crate::{
-    ReadField,
+    ReadField, Resource,
     constants::BufferUsage,
     local_array::LocalArray,
     utils::{BoxedError, DisposableStack, read_value},
 };
 use glow::{self as GL, HasContext};
-use std::sync::Arc;
 
 /*
 pub struct BufferSource {
@@ -22,7 +21,6 @@ pub struct CreateBuffer<'a> {
 }
 
 pub struct Buffer<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub buffer: GLContext::Buffer,
     pub resource: CreateBuffer<'a>,
 }
@@ -35,7 +33,10 @@ pub struct BufferInfo {
 }
 
 impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateBuffer<'a>) -> Result<Self, BoxedError> {
+    pub fn new(
+        gl: &GLContext,
+        resource: CreateBuffer<'a>,
+    ) -> Result<Buffer<'a, GLContext>, BoxedError> {
         let mut cleanup = DisposableStack::new();
         let buffer = unsafe { gl.create_buffer()? };
 
@@ -65,21 +66,16 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
             }
         }
 
-        Ok(Self {
-            gl: Arc::clone(&gl),
-            buffer,
-            resource,
-        })
+        Ok(Self { buffer, resource })
     }
 
-    pub fn info(&self) -> Result<BufferInfo, BoxedError> {
-        let Self { gl, buffer, .. } = self;
+    pub fn info(&self, gl: &GLContext) -> Result<BufferInfo, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
-        let active = unsafe { gl.is_buffer(*buffer) };
+        let active = unsafe { gl.is_buffer(self.buffer) };
 
         unsafe {
-            gl.bind_buffer(GL::ARRAY_BUFFER, Some(*buffer));
+            gl.bind_buffer(GL::ARRAY_BUFFER, Some(self.buffer));
         }
         cleanup.defer(|| {
             unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, None) };
@@ -96,8 +92,8 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
     }
 }
 
-impl<'a, GLContext: HasContext> Drop for Buffer<'a, GLContext> {
-    fn drop(&mut self) {
-        unsafe { self.gl.delete_buffer(self.buffer) };
+impl<'a, GLContext: HasContext> Resource<GLContext> for Buffer<'a, GLContext> {
+    fn delete(&self, gl: &GLContext) {
+        unsafe { gl.delete_buffer(self.buffer) };
     }
 }

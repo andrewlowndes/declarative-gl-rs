@@ -29,7 +29,7 @@ impl<'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
         Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let Self { resource, .. } = self;
 
         let Some(texture) = &resource.texture else {
@@ -38,7 +38,7 @@ impl<'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
         };
 
         read_value(texture, |texture| {
-            texture.generate_mipmap(resource.hint)?;
+            texture.generate_mipmap(gl, resource.hint)?;
 
             Ok(())
         })?;
