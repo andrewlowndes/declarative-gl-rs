@@ -139,65 +139,59 @@ fn main() -> Result<(), BoxedError> {
             )?;
 
             // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(
-                Arc::clone(&gl),
-                vec![
-                    Command::Clear(Clear::new(
-                        Arc::clone(&gl),
-                        CreateClear {
-                            color_attachments: Some(vec![ClearColor {
-                                draw_buffer: 0,
-                                color: Some(Box::new(vec![0.0, 0.0, 0.0, 0.0])),
-                            }]),
-                            clear_depth: Some(Box::new(1.0)),
-                            ..Default::default()
-                        },
-                    )),
-                    Command::Draw(Box::new(Draw::new(
-                        Arc::clone(&gl),
-                        CreateDraw {
-                            mode: DrawMode::Triangles,
-                            count: triangle_count * 3,
-                            program: Some(Box::new(shader)),
-                            uniforms: HashMap::from([
-                                (
-                                    "iResolution".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(Arc::clone(&i_resolution))),
-                                    }),
-                                ),
-                                (
-                                    "iMouse".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(Arc::clone(&i_mouse))),
-                                    }),
-                                ),
-                            ]),
-                            rasterize: Some(DrawRasterize {
-                                depth_test: Some(DepthTest {
-                                    func: DepthFunc::Less,
-                                    z_near: 0.0,
-                                    z_far: 1.0,
-                                    mask: true,
-                                    ..Default::default()
+            let rendering_loop = RenderingLoop::new(vec![
+                Command::Clear(Clear::new(CreateClear {
+                    color_attachments: Some(vec![ClearColor {
+                        draw_buffer: 0,
+                        color: Some(Box::new(vec![0.0, 0.0, 0.0, 0.0])),
+                    }]),
+                    clear_depth: Some(Box::new(1.0)),
+                    ..Default::default()
+                })),
+                Command::Draw(Box::new(Draw::new(
+                    Arc::clone(&gl),
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: triangle_count * 3,
+                        program: Some(Box::new(shader)),
+                        uniforms: HashMap::from([
+                            (
+                                "iResolution".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_resolution))),
                                 }),
-                                viewport: Viewport {
-                                    x: Some(Box::new(0)),
-                                    y: Some(Box::new(0)),
-                                    width: Some(Box::new(window_width.clone())),
-                                    height: Some(Box::new(window_height.clone())),
-                                },
-                                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                }]),
+                            ),
+                            (
+                                "iMouse".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_mouse))),
+                                }),
+                            ),
+                        ]),
+                        rasterize: Some(DrawRasterize {
+                            depth_test: Some(DepthTest {
+                                func: DepthFunc::Less,
+                                z_near: 0.0,
+                                z_far: 1.0,
+                                mask: true,
                                 ..Default::default()
                             }),
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
+                                width: Some(Box::new(window_width.clone())),
+                                height: Some(Box::new(window_height.clone())),
+                            },
+                            draw_buffers: Some(vec![FramebufferDrawBuffer {
+                                draw: true,
+                                ..Default::default()
+                            }]),
                             ..Default::default()
-                        },
-                    )?)),
-                ],
-            );
+                        }),
+                        ..Default::default()
+                    },
+                )?)),
+            ]);
 
             Ok(rendering_loop)
         },

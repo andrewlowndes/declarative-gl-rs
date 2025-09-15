@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use crate::{
     ReadField,
     constants::MipmapHint,
@@ -23,13 +21,12 @@ impl<'a, GLContext: HasContext> Default for CreateGenerateMipmap<'a, GLContext> 
 }
 
 pub struct GenerateMipmap<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateGenerateMipmap<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> GenerateMipmap<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateGenerateMipmap<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateGenerateMipmap<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
     pub fn run(&mut self) -> Result<(), BoxedError> {

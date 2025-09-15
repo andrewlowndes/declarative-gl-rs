@@ -64,6 +64,7 @@ impl eframe::App for App {
 }
 
 struct Example {
+    gl: Arc<glow::Context>,
     angle: Arc<RwLock<LocalArray>>,
     viewport_x: Arc<RwLock<i32>>,
     viewport_y: Arc<RwLock<i32>>,
@@ -136,56 +137,53 @@ impl Example {
             },
         )?;
 
-        let rendering_loop = RenderingLoop::new(
-            Arc::clone(&gl),
-            vec![
-                /*Command::Clear(Clear::new(
-                    Arc::clone(&gl),
-                    CreateClear {
-                        color_attachments: Some(vec![ClearColor {
-                            draw_buffer: 0,
-                            color: Some(Box::new(vec![0.1, 0.2, 0.3, 1.0])),
+        let rendering_loop = RenderingLoop::new(vec![
+            /*Command::Clear(Clear::new(
+                CreateClear {
+                    color_attachments: Some(vec![ClearColor {
+                        draw_buffer: 0,
+                        color: Some(Box::new(vec![0.1, 0.2, 0.3, 1.0])),
+                    }]),
+                    ..Default::default()
+                },
+            )),*/
+            Command::Draw(Box::new(Draw::new(
+                Arc::clone(&gl),
+                CreateDraw {
+                    count: 3,
+                    program: Some(Box::new(shader)),
+                    uniforms: HashMap::from([(
+                        "u_angle".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: Some(Box::new(angle.clone())),
+                        }),
+                    )]),
+                    rasterize: Some(DrawRasterize {
+                        viewport: Viewport {
+                            x: Some(Box::new(viewport_x.clone())),
+                            y: Some(Box::new(viewport_y.clone())),
+                            width: Some(Box::new(viewport_width.clone())),
+                            height: Some(Box::new(viewport_height.clone())),
+                        },
+                        scissor_test: Some(ScissorTest {
+                            x: Some(Box::new(clip_x.clone())),
+                            y: Some(Box::new(clip_y.clone())),
+                            width: Some(Box::new(clip_width.clone())),
+                            height: Some(Box::new(clip_height.clone())),
+                        }),
+                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
                         }]),
                         ..Default::default()
-                    },
-                )),*/
-                Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
-                    CreateDraw {
-                        count: 3,
-                        program: Some(Box::new(shader)),
-                        uniforms: HashMap::from([(
-                            "u_angle".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(angle.clone())),
-                            }),
-                        )]),
-                        rasterize: Some(DrawRasterize {
-                            viewport: Viewport {
-                                x: Some(Box::new(viewport_x.clone())),
-                                y: Some(Box::new(viewport_y.clone())),
-                                width: Some(Box::new(viewport_width.clone())),
-                                height: Some(Box::new(viewport_height.clone())),
-                            },
-                            scissor_test: Some(ScissorTest {
-                                x: Some(Box::new(clip_x.clone())),
-                                y: Some(Box::new(clip_y.clone())),
-                                width: Some(Box::new(clip_width.clone())),
-                                height: Some(Box::new(clip_height.clone())),
-                            }),
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: true,
-                                ..Default::default()
-                            }]),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    },
-                )?)),
-            ],
-        );
+                    }),
+                    ..Default::default()
+                },
+            )?)),
+        ]);
 
         Ok(Self {
+            gl,
             rendering_loop,
             angle,
             viewport_x,
@@ -229,7 +227,7 @@ impl Example {
             *self.clip_height.write().unwrap() = clip_size.height_px as u32;
         }
 
-        self.rendering_loop.run().ok();
+        self.rendering_loop.run(&self.gl).ok();
     }
 }
 

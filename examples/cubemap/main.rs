@@ -303,112 +303,109 @@ fn main() -> Result<(), BoxedError> {
             )?));
 
             // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(
-                Arc::clone(&gl),
-                vec![
-                    Command::Draw(Box::new(Draw::new(
-                        Arc::clone(&gl),
-                        CreateDraw {
-                            mode: DrawMode::Triangles,
-                            count: 3,
-                            program: Some(Box::new(cubemap_shader)),
-                            uniforms: HashMap::from([(
-                                "iResolution".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&tex_resolution))),
-                                }),
-                            )]),
-                            rasterize: Some(DrawRasterize {
-                                framebuffer: Some(Box::new(cubemap_framebuffer)),
-                                viewport: Viewport {
-                                    x: Some(Box::new(0)),
-                                    y: Some(Box::new(0)),
-                                    width: Some(texture_width.clone()),
-                                    height: Some(texture_height.clone()),
-                                },
-                                draw_buffers: Some(vec![
-                                    FramebufferDrawBuffer {
-                                        draw: true,
-                                        ..Default::default()
-                                    },
-                                    FramebufferDrawBuffer {
-                                        draw: true,
-                                        ..Default::default()
-                                    },
-                                    FramebufferDrawBuffer {
-                                        draw: true,
-                                        ..Default::default()
-                                    },
-                                    FramebufferDrawBuffer {
-                                        draw: true,
-                                        ..Default::default()
-                                    },
-                                    FramebufferDrawBuffer {
-                                        draw: true,
-                                        ..Default::default()
-                                    },
-                                    FramebufferDrawBuffer {
-                                        draw: true,
-                                        ..Default::default()
-                                    },
-                                ]),
-                                ..Default::default()
+            let rendering_loop = RenderingLoop::new(vec![
+                Command::Draw(Box::new(Draw::new(
+                    Arc::clone(&gl),
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: 3,
+                        program: Some(Box::new(cubemap_shader)),
+                        uniforms: HashMap::from([(
+                            "iResolution".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: Some(Box::new(Arc::clone(&tex_resolution))),
                             }),
-                            ..Default::default()
-                        },
-                    )?)),
-                    Command::Draw(Box::new(Draw::new(
-                        Arc::clone(&gl),
-                        CreateDraw {
-                            mode: DrawMode::Triangles,
-                            count: 3,
-                            program: Some(Box::new(image_shader)),
-                            uniforms: HashMap::from([
-                                (
-                                    "iResolution".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(Arc::clone(&i_resolution))),
-                                    }),
-                                ),
-                                (
-                                    "iMouse".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(Arc::clone(&i_mouse))),
-                                    }),
-                                ),
-                                (
-                                    "iChannel0".to_string(),
-                                    UniformBinding::Sampler(UniformSampler {
-                                        value: Some(Box::new(cubemap_framebuffer_texture)),
-                                        sampler: Sampler {
-                                            min_filter: SamplerMinFilter::Nearest,
-                                            mag_filter: SamplerMagFilter::Nearest,
-                                            wrap_r: SamplerWrap::ClampToEdge,
-                                            wrap_s: SamplerWrap::ClampToEdge,
-                                            wrap_t: SamplerWrap::ClampToEdge,
-                                            ..Default::default()
-                                        },
-                                    }),
-                                ),
-                            ]),
-                            rasterize: Some(DrawRasterize {
-                                viewport: Viewport {
-                                    x: Some(Box::new(0)),
-                                    y: Some(Box::new(0)),
-                                    width: Some(Box::new(window_width.clone())),
-                                    height: Some(Box::new(window_height.clone())),
-                                },
-                                draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        )]),
+                        rasterize: Some(DrawRasterize {
+                            framebuffer: Some(Box::new(cubemap_framebuffer)),
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
+                                width: Some(texture_width.clone()),
+                                height: Some(texture_height.clone()),
+                            },
+                            draw_buffers: Some(vec![
+                                FramebufferDrawBuffer {
                                     draw: true,
                                     ..Default::default()
-                                }]),
-                                ..Default::default()
-                            }),
+                                },
+                                FramebufferDrawBuffer {
+                                    draw: true,
+                                    ..Default::default()
+                                },
+                                FramebufferDrawBuffer {
+                                    draw: true,
+                                    ..Default::default()
+                                },
+                                FramebufferDrawBuffer {
+                                    draw: true,
+                                    ..Default::default()
+                                },
+                                FramebufferDrawBuffer {
+                                    draw: true,
+                                    ..Default::default()
+                                },
+                                FramebufferDrawBuffer {
+                                    draw: true,
+                                    ..Default::default()
+                                },
+                            ]),
                             ..Default::default()
-                        },
-                    )?)),
-                ],
-            );
+                        }),
+                        ..Default::default()
+                    },
+                )?)),
+                Command::Draw(Box::new(Draw::new(
+                    Arc::clone(&gl),
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: 3,
+                        program: Some(Box::new(image_shader)),
+                        uniforms: HashMap::from([
+                            (
+                                "iResolution".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                }),
+                            ),
+                            (
+                                "iMouse".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_mouse))),
+                                }),
+                            ),
+                            (
+                                "iChannel0".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    value: Some(Box::new(cubemap_framebuffer_texture)),
+                                    sampler: CreateSampler {
+                                        min_filter: SamplerMinFilter::Nearest,
+                                        mag_filter: SamplerMagFilter::Nearest,
+                                        wrap_r: SamplerWrap::ClampToEdge,
+                                        wrap_s: SamplerWrap::ClampToEdge,
+                                        wrap_t: SamplerWrap::ClampToEdge,
+                                        ..Default::default()
+                                    },
+                                }),
+                            ),
+                        ]),
+                        rasterize: Some(DrawRasterize {
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
+                                width: Some(Box::new(window_width.clone())),
+                                height: Some(Box::new(window_height.clone())),
+                            },
+                            draw_buffers: Some(vec![FramebufferDrawBuffer {
+                                draw: true,
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )?)),
+            ]);
 
             Ok(rendering_loop)
         },

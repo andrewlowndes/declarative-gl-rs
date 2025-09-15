@@ -23,11 +23,11 @@ pub enum Command<'a, GLContext: HasContext> {
 }
 
 impl<'a, GLContext: HasContext> Command<'a, GLContext> {
-    pub fn run(&mut self) -> Result<(), BoxedError> {
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         match self {
-            Command::Clear(clear) => clear.run()?,
-            Command::Draw(draw) => draw.run()?,
-            Command::Copy(copy) => copy.run()?,
+            Command::Clear(clear) => clear.run(gl)?,
+            Command::Draw(draw) => draw.run(gl)?,
+            Command::Copy(copy) => copy.run(gl)?,
             Command::GenerateMipmap(generate_mipmap) => generate_mipmap.run()?,
             Command::Swap(swap) => swap.run()?,
         }

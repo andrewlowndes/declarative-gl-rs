@@ -1,5 +1,5 @@
 use crate::{
-    constants::{ActiveUniformType, DerivativeHint, TransformFeedbackBufferMode},
+    constants::{ActiveUniformType, DerivativeHint, ShaderTransformFeedbackBufferMode},
     utils::BoxedError,
 };
 use glow::{self as GL, HasContext};
@@ -14,8 +14,8 @@ pub struct ShaderStage {
 }
 
 #[derive(Default)]
-pub struct TransformFeedback {
-    pub buffer_mode: TransformFeedbackBufferMode,
+pub struct ShaderTransformFeedback {
+    pub buffer_mode: ShaderTransformFeedbackBufferMode,
     pub varyings: Vec<String>,
 }
 
@@ -23,7 +23,7 @@ pub struct TransformFeedback {
 pub struct CreateShader {
     pub vertex_shader: ShaderStage,
     pub fragment_shader: ShaderStage,
-    pub transform_feedback: Option<TransformFeedback>,
+    pub transform_feedback: Option<ShaderTransformFeedback>,
     pub derivative_hint: Option<DerivativeHint>,
 }
 
@@ -66,7 +66,7 @@ pub struct ShaderInfo {
     pub attached_shaders: i32,
     pub active_attributes: i32,
     pub active_uniforms: i32,
-    pub transform_feedback_buffer_mode: TransformFeedbackBufferMode,
+    pub transform_feedback_buffer_mode: ShaderTransformFeedbackBufferMode,
     pub transform_feedback_varyings: i32,
     pub active_uniform_blocks: i32,
 }
@@ -325,7 +325,7 @@ impl<GLContext: HasContext> Shader<GLContext> {
             attached_shaders,
             active_attributes,
             active_uniforms,
-            transform_feedback_buffer_mode: TransformFeedbackBufferMode::from(
+            transform_feedback_buffer_mode: ShaderTransformFeedbackBufferMode::from(
                 transform_feedback_buffer_mode as u32,
             ),
             transform_feedback_varyings,

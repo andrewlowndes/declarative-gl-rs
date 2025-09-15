@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use crate::{
     CloneField, ReadField, WriteField,
     buffer::Buffer,
@@ -58,17 +56,15 @@ impl<'a, GLContext: HasContext> Default for CreateBlitFramebuffer<'a, GLContext>
 }
 
 pub struct BlitFramebuffer<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateBlitFramebuffer<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateBlitFramebuffer<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateBlitFramebuffer<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &self.resource;
 
         let mut cleanup = DisposableStack::new();
@@ -213,17 +209,15 @@ impl<'a, GLContext: HasContext> Default for CreateReadPixels<'a, GLContext> {
 }
 
 pub struct ReadPixels<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateReadPixels<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateReadPixels<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateReadPixels<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &mut self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -232,7 +226,7 @@ impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
             return Ok(());
         };
 
-        wait_for_prev_commands(gl.as_ref());
+        wait_for_prev_commands(gl);
 
         read_value(framebuffer, |framebuffer| {
             unsafe {
@@ -250,7 +244,7 @@ impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
         }
 
         if let Some(pack) = &resource.pack {
-            set_pack(gl.as_ref(), pack);
+            set_pack(gl, pack);
         }
 
         // if there is no local array then there is nothing to copy the framebuffer to
@@ -311,17 +305,15 @@ impl<'a, GLContext: HasContext> Default for CreateReadPixelsBuffer<'a, GLContext
 }
 
 pub struct ReadPixelsBuffer<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateReadPixelsBuffer<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> ReadPixelsBuffer<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateReadPixelsBuffer<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateReadPixelsBuffer<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -361,7 +353,7 @@ impl<'a, GLContext: HasContext> ReadPixelsBuffer<'a, GLContext> {
         });
 
         if let Some(pack) = &resource.pack {
-            set_pack(gl.as_ref(), pack);
+            set_pack(gl, pack);
         }
 
         unsafe {
@@ -420,17 +412,15 @@ impl<'a, GLContext: HasContext> Default for CreateCopyTexSubImage<'a, GLContext>
 }
 
 pub struct CopyTexSubImage<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateCopyTexSubImage<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> CopyTexSubImage<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateCopyTexSubImage<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateCopyTexSubImage<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -556,17 +546,15 @@ impl<'a, GLContext: HasContext> Default for CreateCopyBufferSubData<'a, GLContex
 }
 
 pub struct CopyBufferSubData<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateCopyBufferSubData<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> CopyBufferSubData<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateCopyBufferSubData<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateCopyBufferSubData<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -632,17 +620,15 @@ impl<'a, GLContext: HasContext> Default for CreateGetBufferSubData<'a, GLContext
 }
 
 pub struct GetBufferSubData<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateGetBufferSubData<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> GetBufferSubData<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateGetBufferSubData<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateGetBufferSubData<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &mut self.resource;
         let mut cleanup: DisposableStack<'_> = DisposableStack::new();
 
@@ -650,7 +636,7 @@ impl<'a, GLContext: HasContext> GetBufferSubData<'a, GLContext> {
             return Ok(());
         };
 
-        wait_for_prev_commands(gl.as_ref());
+        wait_for_prev_commands(gl);
 
         read_value(buffer, |buffer| {
             unsafe {
@@ -704,17 +690,15 @@ impl<'a, GLContext: HasContext> Default for CreateBufferSubData<'a, GLContext> {
 }
 
 pub struct BufferSubData<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateBufferSubData<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> BufferSubData<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateBufferSubData<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateBufferSubData<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -722,7 +706,7 @@ impl<'a, GLContext: HasContext> BufferSubData<'a, GLContext> {
             return Ok(());
         };
 
-        wait_for_prev_commands(gl.as_ref());
+        wait_for_prev_commands(gl);
 
         read_value(buffer, |buffer| {
             unsafe {
@@ -789,17 +773,15 @@ impl<'a, GLContext: HasContext> Default for CreateTexSubImage<'a, GLContext> {
 }
 
 pub struct TexSubImage<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateTexSubImage<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateTexSubImage<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateTexSubImage<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -811,7 +793,7 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
             return Ok(());
         };
 
-        wait_for_prev_commands(gl.as_ref());
+        wait_for_prev_commands(gl);
 
         read_value(texture, |texture| {
             unsafe {
@@ -842,7 +824,7 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
                             .get(&level.base.internalformat)
                             .ok_or("Invalid texture level internal format, no mapping")?;
 
-                        set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                        set_unpack(gl, level.base.unpack.as_ref());
                         unsafe {
                             gl.tex_sub_image_2d(
                                 GL::TEXTURE_2D,
@@ -870,7 +852,7 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
                             .get(&level.base.internalformat)
                             .ok_or("Invalid texture level internal format, no mapping")?;
 
-                        set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                        set_unpack(gl, level.base.unpack.as_ref());
                         unsafe {
                             gl.tex_sub_image_2d(
                                 face.into(),
@@ -897,7 +879,7 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
                             .get(&level.base.internalformat)
                             .ok_or("Invalid texture level internal format, no mapping")?;
 
-                        set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                        set_unpack(gl, level.base.unpack.as_ref());
                         unsafe {
                             gl.tex_sub_image_3d(
                                 GL::TEXTURE_3D,
@@ -926,7 +908,7 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
                             .get(&level.base.internalformat)
                             .ok_or("Invalid texture level internal format, no mapping")?;
 
-                        set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                        set_unpack(gl, level.base.unpack.as_ref());
                         unsafe {
                             gl.tex_sub_image_3d(
                                 GL::TEXTURE_2D_ARRAY,
@@ -992,17 +974,15 @@ impl<'a, GLContext: HasContext> Default for CreateTexSubImageBuffer<'a, GLContex
 }
 
 pub struct TexSubImageBuffer<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateTexSubImageBuffer<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> TexSubImageBuffer<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateTexSubImageBuffer<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateTexSubImageBuffer<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -1052,7 +1032,7 @@ impl<'a, GLContext: HasContext> TexSubImageBuffer<'a, GLContext> {
                         .get(&level.base.internalformat)
                         .ok_or("Invalid texture level internal format, no mapping")?;
 
-                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                    set_unpack(gl, level.base.unpack.as_ref());
                     unsafe {
                         gl.tex_sub_image_2d(
                             GL::TEXTURE_2D,
@@ -1080,7 +1060,7 @@ impl<'a, GLContext: HasContext> TexSubImageBuffer<'a, GLContext> {
                         .get(&level.base.internalformat)
                         .ok_or("Invalid texture level internal format, no mapping")?;
 
-                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                    set_unpack(gl, level.base.unpack.as_ref());
                     unsafe {
                         gl.tex_sub_image_2d(
                             face.into(),
@@ -1107,7 +1087,7 @@ impl<'a, GLContext: HasContext> TexSubImageBuffer<'a, GLContext> {
                         .get(&level.base.internalformat)
                         .ok_or("Invalid texture level internal format, no mapping")?;
 
-                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                    set_unpack(gl, level.base.unpack.as_ref());
                     unsafe {
                         gl.tex_sub_image_3d(
                             GL::TEXTURE_3D,
@@ -1136,7 +1116,7 @@ impl<'a, GLContext: HasContext> TexSubImageBuffer<'a, GLContext> {
                         .get(&level.base.internalformat)
                         .ok_or("Invalid texture level internal format, no mapping")?;
 
-                    set_unpack(gl.as_ref(), level.base.unpack.as_ref());
+                    set_unpack(gl, level.base.unpack.as_ref());
                     unsafe {
                         gl.tex_sub_image_3d(
                             GL::TEXTURE_2D_ARRAY,
@@ -1191,17 +1171,17 @@ pub enum Copy<'a, GLContext: HasContext> {
 }
 
 impl<'a, GLContext: HasContext> Copy<'a, GLContext> {
-    pub fn run(&mut self) -> Result<(), BoxedError> {
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         match self {
-            Copy::BlitFramebuffer(blit_framebuffer) => blit_framebuffer.run()?,
-            Copy::CopyTexSubImage(copy_tex_sub_image) => copy_tex_sub_image.run()?,
-            Copy::CopyBufferSubData(copy_buffer_sub_data) => copy_buffer_sub_data.run()?,
-            Copy::TexSubImageBuffer(tex_sub_image_buffer) => tex_sub_image_buffer.run()?,
-            Copy::ReadPixelsBuffer(read_pixels_buffer) => read_pixels_buffer.run()?,
-            Copy::ReadPixels(read_pixels) => read_pixels.run()?,
-            Copy::TexSubImage(tex_sub_image) => tex_sub_image.run()?,
-            Copy::GetBufferSubData(get_buffer_sub_data) => get_buffer_sub_data.run()?,
-            Copy::BufferSubData(buffer_sub_data) => buffer_sub_data.run()?,
+            Copy::BlitFramebuffer(blit_framebuffer) => blit_framebuffer.run(gl)?,
+            Copy::CopyTexSubImage(copy_tex_sub_image) => copy_tex_sub_image.run(gl)?,
+            Copy::CopyBufferSubData(copy_buffer_sub_data) => copy_buffer_sub_data.run(gl)?,
+            Copy::TexSubImageBuffer(tex_sub_image_buffer) => tex_sub_image_buffer.run(gl)?,
+            Copy::ReadPixelsBuffer(read_pixels_buffer) => read_pixels_buffer.run(gl)?,
+            Copy::ReadPixels(read_pixels) => read_pixels.run(gl)?,
+            Copy::TexSubImage(tex_sub_image) => tex_sub_image.run(gl)?,
+            Copy::GetBufferSubData(get_buffer_sub_data) => get_buffer_sub_data.run(gl)?,
+            Copy::BufferSubData(buffer_sub_data) => buffer_sub_data.run(gl)?,
         }
 
         Ok(())

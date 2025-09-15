@@ -384,18 +384,15 @@ fn main() -> Result<(), BoxedError> {
             // and use the stencil buffer to accumulate the winding value for each fragment
             // this will be limited to 128 layers tho I doubt this is applicable to any vectors in practice
             // using the stencil buffer means all of the shapes can be drawn at the same time (to the depth buffer)
-            commands.push(Command::Clear(Clear::new(
-                Arc::clone(&gl),
-                CreateClear {
-                    framebuffer: Some(Box::new(framebuffer.clone())),
-                    color_attachments: Some(vec![ClearColor {
-                        draw_buffer: 0,
-                        color: Some(Box::new(vec![0.0, 0.0, 0.0, 1.0])),
-                    }]),
-                    clear_depth_stencil: Some(Box::new((0.0, 128))),
-                    ..Default::default()
-                },
-            )));
+            commands.push(Command::Clear(Clear::new(CreateClear {
+                framebuffer: Some(Box::new(framebuffer.clone())),
+                color_attachments: Some(vec![ClearColor {
+                    draw_buffer: 0,
+                    color: Some(Box::new(vec![0.0, 0.0, 0.0, 1.0])),
+                }]),
+                clear_depth_stencil: Some(Box::new((0.0, 128))),
+                ..Default::default()
+            })));
 
             // draw all of the lines in one command since the number of vertices is fixed for each line
             commands.push(Command::Draw(Box::new(Draw::new(
@@ -705,7 +702,6 @@ fn main() -> Result<(), BoxedError> {
 
             // since we are using a frambuffer for demo purposes we can blit it straight to the default framebuffer
             commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
-                Arc::clone(&gl),
                 CreateBlitFramebuffer {
                     read_framebuffer: Some(Box::new(framebuffer.clone())),
                     read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
@@ -727,7 +723,7 @@ fn main() -> Result<(), BoxedError> {
             ))));
 
             // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(Arc::clone(&gl), commands);
+            let rendering_loop = RenderingLoop::new(commands);
 
             Ok(rendering_loop)
         },

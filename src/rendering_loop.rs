@@ -1,30 +1,28 @@
 use crate::{command::Command, utils::BoxedError};
 use glow::HasContext;
-use std::sync::Arc;
 
 pub struct RenderingLoop<'a, GLContext: HasContext> {
     //pub frame_limit: Option<i32>, // TOOD: use it for something
-    gl: Arc<GLContext>,
     pub commands: Vec<Command<'a, GLContext>>,
 }
 
 impl<'a, GLContext: HasContext> RenderingLoop<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, commands: Vec<Command<'a, GLContext>>) -> Self {
-        Self { gl, commands }
+    pub fn new(commands: Vec<Command<'a, GLContext>>) -> Self {
+        Self { commands }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         for command in &mut self.commands {
-            command.run()?;
+            command.run(gl)?;
         }
 
         // TODO: add a limit to defer running the commands based on the frame limit
         unsafe {
-            self.gl.flush();
+            gl.flush();
         }
-        unsafe {
-            self.gl.finish();
-        }
+        //unsafe {
+        //    gl.finish();
+        //}
 
         Ok(())
     }

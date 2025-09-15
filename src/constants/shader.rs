@@ -2,27 +2,27 @@ use glow as GL;
 use std::{collections::HashSet, sync::LazyLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TransformFeedbackBufferMode {
+pub enum ShaderTransformFeedbackBufferMode {
     InterleavedAttribs,
     #[default]
     SeparateAttribs,
 }
 
-impl From<TransformFeedbackBufferMode> for u32 {
-    fn from(value: TransformFeedbackBufferMode) -> Self {
+impl From<ShaderTransformFeedbackBufferMode> for u32 {
+    fn from(value: ShaderTransformFeedbackBufferMode) -> Self {
         match value {
-            TransformFeedbackBufferMode::InterleavedAttribs => GL::INTERLEAVED_ATTRIBS,
-            TransformFeedbackBufferMode::SeparateAttribs => GL::SEPARATE_ATTRIBS,
+            ShaderTransformFeedbackBufferMode::InterleavedAttribs => GL::INTERLEAVED_ATTRIBS,
+            ShaderTransformFeedbackBufferMode::SeparateAttribs => GL::SEPARATE_ATTRIBS,
         }
     }
 }
 
-impl From<u32> for TransformFeedbackBufferMode {
+impl From<u32> for ShaderTransformFeedbackBufferMode {
     fn from(value: u32) -> Self {
         match value {
-            GL::INTERLEAVED_ATTRIBS => TransformFeedbackBufferMode::InterleavedAttribs,
-            GL::SEPARATE_ATTRIBS => TransformFeedbackBufferMode::SeparateAttribs,
-            _ => TransformFeedbackBufferMode::InterleavedAttribs,
+            GL::INTERLEAVED_ATTRIBS => ShaderTransformFeedbackBufferMode::InterleavedAttribs,
+            GL::SEPARATE_ATTRIBS => ShaderTransformFeedbackBufferMode::SeparateAttribs,
+            _ => ShaderTransformFeedbackBufferMode::InterleavedAttribs,
         }
     }
 }

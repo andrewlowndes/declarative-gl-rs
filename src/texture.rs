@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use crate::{
     CloneField, ReadField, clone_value,
     constants::{
@@ -10,6 +8,7 @@ use crate::{
     utils::{BoxedError, DisposableStack, Unpack, read_value, set_unpack},
 };
 use glow::{self as GL, HasContext, PixelUnpackData};
+use std::sync::Arc;
 
 pub enum TextureSource<'a> {
     LocalArray(ReadField<'a, LocalArray>),

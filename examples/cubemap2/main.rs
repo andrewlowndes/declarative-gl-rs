@@ -743,7 +743,7 @@ fn main() -> Result<(), BoxedError> {
                             (
                                 "iChannel0".to_string(),
                                 UniformBinding::Sampler(UniformSampler {
-                                    sampler: Sampler {
+                                    sampler: CreateSampler {
                                         min_filter: SamplerMinFilter::Nearest,
                                         mag_filter: SamplerMagFilter::Nearest,
                                         wrap_r: SamplerWrap::ClampToEdge,
@@ -835,7 +835,7 @@ fn main() -> Result<(), BoxedError> {
                         (
                             "iChannel0".to_string(),
                             UniformBinding::Sampler(UniformSampler {
-                                sampler: Sampler {
+                                sampler: CreateSampler {
                                     min_filter: SamplerMinFilter::Nearest,
                                     mag_filter: SamplerMagFilter::Nearest,
                                     wrap_r: SamplerWrap::ClampToEdge,
@@ -866,7 +866,6 @@ fn main() -> Result<(), BoxedError> {
             )?)));
 
             commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
-                Arc::clone(&gl),
                 CreateBlitFramebuffer {
                     read_framebuffer: Some(Box::new(framebuffer.clone())),
                     read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
@@ -887,7 +886,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             ))));
 
-            let rendering_loop = RenderingLoop::new(Arc::clone(&gl), commands);
+            let rendering_loop = RenderingLoop::new(commands);
 
             Ok(rendering_loop)
         },

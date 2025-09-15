@@ -134,59 +134,56 @@ fn main() -> Result<(), BoxedError> {
             )?;
 
             // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(
+            let rendering_loop = RenderingLoop::new(vec![Command::Draw(Box::new(Draw::new(
                 Arc::clone(&gl),
-                vec![Command::Draw(Box::new(Draw::new(
-                    Arc::clone(&gl),
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(shader)),
-                        uniforms: HashMap::from([
-                            (
-                                "iResolution".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&i_resolution))),
-                                }),
-                            ),
-                            (
-                                "iMouse".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&i_mouse))),
-                                }),
-                            ),
-                            (
-                                "iChannel0".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(texture)),
-                                    sampler: Sampler {
-                                        min_filter: SamplerMinFilter::LinearMipmapLinear,
-                                        mag_filter: SamplerMagFilter::Nearest,
-                                        wrap_r: SamplerWrap::Repeat,
-                                        wrap_s: SamplerWrap::Repeat,
-                                        wrap_t: SamplerWrap::Repeat,
-                                        ..Default::default()
-                                    },
-                                }),
-                            ),
-                        ]),
-                        rasterize: Some(DrawRasterize {
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: true,
-                                ..Default::default()
-                            }]),
+                CreateDraw {
+                    mode: DrawMode::Triangles,
+                    count: 3,
+                    program: Some(Box::new(shader)),
+                    uniforms: HashMap::from([
+                        (
+                            "iResolution".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: Some(Box::new(Arc::clone(&i_resolution))),
+                            }),
+                        ),
+                        (
+                            "iMouse".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: Some(Box::new(Arc::clone(&i_mouse))),
+                            }),
+                        ),
+                        (
+                            "iChannel0".to_string(),
+                            UniformBinding::Sampler(UniformSampler {
+                                value: Some(Box::new(texture)),
+                                sampler: CreateSampler {
+                                    min_filter: SamplerMinFilter::LinearMipmapLinear,
+                                    mag_filter: SamplerMagFilter::Nearest,
+                                    wrap_r: SamplerWrap::Repeat,
+                                    wrap_s: SamplerWrap::Repeat,
+                                    wrap_t: SamplerWrap::Repeat,
+                                    ..Default::default()
+                                },
+                            }),
+                        ),
+                    ]),
+                    rasterize: Some(DrawRasterize {
+                        viewport: Viewport {
+                            x: Some(Box::new(0)),
+                            y: Some(Box::new(0)),
+                            width: Some(Box::new(window_width.clone())),
+                            height: Some(Box::new(window_height.clone())),
+                        },
+                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                            draw: true,
                             ..Default::default()
-                        }),
+                        }]),
                         ..Default::default()
-                    },
-                )?))],
-            );
+                    }),
+                    ..Default::default()
+                },
+            )?))]);
 
             Ok(rendering_loop)
         },

@@ -1,21 +1,23 @@
 use crate::{
-    CloneField, ReadField, WriteField,
     buffer::Buffer,
-    clone_value,
     constants::{
         ActiveUniformType, AttributeBindingFloatType, AttributeBindingIntType,
         AttributeBindingUintType, BlendEquation, BlendFactor, ColorAttachmentName, CullFaceMode,
         DRAW_BUFFERS, DepthFunc, DrawBuffer, DrawMode, DrawTransformFeedbackMode, ElementType,
-        FrontFace, SAMPLER_MIPMAP_MIN_FILTERS, SamplerCompareFunc, SamplerCompareMode,
-        SamplerMagFilter, SamplerMinFilter, SamplerWrap, StencilFunc, StencilOp, TEXTURE_UNITS,
-        TransformFeedbackBufferMode, UNIFORM_SAMPLER_TYPES,
+        FrontFace, SAMPLER_MIPMAP_MIN_FILTERS, ShaderTransformFeedbackBufferMode, StencilFunc,
+        StencilOp, TEXTURE_UNITS, UNIFORM_SAMPLER_TYPES,
     },
     framebuffer::Framebuffer,
     local_array::LocalArray,
+    sampler::{CreateSampler, Sampler},
     shader::Shader,
     texture::{Texture, TextureType},
-    utils::{BoxedError, DisposableStack, read_value},
-    write_value, zeros,
+    transform_feedback::TransformFeedback,
+    utils::{
+        BoxedError, CloneField, DisposableStack, ReadField, WriteField, clone_value, read_value,
+        write_value, zeros,
+    },
+    vertex_array::VertexArray,
 };
 use glow::{self as GL, HasContext};
 use std::{collections::HashMap, sync::Arc};
@@ -118,7 +120,7 @@ pub struct UniformMatrix<'a> {
 }
 
 pub struct UniformSampler<'a, GLContext: HasContext> {
-    pub sampler: Sampler,
+    pub sampler: CreateSampler,
     pub value: ReadField<'a, Texture<'a, GLContext>>,
 }
 
@@ -222,20 +224,6 @@ impl<'a, GLContext: HasContext> Default for TransformFeedbackVaryingsBinding<'a,
             size: Default::default(),
         }
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Sampler {
-    pub compare_func: Option<SamplerCompareFunc>,
-    pub compare_mode: Option<SamplerCompareMode>,
-    pub mag_filter: SamplerMagFilter,
-    pub min_filter: SamplerMinFilter,
-    pub max_lod: Option<f32>,
-    pub min_lod: Option<f32>,
-    pub wrap_r: SamplerWrap,
-    pub wrap_s: SamplerWrap,
-    pub wrap_t: SamplerWrap,
-    pub max_anisotropy: Option<f32>,
 }
 
 pub struct Element<'a, GLContext: HasContext> {
@@ -349,12 +337,10 @@ impl<'a, GLContext: HasContext> Default for CreateDraw<'a, GLContext> {
 }
 
 pub struct Draw<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
-
-    // these depends heavily on the program so we will rebuild them whenever the program is changed
-    pub samplers: HashMap<String, GLContext::Sampler>,
-    pub vertex_array_object: GLContext::VertexArray, // groups all of the attributes so we can just do one call at runtime
-    pub transform_feedback: Option<GLContext::TransformFeedback>,
+    // these depend heavily on the program so we will rebuild them whenever the program is changed
+    samplers: HashMap<String, Sampler<GLContext>>,
+    vertex_array_object: VertexArray<GLContext>, // groups all of the attributes so we can just do one call at runtime
+    transform_feedback: Option<TransformFeedback<GLContext>>,
 
     pub resource: CreateDraw<'a, GLContext>,
 }
@@ -366,14 +352,14 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
     ) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
-        let mut samplers = HashMap::<String, GLContext::Sampler>::new();
+        let mut samplers = HashMap::<String, Sampler<GLContext>>::new();
 
-        let mut transform_feedback: Option<GLContext::TransformFeedback> = None;
+        let mut transform_feedback: Option<TransformFeedback<GLContext>> = None;
 
-        let vertex_array_object = unsafe { gl.create_vertex_array()? };
+        let vertex_array_object = VertexArray::new(Arc::clone(&gl))?;
 
         unsafe {
-            gl.bind_vertex_array(Some(vertex_array_object));
+            gl.bind_vertex_array(Some(vertex_array_object.vertex_array));
         }
 
         cleanup.defer(|| {
@@ -407,42 +393,6 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             ))?
                         };
 
-                        let sampler = unsafe { gl.create_sampler()? };
-
-                        // TODO: only effective with multiple levels (mipmaps)
-                        if let Some(max_lod) = &sampler_resource.sampler.max_lod {
-                            unsafe {
-                                gl.sampler_parameter_f32(sampler, GL::TEXTURE_MAX_LOD, *max_lod);
-                            }
-                        }
-
-                        if let Some(min_lod) = &sampler_resource.sampler.min_lod {
-                            unsafe {
-                                gl.sampler_parameter_f32(sampler, GL::TEXTURE_MIN_LOD, *min_lod);
-                            }
-                        }
-
-                        // TODO: compare functions only have effect with depth textures
-                        if let Some(compare_func) = sampler_resource.sampler.compare_func {
-                            unsafe {
-                                gl.sampler_parameter_i32(
-                                    sampler,
-                                    GL::TEXTURE_COMPARE_FUNC,
-                                    u32::from(compare_func) as i32,
-                                );
-                            }
-                        }
-
-                        if let Some(compare_mode) = sampler_resource.sampler.compare_mode {
-                            unsafe {
-                                gl.sampler_parameter_i32(
-                                    sampler,
-                                    GL::TEXTURE_COMPARE_MODE,
-                                    u32::from(compare_mode) as i32,
-                                );
-                            }
-                        }
-
                         // if the minFilter requires a mipmap and one is not specified then error
                         if SAMPLER_MIPMAP_MIN_FILTERS.contains(&sampler_resource.sampler.min_filter)
                             && let Some(texture) = &sampler_resource.value
@@ -475,62 +425,24 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                             })?;
                         }
 
-                        unsafe {
-                            gl.sampler_parameter_i32(
-                                sampler,
-                                GL::TEXTURE_MAG_FILTER,
-                                u32::from(sampler_resource.sampler.mag_filter) as i32,
-                            );
-                        }
-                        unsafe {
-                            gl.sampler_parameter_i32(
-                                sampler,
-                                GL::TEXTURE_MIN_FILTER,
-                                u32::from(sampler_resource.sampler.min_filter) as i32,
-                            );
-                        }
-                        unsafe {
-                            gl.sampler_parameter_i32(
-                                sampler,
-                                GL::TEXTURE_WRAP_R,
-                                u32::from(sampler_resource.sampler.wrap_r) as i32,
-                            );
-                        }
-                        unsafe {
-                            gl.sampler_parameter_i32(
-                                sampler,
-                                GL::TEXTURE_WRAP_S,
-                                u32::from(sampler_resource.sampler.wrap_s) as i32,
-                            );
-                        }
-                        unsafe {
-                            gl.sampler_parameter_i32(
-                                sampler,
-                                GL::TEXTURE_WRAP_T,
-                                u32::from(sampler_resource.sampler.wrap_t) as i32,
-                            );
-                        }
-
-                        if let Some(max_anisotropy) = sampler_resource.sampler.max_anisotropy {
-                            unsafe {
-                                gl.sampler_parameter_f32(
-                                    sampler,
-                                    GL::TEXTURE_MAX_ANISOTROPY_EXT,
-                                    max_anisotropy,
-                                );
-                            }
-                        }
+                        let sampler =
+                            Sampler::new(Arc::clone(&gl), sampler_resource.sampler.clone())?;
 
                         samplers.insert(name.to_string(), sampler);
                     }
                 }
 
                 if !program.active_transform_feedback.is_empty() {
-                    transform_feedback = unsafe { Some(gl.create_transform_feedback()?) };
+                    let transform_feedback_obj = TransformFeedback::new(Arc::clone(&gl))?;
 
                     unsafe {
-                        gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, transform_feedback)
+                        gl.bind_transform_feedback(
+                            GL::TRANSFORM_FEEDBACK,
+                            Some(transform_feedback_obj.transform_feedback),
+                        );
                     };
+
+                    transform_feedback = Some(transform_feedback_obj);
 
                     cleanup.defer(|| unsafe {
                         gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, None);
@@ -549,7 +461,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                     // since there are small limits on separate using interleaved is probably more useful
                     // for interleaved we just allocate one buffer
                     if program_transform_feedback.buffer_mode
-                        == TransformFeedbackBufferMode::SeparateAttribs
+                        == ShaderTransformFeedbackBufferMode::SeparateAttribs
                     {
                         let DrawTransformFeedbackVaryings::Separate(varyings_bindings) =
                             &transform_feedback_resource.varyings
@@ -716,7 +628,6 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         }
 
         Ok(Self {
-            gl: Arc::clone(&gl),
             vertex_array_object,
             samplers,
             transform_feedback,
@@ -724,8 +635,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         })
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &mut self.resource;
         let mut cleanup = DisposableStack::new();
 
@@ -1064,7 +974,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             }
 
             unsafe {
-                gl.bind_vertex_array(Some(self.vertex_array_object));
+                gl.bind_vertex_array(Some(self.vertex_array_object.vertex_array));
             }
 
             cleanup.defer(|| unsafe {
@@ -1803,7 +1713,7 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                         };
 
                         unsafe {
-                            gl.bind_sampler(texture_number, Some(*sampler));
+                            gl.bind_sampler(texture_number, Some(sampler.sampler));
                         }
 
                         cleanup.defer(move || unsafe {
@@ -1856,11 +1766,15 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             Ok(())
         })?;
 
-        if let (Some(transform_feedback), Some(tf_resource)) =
-            (self.transform_feedback, &resource.transform_feedback)
-        {
+        if let (Some(transform_feedback), Some(tf_resource)) = (
+            &self.transform_feedback,
+            resource.transform_feedback.as_ref(),
+        ) {
             unsafe {
-                gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, Some(transform_feedback));
+                gl.bind_transform_feedback(
+                    GL::TRANSFORM_FEEDBACK,
+                    Some(transform_feedback.transform_feedback),
+                );
             }
             unsafe {
                 gl.begin_transform_feedback(tf_resource.mode.into());
@@ -1903,27 +1817,5 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         }
 
         Ok(())
-    }
-}
-
-impl<'a, GLContext: HasContext> Drop for Draw<'a, GLContext> {
-    fn drop(&mut self) {
-        let Self {
-            gl,
-            samplers,
-            vertex_array_object,
-            transform_feedback,
-            ..
-        } = self;
-
-        for (_, sampler) in samplers.drain() {
-            unsafe { gl.delete_sampler(sampler) };
-        }
-
-        unsafe { gl.delete_vertex_array(*vertex_array_object) };
-
-        if let Some(transform_feedback) = transform_feedback {
-            unsafe { gl.delete_transform_feedback(*transform_feedback) };
-        }
     }
 }

@@ -53,8 +53,8 @@ fn main() -> Result<(), BoxedError> {
                     "#
                         .to_string(),
                     },
-                    transform_feedback: Some(TransformFeedback {
-                        buffer_mode: TransformFeedbackBufferMode::SeparateAttribs,
+                    transform_feedback: Some(ShaderTransformFeedback {
+                        buffer_mode: ShaderTransformFeedbackBufferMode::SeparateAttribs,
                         varyings: vec!["samples".to_string()],
                     }),
                     ..Default::default()
@@ -76,47 +76,41 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?);
 
-            let mut rendering_loop = RenderingLoop::new(
-                Arc::clone(&gl),
-                vec![
-                    Command::Draw(Box::new(Draw::new(
-                        Arc::clone(&gl),
-                        CreateDraw {
-                            mode: DrawMode::Points,
-                            count: NUM_ITEMS as u32,
-                            program: Some(Box::new(shader)),
-                            uniforms: HashMap::from([(
-                                "frame_start".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(frame_start_uniform.clone())),
-                                }),
-                            )]),
-                            transform_feedback: Some(DrawTransformFeedback {
-                                mode: DrawTransformFeedbackMode::Points,
-                                varyings: DrawTransformFeedbackVaryings::Separate(HashMap::from([
-                                    (
-                                        "samples".to_string(),
-                                        TransformFeedbackVaryingsBinding {
-                                            buffer: Some(Box::new(samples_buffer.clone())),
-                                            size: RESULT_BUFFER_SIZE as isize,
-                                            ..Default::default()
-                                        },
-                                    ),
-                                ])),
+            let mut rendering_loop = RenderingLoop::new(vec![
+                Command::Draw(Box::new(Draw::new(
+                    Arc::clone(&gl),
+                    CreateDraw {
+                        mode: DrawMode::Points,
+                        count: NUM_ITEMS as u32,
+                        program: Some(Box::new(shader)),
+                        uniforms: HashMap::from([(
+                            "frame_start".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: Some(Box::new(frame_start_uniform.clone())),
                             }),
-                            ..Default::default()
-                        },
-                    )?)),
-                    Command::Copy(Copy::GetBufferSubData(GetBufferSubData::new(
-                        Arc::clone(&gl),
-                        CreateGetBufferSubData {
-                            buffer: Some(Box::new(samples_buffer)),
-                            dst_data: Some(Box::new(samples_data.clone())),
-                            ..Default::default()
-                        },
-                    ))),
-                ],
-            );
+                        )]),
+                        transform_feedback: Some(DrawTransformFeedback {
+                            mode: DrawTransformFeedbackMode::Points,
+                            varyings: DrawTransformFeedbackVaryings::Separate(HashMap::from([(
+                                "samples".to_string(),
+                                TransformFeedbackVaryingsBinding {
+                                    buffer: Some(Box::new(samples_buffer.clone())),
+                                    size: RESULT_BUFFER_SIZE as isize,
+                                    ..Default::default()
+                                },
+                            )])),
+                        }),
+                        ..Default::default()
+                    },
+                )?)),
+                Command::Copy(Copy::GetBufferSubData(GetBufferSubData::new(
+                    CreateGetBufferSubData {
+                        buffer: Some(Box::new(samples_buffer)),
+                        dst_data: Some(Box::new(samples_data.clone())),
+                        ..Default::default()
+                    },
+                ))),
+            ]);
 
             // we can control rendering of the rendering loop by manually running inside of another thread
             let render_samples = Arc::new(RwLock::new([0.0f32; RESULT_ITEMS]));
@@ -218,7 +212,7 @@ fn main() -> Result<(), BoxedError> {
             while let Ok(new_frame_number) = render_receiver.recv() {
                 frame_start_uniform.write().unwrap().as_mut_int32().unwrap()[0] = new_frame_number;
 
-                rendering_loop.run().unwrap();
+                rendering_loop.run(&gl).unwrap();
 
                 // transform and write the samples to the shared buffer
                 render_samples_copy
@@ -227,7 +221,7 @@ fn main() -> Result<(), BoxedError> {
                     .copy_from_slice(samples_data.read().unwrap().as_float32().unwrap());
             }
 
-            Ok(RenderingLoop::new(gl, vec![]))
+            Ok(RenderingLoop::new(vec![]))
         },
         |_| Ok(()),
     )?;

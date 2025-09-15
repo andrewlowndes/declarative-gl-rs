@@ -5,7 +5,6 @@ use crate::{
     write_value,
 };
 use glow::{self as GL, HasContext};
-use std::sync::Arc;
 
 #[derive(Default)]
 pub struct ClearColor<'a> {
@@ -34,17 +33,15 @@ impl<'a, GLContext: HasContext> Default for CreateClear<'a, GLContext> {
 }
 
 pub struct Clear<'a, GLContext: HasContext> {
-    gl: Arc<GLContext>,
     pub resource: CreateClear<'a, GLContext>,
 }
 
 impl<'a, GLContext: HasContext> Clear<'a, GLContext> {
-    pub fn new(gl: Arc<GLContext>, resource: CreateClear<'a, GLContext>) -> Self {
-        Self { gl, resource }
+    pub fn new(resource: CreateClear<'a, GLContext>) -> Self {
+        Self { resource }
     }
 
-    pub fn run(&mut self) -> Result<(), BoxedError> {
-        let gl = &self.gl;
+    pub fn run(&mut self, gl: &GLContext) -> Result<(), BoxedError> {
         let resource = &mut self.resource;
         let mut cleanup = DisposableStack::new();
 

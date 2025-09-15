@@ -231,7 +231,7 @@ impl<'a> ApplicationHandler for Example<'a> {
 
                 // just step through the rendering loop resource (which runs the commands)
                 self.rendering_loop
-                    .run()
+                    .run(&self.gl)
                     .inspect_err(|err| {
                         dbg!(err);
                     })
