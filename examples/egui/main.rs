@@ -3,13 +3,11 @@
 use declarative_gl::*;
 use eframe::{egui, egui_glow, glow};
 use egui::{Label, PaintCallbackInfo, Response, Widget};
-use std::{
-    collections::HashMap,
-    sync::{Arc, RwLock},
-};
+use parking_lot::Mutex;
+use std::{collections::HashMap, sync::Arc};
 
 struct App {
-    example: Arc<RwLock<Example>>,
+    example: Arc<Mutex<Example>>,
 }
 
 impl App {
@@ -23,7 +21,7 @@ impl App {
         let example = Example::new(gl)?;
 
         Ok(Self {
-            example: Arc::new(RwLock::new(example)),
+            example: Arc::new(Mutex::new(example)),
         })
     }
 
@@ -34,10 +32,11 @@ impl App {
         // Clone locals so we can move them into the paint callback:
         let example = self.example.clone();
 
+        // using callbacks is not something we can do really since in wasm the gl structures are not Send!
         let callback = egui::PaintCallback {
             rect,
-            callback: std::sync::Arc::new(egui_glow::CallbackFn::new(move |info, _painter| {
-                let mut writer = example.write().unwrap();
+            callback: Arc::new(egui_glow::CallbackFn::new(move |info, _painter| {
+                let mut writer = example.lock();
                 writer.paint(info, response.clone());
             })),
         };
@@ -65,30 +64,30 @@ impl eframe::App for App {
 
 struct Example {
     gl: Arc<glow::Context>,
-    angle: Arc<RwLock<LocalArray>>,
-    viewport_x: Arc<RwLock<i32>>,
-    viewport_y: Arc<RwLock<i32>>,
-    viewport_width: Arc<RwLock<u32>>,
-    viewport_height: Arc<RwLock<u32>>,
-    clip_x: Arc<RwLock<i32>>,
-    clip_y: Arc<RwLock<i32>>,
-    clip_width: Arc<RwLock<u32>>,
-    clip_height: Arc<RwLock<u32>>,
+    angle: Arc<Mutex<LocalArray>>,
+    viewport_x: Arc<Mutex<i32>>,
+    viewport_y: Arc<Mutex<i32>>,
+    viewport_width: Arc<Mutex<u32>>,
+    viewport_height: Arc<Mutex<u32>>,
+    clip_x: Arc<Mutex<i32>>,
+    clip_y: Arc<Mutex<i32>>,
+    clip_width: Arc<Mutex<u32>>,
+    clip_height: Arc<Mutex<u32>>,
 
     rendering_loop: RenderingLoop<'static, glow::Context>,
 }
 
 impl Example {
     fn new(gl: Arc<glow::Context>) -> Result<Self, BoxedError> {
-        let angle = Arc::new(RwLock::new(LocalArray::Float32(vec![0.0])));
-        let viewport_x = Arc::new(RwLock::new(0_i32));
-        let viewport_y = Arc::new(RwLock::new(0_i32));
-        let viewport_width = Arc::new(RwLock::new(0_u32));
-        let viewport_height = Arc::new(RwLock::new(0_u32));
-        let clip_x = Arc::new(RwLock::new(0_i32));
-        let clip_y = Arc::new(RwLock::new(0_i32));
-        let clip_width = Arc::new(RwLock::new(0_u32));
-        let clip_height = Arc::new(RwLock::new(0_u32));
+        let angle = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0])));
+        let viewport_x = Arc::new(Mutex::new(0_i32));
+        let viewport_y = Arc::new(Mutex::new(0_i32));
+        let viewport_width = Arc::new(Mutex::new(0_u32));
+        let viewport_height = Arc::new(Mutex::new(0_u32));
+        let clip_x = Arc::new(Mutex::new(0_i32));
+        let clip_y = Arc::new(Mutex::new(0_i32));
+        let clip_width = Arc::new(Mutex::new(0_u32));
+        let clip_height = Arc::new(Mutex::new(0_u32));
 
         let shader = Shader::new(
             Arc::clone(&gl),
@@ -199,7 +198,7 @@ impl Example {
 
     fn paint(&mut self, info: PaintCallbackInfo, response: Response) {
         {
-            let mut angle = self.angle.write().unwrap();
+            let mut angle = self.angle.lock();
             let angle_val = angle.as_mut_float32().unwrap();
             angle_val[0] += response.drag_motion().x * 0.01;
 
@@ -214,23 +213,24 @@ impl Example {
             let height_px = bottom_px - top_px;
             let from_bottom_px = info.screen_size_px[1] as i32 - height_px - top_px;
 
-            *self.viewport_x.write().unwrap() = left_px;
-            *self.viewport_y.write().unwrap() = from_bottom_px;
-            *self.viewport_width.write().unwrap() = width_px as u32;
-            *self.viewport_height.write().unwrap() = height_px as u32;
+            *self.viewport_x.lock() = left_px;
+            *self.viewport_y.lock() = from_bottom_px;
+            *self.viewport_width.lock() = width_px as u32;
+            *self.viewport_height.lock() = height_px as u32;
 
             let clip_size = info.clip_rect_in_pixels();
 
-            *self.clip_x.write().unwrap() = clip_size.left_px;
-            *self.clip_y.write().unwrap() = clip_size.from_bottom_px;
-            *self.clip_width.write().unwrap() = clip_size.width_px as u32;
-            *self.clip_height.write().unwrap() = clip_size.height_px as u32;
+            *self.clip_x.lock() = clip_size.left_px;
+            *self.clip_y.lock() = clip_size.from_bottom_px;
+            *self.clip_width.lock() = clip_size.width_px as u32;
+            *self.clip_height.lock() = clip_size.height_px as u32;
         }
 
         self.rendering_loop.run(&self.gl).ok();
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([350.0, 380.0]),

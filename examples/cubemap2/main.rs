@@ -1,28 +1,26 @@
 use declarative_gl::*;
-use std::{
-    collections::HashMap,
-    sync::{Arc, RwLock},
-};
+use parking_lot::Mutex;
+use std::{collections::HashMap, sync::Arc};
 
 fn main() -> Result<(), BoxedError> {
-    let window_width = Arc::new(RwLock::new(0));
-    let window_height = Arc::new(RwLock::new(0));
+    let window_width = Arc::new(Mutex::new(0));
+    let window_height = Arc::new(Mutex::new(0));
 
     let window_width_update = Arc::clone(&window_width);
     let window_height_update = Arc::clone(&window_height);
 
-    let i_resolution = Arc::new(RwLock::new(LocalArray::Float32(vec![0.0, 0.0])));
+    let i_resolution = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0])));
 
-    let i_frame = Arc::new(RwLock::new(LocalArray::Int32(vec![-1])));
+    let i_frame = Arc::new(Mutex::new(LocalArray::Int32(vec![-1])));
 
     example(
         |ExampleContext {
              gl, window_size, ..
          }| {
-            *window_width.write().unwrap() = window_size.0;
-            *window_height.write().unwrap() = window_size.1;
+            *window_width.lock() = window_size.0;
+            *window_height.lock() = window_size.1;
 
-            let framebuffer = Arc::new(RwLock::new(Framebuffer::new(
+            let framebuffer = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
@@ -298,7 +296,7 @@ fn main() -> Result<(), BoxedError> {
             let texture_height = Box::new(1024);
 
             // since the cubemap shader can be self-referencial we double the textures and framebuffers
-            let cubemap_framebuffer_texture1 = Arc::new(RwLock::new(Texture::new(
+            let cubemap_framebuffer_texture1 = Arc::new(Mutex::new(Texture::new(
                 Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::TextureCubeMap(TextureCubeMap {
@@ -373,7 +371,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_texture2 = Arc::new(RwLock::new(Texture::new(
+            let cubemap_framebuffer_texture2 = Arc::new(Mutex::new(Texture::new(
                 Arc::clone(&gl),
                 CreateTexture {
                     ty: TextureType::TextureCubeMap(TextureCubeMap {
@@ -449,7 +447,7 @@ fn main() -> Result<(), BoxedError> {
             )?));
 
             // note: swapping textures after creating buffers has not affect on the attachment already specified
-            let cubemap_framebuffer_positive_x1 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_positive_x1 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -464,7 +462,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_negative_x1 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_negative_x1 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -479,7 +477,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_positive_y1 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_positive_y1 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -494,7 +492,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_negative_y1 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_negative_y1 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -509,7 +507,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_positive_z1 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_positive_z1 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -524,7 +522,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_negative_z1 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_negative_z1 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -539,7 +537,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_positive_x2 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_positive_x2 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -554,7 +552,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_negative_x2 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_negative_x2 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -569,7 +567,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_positive_y2 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_positive_y2 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -584,7 +582,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_negative_y2 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_negative_y2 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -599,7 +597,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_positive_z2 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_positive_z2 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -614,7 +612,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?));
 
-            let cubemap_framebuffer_negative_z2 = Arc::new(RwLock::new(Framebuffer::new(
+            let cubemap_framebuffer_negative_z2 = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -891,17 +889,17 @@ fn main() -> Result<(), BoxedError> {
             Ok(rendering_loop)
         },
         |ExampleContext { window_size, .. }| {
-            *window_width_update.write().unwrap() = window_size.0;
-            *window_height_update.write().unwrap() = window_size.1;
+            *window_width_update.lock() = window_size.0;
+            *window_height_update.lock() = window_size.1;
 
-            let mut i_resolution_raw = i_resolution.write().unwrap();
+            let mut i_resolution_raw = i_resolution.lock();
             let i_resolution_value = i_resolution_raw
                 .as_mut_float32()
                 .ok_or("iResolution should be a float")?;
             i_resolution_value[0] = window_size.0 as f32;
             i_resolution_value[1] = window_size.1 as f32;
 
-            let mut i_frame_raw = i_frame.write().unwrap();
+            let mut i_frame_raw = i_frame.lock();
             let i_frame_value = i_frame_raw
                 .as_mut_int32()
                 .ok_or("iFrame should be an int")?;

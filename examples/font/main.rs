@@ -1,14 +1,12 @@
 use declarative_gl::*;
-use std::{
-    collections::HashMap,
-    sync::{Arc, RwLock},
-};
+use parking_lot::Mutex;
+use std::{collections::HashMap, sync::Arc};
 
 fn main() -> Result<(), BoxedError> {
-    let i_resolution = Arc::new(RwLock::new(LocalArray::Float32(vec![0.0, 0.0])));
+    let i_resolution = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0])));
 
-    let window_width = Arc::new(RwLock::new(0));
-    let window_height = Arc::new(RwLock::new(0));
+    let window_width = Arc::new(Mutex::new(0));
+    let window_height = Arc::new(Mutex::new(0));
 
     let window_width_update = Arc::clone(&window_width);
     let window_height_update = Arc::clone(&window_height);
@@ -17,10 +15,10 @@ fn main() -> Result<(), BoxedError> {
         |ExampleContext {
              gl, window_size, ..
          }| {
-            *window_width.write().unwrap() = window_size.0;
-            *window_height.write().unwrap() = window_size.1;
+            *window_width.lock() = window_size.0;
+            *window_height.lock() = window_size.1;
 
-            let framebuffer = Arc::new(RwLock::new(Framebuffer::new(
+            let framebuffer = Arc::new(Mutex::new(Framebuffer::new(
                 Arc::clone(&gl),
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
@@ -728,10 +726,10 @@ fn main() -> Result<(), BoxedError> {
             Ok(rendering_loop)
         },
         |ExampleContext { window_size, .. }| {
-            *window_width_update.write().unwrap() = window_size.0;
-            *window_height_update.write().unwrap() = window_size.1;
+            *window_width_update.lock() = window_size.0;
+            *window_height_update.lock() = window_size.1;
 
-            let mut i_resolution_raw = i_resolution.write().unwrap();
+            let mut i_resolution_raw = i_resolution.lock();
             let i_resolution_value = i_resolution_raw
                 .as_mut_float32()
                 .ok_or("iResolution should be a float")?;

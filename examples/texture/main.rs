@@ -1,29 +1,26 @@
 use declarative_gl::*;
 use image::ImageReader;
-use std::{
-    collections::HashMap,
-    path::Path,
-    sync::{Arc, RwLock},
-};
+use parking_lot::Mutex;
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 fn main() -> Result<(), BoxedError> {
-    let i_resolution = Arc::new(RwLock::new(LocalArray::Float32(vec![0.0, 0.0])));
-    let i_mouse = Arc::new(RwLock::new(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0])));
+    let i_resolution = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0])));
+    let i_mouse = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0])));
 
-    let window_width = Arc::new(RwLock::new(0));
-    let window_height = Arc::new(RwLock::new(0));
+    let window_width = Arc::new(Mutex::new(0));
+    let window_height = Arc::new(Mutex::new(0));
 
     let window_width_update = Arc::clone(&window_width);
     let window_height_update = Arc::clone(&window_height);
 
-    let mouse_previously_down = RwLock::new(false);
+    let mouse_previously_down = Mutex::new(false);
 
     example(
         |ExampleContext {
              gl, window_size, ..
          }| {
-            *window_width.write().unwrap() = window_size.0;
-            *window_height.write().unwrap() = window_size.1;
+            *window_width.lock() = window_size.0;
+            *window_height.lock() = window_size.1;
 
             let shader = Shader::new(Arc::clone(&gl), CreateShader {
             vertex_shader: ShaderStage {
@@ -193,10 +190,10 @@ fn main() -> Result<(), BoxedError> {
              mouse_down,
              ..
          }| {
-            *window_width_update.write().unwrap() = window_size.0;
-            *window_height_update.write().unwrap() = window_size.1;
+            *window_width_update.lock() = window_size.0;
+            *window_height_update.lock() = window_size.1;
 
-            let mut i_resolution_raw = i_resolution.write().unwrap();
+            let mut i_resolution_raw = i_resolution.lock();
             let i_resolution_value = i_resolution_raw
                 .as_mut_float32()
                 .ok_or("iResolution should be a float")?;
@@ -205,21 +202,21 @@ fn main() -> Result<(), BoxedError> {
 
             // update the iResolution and iMouse based on the latest values
             if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse.write().unwrap();
+                let mut i_mouse_pos_raw = i_mouse.lock();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()
                     .ok_or("iResolution should be a float")?;
                 i_mouse_pos_value[0] = mouse_pos.0 as f32;
                 i_mouse_pos_value[1] = mouse_pos.1 as f32;
 
-                if !*mouse_previously_down.read().unwrap() {
+                if !*mouse_previously_down.lock() {
                     i_mouse_pos_value[2] = mouse_pos.0 as f32;
                     i_mouse_pos_value[3] = mouse_pos.1 as f32;
                 }
 
-                *mouse_previously_down.write().unwrap() = true;
+                *mouse_previously_down.lock() = true;
             } else {
-                *mouse_previously_down.write().unwrap() = false;
+                *mouse_previously_down.lock() = false;
             }
 
             Ok(())

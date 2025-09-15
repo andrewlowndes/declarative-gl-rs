@@ -1,0 +1,30 @@
+[package]
+name = "declarative_gl_wasm"
+version = "0.1.0"
+authors = ["Andrew Lowndes"]
+edition = "2024"
+
+[dependencies]
+egui = "0.32"
+eframe = { version = "0.32", default-features = false, features = [
+    "accesskit",
+    "default_fonts",
+    "glow",
+    "persistence",
+    "wayland",
+    "x11",
+]}
+declarative_gl = { path = "../.." }
+parking_lot = "0.12.4"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = "0.4.50"
+web-sys = "0.3.70"
+
+
+[profile.release]
+opt-level = 2 # fast and small wasm
+
+# Optimize all dependencies even in debug builds:
+[profile.dev.package."*"]
+opt-level = 2

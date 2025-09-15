@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use declarative_gl::*;
-use std::sync::{Arc, RwLock};
+use parking_lot::Mutex;
 
 fn main() -> Result<(), BoxedError> {
-    let window_width = Arc::new(RwLock::new(0));
-    let window_height = Arc::new(RwLock::new(0));
+    let window_width = Arc::new(Mutex::new(0));
+    let window_height = Arc::new(Mutex::new(0));
 
     let window_width_update = Arc::clone(&window_width);
     let window_height_update = Arc::clone(&window_height);
@@ -12,8 +14,8 @@ fn main() -> Result<(), BoxedError> {
         |ExampleContext {
              gl, window_size, ..
          }| {
-            *window_width.write().unwrap() = window_size.0;
-            *window_height.write().unwrap() = window_size.1;
+            *window_width.lock() = window_size.0;
+            *window_height.lock() = window_size.1;
 
             let shader = Shader::new(
                 Arc::clone(&gl),
@@ -80,8 +82,8 @@ fn main() -> Result<(), BoxedError> {
             Ok(rendering_loop)
         },
         |ExampleContext { window_size, .. }| {
-            *window_width_update.write().unwrap() = window_size.0;
-            *window_height_update.write().unwrap() = window_size.1;
+            *window_width_update.lock() = window_size.0;
+            *window_height_update.lock() = window_size.1;
 
             Ok(())
         },

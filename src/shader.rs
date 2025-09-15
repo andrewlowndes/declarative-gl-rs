@@ -83,6 +83,8 @@ impl<GLContext: HasContext> Shader<GLContext> {
             "#version 410\n"
         };
 
+        // TODO: add polyfills for the packHalf2x16/packSnorm2x16/unpackHalf2x16/unpackSnorm2x16 functions added in 420 and available in webgl if present in the source code
+
         let vertex_shader = unsafe { gl.create_shader(GL::VERTEX_SHADER)? };
 
         unsafe {

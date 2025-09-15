@@ -1,8 +1,9 @@
 use glow::{self as GL, HasContext};
+use parking_lot::Mutex;
 use std::{
     fmt::Debug,
     ops::{Deref, DerefMut},
-    sync::{Arc, RwLock},
+    sync::Arc,
 };
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -178,11 +179,11 @@ impl<T> ReadValue<T> for Arc<T> {
     }
 }
 
-impl<T> ReadValue<T> for Arc<RwLock<T>> {
+impl<T> ReadValue<T> for Arc<Mutex<T>> {
     type Error = BoxedError;
 
     fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
-        let val = self.read().unwrap();
+        let val = self.lock();
         func(&val)?;
         Ok(())
     }
@@ -217,11 +218,11 @@ impl<T> WriteValue<T> for &mut T {
 }
 */
 
-impl<T> WriteValue<T> for Arc<RwLock<T>> {
+impl<T> WriteValue<T> for Arc<Mutex<T>> {
     type Error = BoxedError;
 
     fn write_value<'f>(&mut self, mut func: WriteValueCallback<'f, T>) -> Result<(), Self::Error> {
-        let mut val = self.write().unwrap();
+        let mut val = self.lock();
         func(&mut val)?;
         Ok(())
     }
@@ -288,12 +289,12 @@ where
 }
 */
 
-impl<T> CloneValue<T> for Arc<RwLock<T>>
+impl<T> CloneValue<T> for Arc<Mutex<T>>
 where
     T: Clone,
 {
     fn clone_value(&self) -> T {
-        self.read().unwrap().clone()
+        self.lock().clone()
     }
 }
 

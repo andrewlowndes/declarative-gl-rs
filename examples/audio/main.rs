@@ -3,11 +3,9 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use declarative_gl::*;
-use std::{collections::HashMap, thread};
-use std::{
-    sync::{Arc, RwLock, mpsc},
-    time::Duration,
-};
+use parking_lot::Mutex;
+use std::{collections::HashMap, sync::Arc, thread};
+use std::{sync::mpsc, time::Duration};
 
 fn main() -> Result<(), BoxedError> {
     const SAMPLE_RATE: SampleRate = SampleRate(44100);
@@ -61,9 +59,9 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let frame_start_uniform = Arc::new(RwLock::new(LocalArray::Int32(vec![0])));
+            let frame_start_uniform = Arc::new(Mutex::new(LocalArray::Int32(vec![0])));
 
-            let samples_data = Arc::new(RwLock::new(LocalArray::Float32(zeros::<f32>(
+            let samples_data = Arc::new(Mutex::new(LocalArray::Float32(zeros::<f32>(
                 RESULT_ITEMS as u32,
             ))));
 
@@ -113,7 +111,7 @@ fn main() -> Result<(), BoxedError> {
             ]);
 
             // we can control rendering of the rendering loop by manually running inside of another thread
-            let render_samples = Arc::new(RwLock::new([0.0f32; RESULT_ITEMS]));
+            let render_samples = Arc::new(Mutex::new([0.0f32; RESULT_ITEMS]));
 
             let (render_sender, render_receiver) = mpsc::channel::<i32>();
 
@@ -175,7 +173,7 @@ fn main() -> Result<(), BoxedError> {
                         },
                         move |data: &mut [f32], _info| {
                             // all this callback should do is pass the data from the last render and trigger the next render
-                            let last_render_values = render_samples_copy.read().unwrap();
+                            let last_render_values = render_samples_copy.lock();
 
                             data.copy_from_slice(&last_render_values[..data.len()]);
 
@@ -210,15 +208,14 @@ fn main() -> Result<(), BoxedError> {
             //let mut samples_local = [0u8; RESULT_BUFFER_SIZE];
 
             while let Ok(new_frame_number) = render_receiver.recv() {
-                frame_start_uniform.write().unwrap().as_mut_int32().unwrap()[0] = new_frame_number;
+                frame_start_uniform.lock().as_mut_int32().unwrap()[0] = new_frame_number;
 
                 rendering_loop.run(&gl).unwrap();
 
                 // transform and write the samples to the shared buffer
                 render_samples_copy
-                    .write()
-                    .unwrap()
-                    .copy_from_slice(samples_data.read().unwrap().as_float32().unwrap());
+                    .lock()
+                    .copy_from_slice(samples_data.lock().as_float32().unwrap());
             }
 
             Ok(RenderingLoop::new(vec![]))

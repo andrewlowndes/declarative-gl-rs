@@ -1,5 +1,6 @@
-use glow::{self as GL, HasContext};
 use std::sync::Arc;
+
+use glow::{self as GL, HasContext};
 
 use crate::{
     BoxedError,
