@@ -2,13 +2,13 @@ mod clear;
 mod copy;
 mod draw;
 mod generate_mipmap;
-mod swap;
+//mod swap;
 
 pub use clear::*;
 pub use copy::*;
 pub use draw::*;
 pub use generate_mipmap::*;
-pub use swap::*;
+//pub use swap::*;
 
 use crate::utils::BoxedError;
 use glow::HasContext;
@@ -19,7 +19,7 @@ pub enum Command<'a, GLContext: HasContext> {
     Draw(Box<Draw<'a, GLContext>>),
     Copy(Copy<'a, GLContext>),
     GenerateMipmap(GenerateMipmap<'a, GLContext>),
-    Swap(Swap<'a, GLContext>),
+    //Swap(Swap<'a, GLContext>),
 }
 
 impl<'a, GLContext: HasContext> Command<'a, GLContext> {
@@ -29,7 +29,7 @@ impl<'a, GLContext: HasContext> Command<'a, GLContext> {
             Command::Draw(draw) => draw.run(gl)?,
             Command::Copy(copy) => copy.run(gl)?,
             Command::GenerateMipmap(generate_mipmap) => generate_mipmap.run(gl)?,
-            Command::Swap(swap) => swap.run(gl)?,
+            //Command::Swap(swap) => swap.run(gl)?,
         }
 
         Ok(())
@@ -40,8 +40,8 @@ impl<'a, GLContext: HasContext> Command<'a, GLContext> {
             Command::Draw(draw) => draw.delete(gl),
             Command::Clear(_)
             | Command::Copy(_)
-            | Command::GenerateMipmap(_)
-            | Command::Swap(_) => {}
+            //| Command::Swap(_)
+            | Command::GenerateMipmap(_) => {}
         }
     }
 }

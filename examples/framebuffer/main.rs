@@ -952,13 +952,13 @@ fn main() -> Result<(), BoxedError> {
             )?;
 
             // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(vec![
+            let first = vec![
                 Command::Draw(Box::new(Draw::new(
                     gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: 3,
-                        program: Some(Box::new(buffer_a_program)),
+                        program: Some(Box::new(buffer_a_program.clone())),
                         uniforms: HashMap::from([
                             (
                                 "iResolution".to_string(),
@@ -1030,20 +1030,12 @@ fn main() -> Result<(), BoxedError> {
                         ..Default::default()
                     },
                 )?)),
-                Command::Swap(Swap::Texture(SwapResource {
-                    first: Some(Box::new(buffer_a_framebuffer_texture_1.clone())),
-                    second: Some(Box::new(buffer_a_framebuffer_texture_2.clone())),
-                })),
-                Command::Swap(Swap::Framebuffer(SwapResource {
-                    first: Some(Box::new(buffer_a_framebuffer_1.clone())),
-                    second: Some(Box::new(buffer_a_framebuffer_2.clone())),
-                })),
                 Command::Draw(Box::new(Draw::new(
                     gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
                         count: 3,
-                        program: Some(Box::new(buffer_b_program)),
+                        program: Some(Box::new(buffer_b_program.clone())),
                         uniforms: HashMap::from([
                             (
                                 "iResolution".to_string(),
@@ -1072,7 +1064,7 @@ fn main() -> Result<(), BoxedError> {
                             (
                                 "iChannel0".to_string(),
                                 UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(buffer_a_framebuffer_texture_2.clone())),
+                                    value: Some(Box::new(buffer_a_framebuffer_texture_1.clone())),
                                     sampler: CreateSampler {
                                         min_filter: SamplerMinFilter::Nearest,
                                         mag_filter: SamplerMagFilter::Nearest,
@@ -1115,14 +1107,233 @@ fn main() -> Result<(), BoxedError> {
                         ..Default::default()
                     },
                 )?)),
-                Command::Swap(Swap::Texture(SwapResource {
-                    first: Some(Box::new(buffer_b_framebuffer_texture_1.clone())),
-                    second: Some(Box::new(buffer_b_framebuffer_texture_2.clone())),
-                })),
-                Command::Swap(Swap::Framebuffer(SwapResource {
-                    first: Some(Box::new(buffer_b_framebuffer_1.clone())),
-                    second: Some(Box::new(buffer_b_framebuffer_2.clone())),
-                })),
+                Command::Draw(Box::new(Draw::new(
+                    gl,
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: 3,
+                        program: Some(Box::new(image_program.clone())),
+                        uniforms: HashMap::from([
+                            (
+                                "iResolution".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                }),
+                            ),
+                            (
+                                "iMouse".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_mouse))),
+                                }),
+                            ),
+                            (
+                                "iTime".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_time))),
+                                }),
+                            ),
+                            (
+                                "iChannel0".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    value: Some(Box::new(texture.clone())),
+                                    sampler: CreateSampler {
+                                        min_filter: SamplerMinFilter::Linear,
+                                        mag_filter: SamplerMagFilter::Linear,
+                                        wrap_r: SamplerWrap::Repeat,
+                                        wrap_s: SamplerWrap::Repeat,
+                                        wrap_t: SamplerWrap::Repeat,
+                                        ..Default::default()
+                                    },
+                                }),
+                            ),
+                            (
+                                "iChannel1".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    value: Some(Box::new(buffer_b_framebuffer_texture_1.clone())),
+                                    sampler: CreateSampler {
+                                        min_filter: SamplerMinFilter::Nearest,
+                                        mag_filter: SamplerMagFilter::Nearest,
+                                        wrap_r: SamplerWrap::Repeat,
+                                        wrap_s: SamplerWrap::Repeat,
+                                        wrap_t: SamplerWrap::Repeat,
+                                        ..Default::default()
+                                    },
+                                }),
+                            ),
+                        ]),
+                        rasterize: Some(DrawRasterize {
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
+                                width: Some(Box::new(window_width.clone())),
+                                height: Some(Box::new(window_height.clone())),
+                            },
+                            draw_buffers: Some(vec![FramebufferDrawBuffer {
+                                draw: true,
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )?)),
+            ];
+
+            let second = vec![
+                Command::Draw(Box::new(Draw::new(
+                    gl,
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: 3,
+                        program: Some(Box::new(buffer_a_program)),
+                        uniforms: HashMap::from([
+                            (
+                                "iResolution".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                }),
+                            ),
+                            (
+                                "iMouse".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_mouse))),
+                                }),
+                            ),
+                            (
+                                "iTime".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_time))),
+                                }),
+                            ),
+                            (
+                                "iFrame".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_frame))),
+                                }),
+                            ),
+                            (
+                                "iChannel0".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    value: Some(Box::new(texture.clone())),
+                                    sampler: CreateSampler {
+                                        min_filter: SamplerMinFilter::Linear,
+                                        mag_filter: SamplerMagFilter::Linear,
+                                        wrap_r: SamplerWrap::Repeat,
+                                        wrap_s: SamplerWrap::Repeat,
+                                        wrap_t: SamplerWrap::Repeat,
+                                        ..Default::default()
+                                    },
+                                }),
+                            ),
+                            (
+                                "iChannel1".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    value: Some(Box::new(buffer_a_framebuffer_texture_1)),
+                                    sampler: CreateSampler {
+                                        min_filter: SamplerMinFilter::Linear,
+                                        mag_filter: SamplerMagFilter::Linear,
+                                        wrap_r: SamplerWrap::Repeat,
+                                        wrap_s: SamplerWrap::Repeat,
+                                        wrap_t: SamplerWrap::Repeat,
+                                        ..Default::default()
+                                    },
+                                }),
+                            ),
+                        ]),
+                        rasterize: Some(DrawRasterize {
+                            framebuffer: Some(Box::new(buffer_a_framebuffer_2)),
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
+                                width: Some(Box::new(window_width.clone())),
+                                height: Some(Box::new(window_height.clone())),
+                            },
+                            draw_buffers: Some(vec![FramebufferDrawBuffer {
+                                draw: true,
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )?)),
+                Command::Draw(Box::new(Draw::new(
+                    gl,
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: 3,
+                        program: Some(Box::new(buffer_b_program)),
+                        uniforms: HashMap::from([
+                            (
+                                "iResolution".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                }),
+                            ),
+                            (
+                                "iMouse".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_mouse))),
+                                }),
+                            ),
+                            (
+                                "iTime".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_time))),
+                                }),
+                            ),
+                            (
+                                "iFrame".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(Arc::clone(&i_frame))),
+                                }),
+                            ),
+                            (
+                                "iChannel0".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    value: Some(Box::new(buffer_a_framebuffer_texture_2)),
+                                    sampler: CreateSampler {
+                                        min_filter: SamplerMinFilter::Nearest,
+                                        mag_filter: SamplerMagFilter::Nearest,
+                                        wrap_r: SamplerWrap::Repeat,
+                                        wrap_s: SamplerWrap::Repeat,
+                                        wrap_t: SamplerWrap::Repeat,
+                                        ..Default::default()
+                                    },
+                                }),
+                            ),
+                            (
+                                "iChannel1".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    value: Some(Box::new(buffer_b_framebuffer_texture_1)),
+                                    sampler: CreateSampler {
+                                        min_filter: SamplerMinFilter::Nearest,
+                                        mag_filter: SamplerMagFilter::Nearest,
+                                        wrap_r: SamplerWrap::Repeat,
+                                        wrap_s: SamplerWrap::Repeat,
+                                        wrap_t: SamplerWrap::Repeat,
+                                        ..Default::default()
+                                    },
+                                }),
+                            ),
+                        ]),
+                        rasterize: Some(DrawRasterize {
+                            framebuffer: Some(Box::new(buffer_b_framebuffer_2)),
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
+                                width: Some(Box::new(window_width.clone())),
+                                height: Some(Box::new(window_height.clone())),
+                            },
+                            draw_buffers: Some(vec![FramebufferDrawBuffer {
+                                draw: true,
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )?)),
                 Command::Draw(Box::new(Draw::new(
                     gl,
                     CreateDraw {
@@ -1193,7 +1404,9 @@ fn main() -> Result<(), BoxedError> {
                         ..Default::default()
                     },
                 )?)),
-            ]);
+            ];
+
+            let rendering_loop = RenderingLoop::new_double(first, second);
 
             Ok((rendering_loop, resources))
         },

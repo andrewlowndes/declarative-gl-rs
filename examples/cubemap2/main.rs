@@ -640,7 +640,7 @@ fn main() -> Result<(), BoxedError> {
             let right_bottom_front = vec![1.0, -1.0, -1.0];
             let right_bottom_back = vec![1.0, -1.0, 1.0];
 
-            let positive_x_points = LocalArray::Float32(
+            let positive_x_points = Arc::new(LocalArray::Float32(
                 [
                     right_top_back.clone(),
                     right_top_front.clone(),
@@ -648,9 +648,9 @@ fn main() -> Result<(), BoxedError> {
                     right_bottom_front.clone(),
                 ]
                 .concat(),
-            );
+            ));
 
-            let negative_x_points = LocalArray::Float32(
+            let negative_x_points = Arc::new(LocalArray::Float32(
                 [
                     left_top_front.clone(),
                     left_top_back.clone(),
@@ -658,9 +658,9 @@ fn main() -> Result<(), BoxedError> {
                     left_bottom_back.clone(),
                 ]
                 .concat(),
-            );
+            ));
 
-            let positive_y_points = LocalArray::Float32(
+            let positive_y_points = Arc::new(LocalArray::Float32(
                 [
                     left_top_front.clone(),
                     right_top_front.clone(),
@@ -668,9 +668,9 @@ fn main() -> Result<(), BoxedError> {
                     right_top_back.clone(),
                 ]
                 .concat(),
-            );
+            ));
 
-            let negative_y_points = LocalArray::Float32(
+            let negative_y_points = Arc::new(LocalArray::Float32(
                 [
                     left_bottom_back.clone(),
                     right_bottom_back.clone(),
@@ -678,9 +678,9 @@ fn main() -> Result<(), BoxedError> {
                     right_bottom_front.clone(),
                 ]
                 .concat(),
-            );
+            ));
 
-            let positive_z_points = LocalArray::Float32(
+            let positive_z_points = Arc::new(LocalArray::Float32(
                 [
                     left_top_back.clone(),
                     right_top_back.clone(),
@@ -688,9 +688,9 @@ fn main() -> Result<(), BoxedError> {
                     right_bottom_back.clone(),
                 ]
                 .concat(),
-            );
+            ));
 
-            let negative_z_points = LocalArray::Float32(
+            let negative_z_points = Arc::new(LocalArray::Float32(
                 [
                     right_top_front.clone(),
                     left_top_front.clone(),
@@ -698,21 +698,39 @@ fn main() -> Result<(), BoxedError> {
                     left_bottom_front.clone(),
                 ]
                 .concat(),
-            );
+            ));
 
-            let mut commands = vec![];
+            let mut first_commands = vec![];
 
             let cubemap_draws = [
-                (positive_x_points, cubemap_framebuffer_positive_x1.clone()),
-                (negative_x_points, cubemap_framebuffer_negative_x1.clone()),
-                (positive_y_points, cubemap_framebuffer_positive_y1.clone()),
-                (negative_y_points, cubemap_framebuffer_negative_y1.clone()),
-                (positive_z_points, cubemap_framebuffer_positive_z1.clone()),
-                (negative_z_points, cubemap_framebuffer_negative_z1.clone()),
+                (
+                    positive_x_points.clone(),
+                    cubemap_framebuffer_positive_x1.clone(),
+                ),
+                (
+                    negative_x_points.clone(),
+                    cubemap_framebuffer_negative_x1.clone(),
+                ),
+                (
+                    positive_y_points.clone(),
+                    cubemap_framebuffer_positive_y1.clone(),
+                ),
+                (
+                    negative_y_points.clone(),
+                    cubemap_framebuffer_negative_y1.clone(),
+                ),
+                (
+                    positive_z_points.clone(),
+                    cubemap_framebuffer_positive_z1.clone(),
+                ),
+                (
+                    negative_z_points.clone(),
+                    cubemap_framebuffer_negative_z1.clone(),
+                ),
             ];
 
             for (corners, framebuffer) in cubemap_draws {
-                commands.push(Command::Draw(Box::new(Draw::new(
+                first_commands.push(Command::Draw(Box::new(Draw::new(
                     gl,
                     CreateDraw {
                         mode: DrawMode::Triangles,
@@ -771,46 +789,151 @@ fn main() -> Result<(), BoxedError> {
                 )?)));
             }
 
-            commands.push(Command::Swap(Swap::Texture(SwapResource {
-                first: Some(Box::new(cubemap_framebuffer_texture1.clone())),
-                second: Some(Box::new(cubemap_framebuffer_texture2.clone())),
-            })));
+            first_commands.push(Command::Draw(Box::new(Draw::new(
+                gl,
+                CreateDraw {
+                    mode: DrawMode::Triangles,
+                    count: 3,
+                    program: Some(Box::new(image_program.clone())),
+                    uniforms: HashMap::from([
+                        (
+                            "iResolution".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: Some(Box::new(i_resolution.clone())),
+                            }),
+                        ),
+                        (
+                            "iFrame".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: Some(Box::new(i_frame.clone())),
+                            }),
+                        ),
+                        (
+                            "iChannel0".to_string(),
+                            UniformBinding::Sampler(UniformSampler {
+                                sampler: CreateSampler {
+                                    min_filter: SamplerMinFilter::Nearest,
+                                    mag_filter: SamplerMagFilter::Nearest,
+                                    wrap_r: SamplerWrap::ClampToEdge,
+                                    wrap_s: SamplerWrap::ClampToEdge,
+                                    wrap_t: SamplerWrap::ClampToEdge,
+                                    ..Default::default()
+                                },
+                                value: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                            }),
+                        ),
+                    ]),
+                    rasterize: Some(DrawRasterize {
+                        framebuffer: Some(Box::new(framebuffer.clone())),
+                        viewport: Viewport {
+                            x: Some(Box::new(0)),
+                            y: Some(Box::new(0)),
+                            width: Some(Box::new(window_width.clone())),
+                            height: Some(Box::new(window_height.clone())),
+                        },
+                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        }]),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )?)));
 
-            let swap_cubemap_buffers = [
-                (
-                    cubemap_framebuffer_positive_x1,
-                    cubemap_framebuffer_positive_x2,
-                ),
-                (
-                    cubemap_framebuffer_negative_x1,
-                    cubemap_framebuffer_negative_x2,
-                ),
-                (
-                    cubemap_framebuffer_positive_y1,
-                    cubemap_framebuffer_positive_y2,
-                ),
-                (
-                    cubemap_framebuffer_negative_y1,
-                    cubemap_framebuffer_negative_y2,
-                ),
-                (
-                    cubemap_framebuffer_positive_z1,
-                    cubemap_framebuffer_positive_z2,
-                ),
-                (
-                    cubemap_framebuffer_negative_z1,
-                    cubemap_framebuffer_negative_z2,
-                ),
+            first_commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
+                CreateBlitFramebuffer {
+                    read_framebuffer: Some(Box::new(framebuffer.clone())),
+                    read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+                    draw_buffers: vec![DrawBuffer::Back],
+                    src_x0: Some(Box::new(0)),
+                    src_y0: Some(Box::new(0)),
+                    src_x1: Some(Box::new(window_width.clone())),
+                    src_y1: Some(Box::new(window_height.clone())),
+                    dst_x0: Some(Box::new(0)),
+                    dst_y0: Some(Box::new(0)),
+                    dst_x1: Some(Box::new(window_width.clone())),
+                    dst_y1: Some(Box::new(window_height.clone())),
+                    color: true,
+                    depth: false,
+                    stencil: false,
+                    filter: BlitFramebufferFilter::Nearest,
+                    ..Default::default()
+                },
+            ))));
+
+            let mut second_commands = vec![];
+
+            let cubemap_draws = [
+                (positive_x_points, cubemap_framebuffer_positive_x2.clone()),
+                (negative_x_points, cubemap_framebuffer_negative_x2.clone()),
+                (positive_y_points, cubemap_framebuffer_positive_y2.clone()),
+                (negative_y_points, cubemap_framebuffer_negative_y2.clone()),
+                (positive_z_points, cubemap_framebuffer_positive_z2.clone()),
+                (negative_z_points, cubemap_framebuffer_negative_z2.clone()),
             ];
 
-            for (first, second) in swap_cubemap_buffers {
-                commands.push(Command::Swap(Swap::Framebuffer(SwapResource {
-                    first: Some(Box::new(first)),
-                    second: Some(Box::new(second)),
-                })));
+            for (corners, framebuffer) in cubemap_draws {
+                second_commands.push(Command::Draw(Box::new(Draw::new(
+                    gl,
+                    CreateDraw {
+                        mode: DrawMode::Triangles,
+                        count: 3,
+                        program: Some(Box::new(cubemap_program.clone())),
+                        uniforms: HashMap::from([
+                            (
+                                "iResolution".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(tex_resolution.clone())),
+                                }),
+                            ),
+                            (
+                                "iFrame".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(i_frame.clone())),
+                                }),
+                            ),
+                            (
+                                "corners".to_string(),
+                                UniformBinding::LocalArray(UniformLocalArray {
+                                    value: Some(Box::new(corners)),
+                                }),
+                            ),
+                            (
+                                "iChannel0".to_string(),
+                                UniformBinding::Sampler(UniformSampler {
+                                    sampler: CreateSampler {
+                                        min_filter: SamplerMinFilter::Nearest,
+                                        mag_filter: SamplerMagFilter::Nearest,
+                                        wrap_r: SamplerWrap::ClampToEdge,
+                                        wrap_s: SamplerWrap::ClampToEdge,
+                                        wrap_t: SamplerWrap::ClampToEdge,
+                                        ..Default::default()
+                                    },
+                                    value: Some(Box::new(cubemap_framebuffer_texture1.clone())),
+                                }),
+                            ),
+                        ]),
+                        rasterize: Some(DrawRasterize {
+                            framebuffer: Some(Box::new(framebuffer)),
+                            viewport: Viewport {
+                                x: Some(Box::new(0)),
+                                y: Some(Box::new(0)),
+                                width: Some(texture_width.clone()),
+                                height: Some(texture_height.clone()),
+                            },
+                            draw_buffers: Some(vec![FramebufferDrawBuffer {
+                                draw: true,
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )?)));
             }
 
-            commands.push(Command::Draw(Box::new(Draw::new(
+            second_commands.push(Command::Draw(Box::new(Draw::new(
                 gl,
                 CreateDraw {
                     mode: DrawMode::Triangles,
@@ -862,7 +985,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?)));
 
-            commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
+            second_commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
                 CreateBlitFramebuffer {
                     read_framebuffer: Some(Box::new(framebuffer.clone())),
                     read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
@@ -883,7 +1006,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             ))));
 
-            let rendering_loop = RenderingLoop::new(commands);
+            let rendering_loop = RenderingLoop::new_double(first_commands, second_commands);
 
             Ok((rendering_loop, resources))
         },
