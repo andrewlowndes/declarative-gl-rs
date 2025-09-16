@@ -1,16 +1,19 @@
 use crate::{
-    CloneField, ReadField, Resource, clone_value,
+    LocalArray,
     constants::{
         MipmapHint, TEXTURE_FORMAT_MAPPING, TextureCubeMapFace, TextureDataType, TextureFormat,
         TextureInternalFormat,
     },
-    local_array::LocalArray,
-    utils::{BoxedError, DisposableStack, Unpack, read_value, set_unpack},
+    resource::Resource,
+    utils::{
+        BoxedError, CloneField, DisposableStack, DynamicField, Unpack, clone_value, read_value,
+        set_unpack,
+    },
 };
 use glow::{self as GL, HasContext, PixelUnpackData};
 
 pub enum TextureSource<'a> {
-    LocalArray(ReadField<'a, LocalArray>),
+    LocalArray(DynamicField<'a, LocalArray>),
     //Image(TexImageSource),
     TypedArray(Vec<u8>),
 }

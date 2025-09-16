@@ -142,44 +142,30 @@ pub type BoxedError = Box<dyn std::error::Error + Send + Sync>;
 // Some generic traits for synchronously borrowing and mutably borrowing values
 // to be used in boxed struct properties to abstract away the implementation
 pub type ReadValueCallback<'a, T> = Box<dyn (FnMut(&T) -> Result<(), BoxedError>) + 'a>;
+pub type WriteValueCallback<'a, T> = Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) + 'a>;
 
-pub trait ReadValue<T> {
+pub trait DynamicValue<T> {
     type Error;
 
     // to erase the intermediate types and just deal with references we need to pass in functions so guards can be used properly
     // need to use dyn Fn so the trait is dyn-compatible
+    fn write_value<'f>(&mut self, func: WriteValueCallback<'f, T>) -> Result<(), Self::Error>;
     fn read_value<'f>(&self, func: ReadValueCallback<'f, T>) -> Result<(), Self::Error>;
 }
 
 // literals can be used directly
-impl<T> ReadValue<T> for T {
+impl<T> DynamicValue<T> for T {
     type Error = BoxedError;
 
+    fn write_value<'f>(&mut self, mut func: WriteValueCallback<'f, T>) -> Result<(), Self::Error> {
+        func(self)
+    }
     fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
         func(self)
     }
 }
 
-/*
-impl<T> ReadValue<T> for &T {
-    type Error = BoxedError;
-
-    fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
-        func(self)
-    }
-}
-*/
-
-impl<T> ReadValue<T> for Arc<T> {
-    type Error = BoxedError;
-
-    fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
-        func(self)?;
-        Ok(())
-    }
-}
-
-impl<T> ReadValue<T> for Arc<Mutex<T>> {
+impl<T> DynamicValue<T> for Arc<Mutex<T>> {
     type Error = BoxedError;
 
     fn read_value<'f>(&self, mut func: ReadValueCallback<'f, T>) -> Result<(), Self::Error> {
@@ -187,39 +173,6 @@ impl<T> ReadValue<T> for Arc<Mutex<T>> {
         func(&val)?;
         Ok(())
     }
-}
-
-pub type WriteValueCallback<'a, T> = Box<dyn (FnMut(&mut T) -> Result<(), BoxedError>) + 'a>;
-
-pub trait WriteValue<T> {
-    type Error;
-
-    // to erase the intermediate types and just deal with references we need to pass in functions so guards can be used properly
-    // need to use dyn Fn so the trait is dyn-compatible
-    fn write_value<'f>(&mut self, func: WriteValueCallback<'f, T>) -> Result<(), Self::Error>;
-}
-
-// literals can be used directly
-impl<T> WriteValue<T> for T {
-    type Error = BoxedError;
-
-    fn write_value<'f>(&mut self, mut func: WriteValueCallback<'f, T>) -> Result<(), Self::Error> {
-        func(self)
-    }
-}
-
-/*
-impl<T> WriteValue<T> for &mut T {
-    type Error = BoxedError;
-
-    fn write_value<'f>(&mut self, mut func: WriteValueCallback<'f, T>) -> Result<(), Self::Error> {
-        func(self)
-    }
-}
-*/
-
-impl<T> WriteValue<T> for Arc<Mutex<T>> {
-    type Error = BoxedError;
 
     fn write_value<'f>(&mut self, mut func: WriteValueCallback<'f, T>) -> Result<(), Self::Error> {
         let mut val = self.lock();
@@ -232,43 +185,6 @@ pub trait CloneValue<T> {
     fn clone_value(&self) -> T;
 }
 
-// rather than implement a generic T, add specific instances covering the std types
-/*
-macro_rules! clone_primitive {
-    ($($name:ty,)*) => {
-        $(
-            impl CloneValue<$name> for $name {
-                fn clone_value(&self) -> Self {
-                    self.clone()
-                }
-            }
-        )*
-    };
-}
-
-clone_primitive!(u8, u16, u32, u64, usize, i8, i16, i32, i64, isize, f32, f64, bool,);
-
-macro_rules! clone_wrap {
-    ($($name:tt,)*) => {
-        $(
-            impl<T> CloneValue<$name<T>> for $name<T> where T: Clone {
-                fn clone_value(&self) -> Self {
-                    self.clone()
-                }
-            }
-        )*
-    };
-}
-
-clone_wrap!(Option, Arc, Rc, RefCell, Vec, HashSet, );
-
-impl<A> CloneValue<(A,)> for (A,) where {
-    fn clone_value(&self) -> (A,) {
-        self.clone()
-    }
-}
-*/
-
 impl<T> CloneValue<T> for T
 where
     T: Clone,
@@ -277,17 +193,6 @@ where
         self.clone()
     }
 }
-
-/*
-impl<T> CloneValue<T> for &T
-where
-    T: Clone,
-{
-    fn clone_value(&self) -> T {
-        (*self).clone()
-    }
-}
-*/
 
 impl<T> CloneValue<T> for Arc<Mutex<T>>
 where
@@ -299,23 +204,23 @@ where
 }
 
 /*
-pub struct MapValue<'a, O, T> where O: Clone {
-    orig_value: O,
-    func: Box<dyn Fn(O) -> T + 'a>
-}
-
-impl<'a, O, T> CloneValue<T> for MapValue<'a, O, T> where O: Clone {
+impl<V, T> CloneValue<T> for V
+where
+    V: DynamicValue<T>,
+    T: Clone,
+{
     fn clone_value(&self) -> T {
-        (self.func)(self.orig_value.clone())
+        let new_value;
+
+        read_value(self, |val: &T| {
+            new_value = val.clone();
+        }).unwrap();
+
+        new_value
     }
-}
-
-pub fn map_value() {
-
 }
 */
 
-/* */
 #[derive(Clone)]
 pub struct CloneFunc<T, F>(pub F)
 where
@@ -330,29 +235,10 @@ where
     }
 }
 
-// helper functions so we can do more
-/*
-pub fn read_value<'f, V, R, T, F, S>(val: &V, func: F) -> Result<S, R::Error> where
-    V: Deref<Target = R>,
-    R: ReadValue<T> + ?Sized,
-    F: (Fn(&T) -> Result<S, R::Error>) + 'f
-{
-    let mut result = MaybeUninit::<S>::uninit();
-
-    let result_mut = &mut result;
-
-    val.deref().read_value(Box::new(move |val| {
-        result_mut.write(func(val)?);
-        Ok(())
-    }));
-
-    Ok(unsafe { result.assume_init() })
-}
-*/
 pub fn read_value<'f, V, R, T, F>(val: &V, func: F) -> Result<(), R::Error>
 where
     V: Deref<Target = R>,
-    R: ReadValue<T> + ?Sized,
+    R: DynamicValue<T> + ?Sized,
     F: (FnMut(&T) -> Result<(), BoxedError>) + 'f,
 {
     val.deref().read_value(Box::new(func))
@@ -361,7 +247,7 @@ where
 pub fn write_value<'f, V, R, T, F>(val: &mut V, func: F) -> Result<(), R::Error>
 where
     V: DerefMut<Target = R>,
-    R: WriteValue<T> + ?Sized,
+    R: DynamicValue<T> + ?Sized,
     F: (FnMut(&mut T) -> Result<(), BoxedError>) + 'f,
 {
     val.deref_mut().write_value(Box::new(func))
@@ -375,12 +261,15 @@ where
     val.deref().clone_value()
 }
 
-pub type ReadField<'a, T> = Option<Box<dyn ReadValue<T, Error = BoxedError> + Send + Sync + 'a>>;
-pub type WriteField<'a, T> = Option<Box<dyn WriteValue<T, Error = BoxedError> + Send + Sync + 'a>>;
+pub fn dynamic<T>(value: T) -> Arc<Mutex<T>> {
+    Arc::new(Mutex::new(value))
+}
+
+pub type DynamicField<'a, T> =
+    Option<Box<dyn DynamicValue<T, Error = BoxedError> + Send + Sync + 'a>>;
 pub type CloneField<'a, T> = Option<Box<dyn CloneValue<T> + Send + Sync + 'a>>;
 
 // creates zeroed array from a dynamic size
-
 pub trait Zeroed {
     type Ty: Clone;
     const ZERO: Self::Ty;

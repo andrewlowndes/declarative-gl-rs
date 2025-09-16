@@ -1,16 +1,15 @@
 use declarative_gl::*;
-use parking_lot::Mutex;
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 fn main() -> Result<(), BoxedError> {
-    let i_resolution = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0])));
+    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
 
-    let window_width = Arc::new(Mutex::new(0));
-    let window_height = Arc::new(Mutex::new(0));
+    let window_width = dynamic(0);
+    let window_height = dynamic(0);
 
-    let i_resolution_update = Arc::clone(&i_resolution);
-    let window_width_update = Arc::clone(&window_width);
-    let window_height_update = Arc::clone(&window_height);
+    let i_resolution_update = i_resolution.clone();
+    let window_width_update = window_width.clone();
+    let window_height_update = window_height.clone();
 
     example(
         move |gl| {
@@ -18,7 +17,7 @@ fn main() -> Result<(), BoxedError> {
 
             let mut resources = Resources::new();
 
-            let framebuffer = resources.new_mut_framebuffer(
+            let framebuffer = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
@@ -56,14 +55,14 @@ fn main() -> Result<(), BoxedError> {
             let lines_array =
                 LocalArray::Float32(lines.iter().flatten().cloned().collect::<Vec<_>>());
 
-            let lines_buffer = Arc::new(Buffer::new(
+            let lines_buffer = resources.new_buffer(
                 gl,
                 CreateBuffer {
                     source: Some(Box::new(lines_array)),
                     usage: BufferUsage::DynamicDraw,
                     ..Default::default()
                 },
-            )?);
+            )?;
 
             let quadratic_curves = [
                 [0.61960, -0.07670, 0.68550, -0.03130, 0.74120, -0.01030],
@@ -371,7 +370,7 @@ fn main() -> Result<(), BoxedError> {
             )?;
 
             let scale = 0.6;
-            let transform = Arc::new(LocalArray::Float32(vec![
+            let transform = dynamic(LocalArray::Float32(vec![
                 scale, 0.0, 0.0, 0.0, 0.0, -scale, 0.0, 0.0, 0.0, 0.0, scale, 0.0, 0.0, 0.0, 0.0,
                 1.0,
             ]));
@@ -487,7 +486,7 @@ fn main() -> Result<(), BoxedError> {
                             (
                                 "iResolution".to_string(),
                                 UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                    value: Some(Box::new(i_resolution.clone())),
                                 }),
                             ),
                             (
@@ -609,7 +608,7 @@ fn main() -> Result<(), BoxedError> {
                         (
                             "iResolution".to_string(),
                             UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(Arc::clone(&i_resolution))),
+                                value: Some(Box::new(i_resolution.clone())),
                             }),
                         ),
                     ]),
@@ -665,7 +664,7 @@ fn main() -> Result<(), BoxedError> {
                             (
                                 "iResolution".to_string(),
                                 UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                    value: Some(Box::new(i_resolution.clone())),
                                 }),
                             ),
                             (

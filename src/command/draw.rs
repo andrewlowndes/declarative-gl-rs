@@ -1,6 +1,5 @@
 use crate::{
-    Resource,
-    buffer::Buffer,
+    LocalArray, Resource,
     constants::{
         ActiveUniformType, AttributeBindingFloatType, AttributeBindingIntType,
         AttributeBindingUintType, BlendEquation, BlendFactor, ColorAttachmentName, CullFaceMode,
@@ -8,17 +7,14 @@ use crate::{
         FrontFace, SAMPLER_MIPMAP_MIN_FILTERS, ShaderTransformFeedbackBufferMode, StencilFunc,
         StencilOp, TEXTURE_UNITS, UNIFORM_SAMPLER_TYPES,
     },
-    framebuffer::Framebuffer,
-    local_array::LocalArray,
-    sampler::{CreateSampler, Sampler},
-    shader::Shader,
-    texture::{Texture, TextureType},
-    transform_feedback::TransformFeedback,
+    resource::{
+        Buffer, CreateSampler, Framebuffer, Sampler, Shader, Texture, TextureType,
+        TransformFeedback, VertexArray,
+    },
     utils::{
-        BoxedError, CloneField, DisposableStack, ReadField, WriteField, clone_value, read_value,
+        BoxedError, CloneField, DisposableStack, DynamicField, clone_value, read_value,
         write_value, zeros,
     },
-    vertex_array::VertexArray,
 };
 use glow::{self as GL, HasContext};
 use std::collections::HashMap;
@@ -107,14 +103,14 @@ pub struct FramebufferDrawBuffer {
 
 #[derive(Default)]
 pub struct UniformLocalArray<'a> {
-    pub value: ReadField<'a, LocalArray>,
+    pub value: DynamicField<'a, LocalArray>,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
 }
 
 #[derive(Default)]
 pub struct UniformMatrix<'a> {
-    pub value: ReadField<'a, LocalArray>,
+    pub value: DynamicField<'a, LocalArray>,
     pub transpose: bool,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
@@ -122,7 +118,7 @@ pub struct UniformMatrix<'a> {
 
 pub struct UniformSampler<'a, GLContext: HasContext> {
     pub sampler: CreateSampler,
-    pub value: WriteField<'a, Texture<'a, GLContext>>,
+    pub value: DynamicField<'a, Texture<'a, GLContext>>,
 }
 
 impl<'a, GLContext: HasContext> Default for UniformSampler<'a, GLContext> {
@@ -172,7 +168,7 @@ impl Default for AttributeBindingData {
 }
 
 pub struct AttributeBinding<'a, GLContext: HasContext> {
-    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
     pub size: u32,
     pub data: AttributeBindingData,
     pub stride: isize,
@@ -196,7 +192,7 @@ impl<'a, GLContext: HasContext> Default for AttributeBinding<'a, GLContext> {
 }
 
 pub struct UniformBlockBinding<'a, GLContext: HasContext> {
-    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
     pub offset: i32,
     pub size: i32,
 }
@@ -212,7 +208,7 @@ impl<'a, GLContext: HasContext> Default for UniformBlockBinding<'a, GLContext> {
 }
 
 pub struct TransformFeedbackVaryingsBinding<'a, GLContext: HasContext> {
-    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
     pub offset: Option<i32>,
     pub size: isize,
 }
@@ -228,7 +224,7 @@ impl<'a, GLContext: HasContext> Default for TransformFeedbackVaryingsBinding<'a,
 }
 
 pub struct Element<'a, GLContext: HasContext> {
-    pub buffer: ReadField<'a, Buffer<'a, GLContext>>,
+    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
     pub ty: ElementType,
     //pub start: Option<u32>,
     //pub end: Option<u32>,
@@ -269,7 +265,7 @@ impl<'a, GLContext: HasContext> Default for DrawTransformFeedback<'a, GLContext>
 }
 
 pub struct DrawRasterize<'a, GLContext: HasContext> {
-    pub framebuffer: WriteField<'a, Framebuffer<'a, GLContext>>,
+    pub framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
     pub draw_buffers: Option<Vec<FramebufferDrawBuffer>>,
 
     pub cull_face: Option<CullFaceMode>,
@@ -310,7 +306,7 @@ pub struct CreateDraw<'a, GLContext: HasContext> {
     pub offset: Option<u32>,
     pub instance_count: Option<u32>, // only applicable where a range is not specified
 
-    pub program: ReadField<'a, Shader<GLContext>>,
+    pub program: DynamicField<'a, Shader<GLContext>>,
     pub uniforms: HashMap<String, UniformBinding<'a, GLContext>>,
     pub uniform_blocks: HashMap<String, UniformBlockBinding<'a, GLContext>>,
     pub transform_feedback: Option<DrawTransformFeedback<'a, GLContext>>,

@@ -1,13 +1,13 @@
 use crate::{
-    ReadField,
+    DynamicField,
     constants::MipmapHint,
-    texture::Texture,
+    resource::Texture,
     utils::{BoxedError, read_value},
 };
 use glow::HasContext;
 
 pub struct CreateGenerateMipmap<'a, GLContext: HasContext> {
-    pub texture: ReadField<'a, Texture<'a, GLContext>>,
+    pub texture: DynamicField<'a, Texture<'a, GLContext>>,
     pub hint: MipmapHint,
 }
 

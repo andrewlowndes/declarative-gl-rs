@@ -1,17 +1,16 @@
 use declarative_gl::*;
-use parking_lot::Mutex;
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 fn main() -> Result<(), BoxedError> {
-    let i_resolution = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0])));
-    let i_frame = Arc::new(Mutex::new(LocalArray::Int32(vec![-1])));
-    let window_width = Arc::new(Mutex::new(0));
-    let window_height = Arc::new(Mutex::new(0));
+    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
+    let i_frame = dynamic(LocalArray::Int32(vec![-1]));
+    let window_width = dynamic(0);
+    let window_height = dynamic(0);
 
-    let window_width_update = Arc::clone(&window_width);
-    let window_height_update = Arc::clone(&window_height);
-    let i_resolution_update = Arc::clone(&i_resolution);
-    let i_frame_update = Arc::clone(&i_frame);
+    let window_width_update = window_width.clone();
+    let window_height_update = window_height.clone();
+    let i_resolution_update = i_resolution.clone();
+    let i_frame_update = i_frame.clone();
 
     example(
         move |gl| {
@@ -19,7 +18,7 @@ fn main() -> Result<(), BoxedError> {
 
             let mut resources = Resources::new();
 
-            let framebuffer = resources.new_mut_framebuffer(
+            let framebuffer = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
@@ -295,7 +294,7 @@ fn main() -> Result<(), BoxedError> {
             let texture_height = Box::new(1024);
 
             // since the cubemap shader can be self-referencial we double the textures and framebuffers
-            let cubemap_framebuffer_texture1 = resources.new_mut_texture(
+            let cubemap_framebuffer_texture1 = resources.new_texture(
                 gl,
                 CreateTexture {
                     ty: TextureType::TextureCubeMap(TextureCubeMap {
@@ -370,7 +369,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_texture2 = resources.new_mut_texture(
+            let cubemap_framebuffer_texture2 = resources.new_texture(
                 gl,
                 CreateTexture {
                     ty: TextureType::TextureCubeMap(TextureCubeMap {
@@ -446,7 +445,7 @@ fn main() -> Result<(), BoxedError> {
             )?;
 
             // note: swapping textures after creating buffers has not affect on the attachment already specified
-            let cubemap_framebuffer_positive_x1 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_positive_x1 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -461,7 +460,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_negative_x1 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_negative_x1 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -476,7 +475,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_positive_y1 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_positive_y1 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -491,7 +490,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_negative_y1 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_negative_y1 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -506,7 +505,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_positive_z1 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_positive_z1 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -521,7 +520,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_negative_z1 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_negative_z1 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -536,7 +535,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_positive_x2 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_positive_x2 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -551,7 +550,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_negative_x2 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_negative_x2 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -566,7 +565,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_positive_y2 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_positive_y2 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -581,7 +580,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_negative_y2 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_negative_y2 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -596,7 +595,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_positive_z2 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_positive_z2 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -611,7 +610,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let cubemap_framebuffer_negative_z2 = resources.new_mut_framebuffer(
+            let cubemap_framebuffer_negative_z2 = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
@@ -626,7 +625,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let tex_resolution = Arc::new(LocalArray::Float32(vec![
+            let tex_resolution = dynamic(LocalArray::Float32(vec![
                 (*texture_width.clone()) as f32,
                 (*texture_height.clone()) as f32,
             ]));
@@ -640,7 +639,7 @@ fn main() -> Result<(), BoxedError> {
             let right_bottom_front = vec![1.0, -1.0, -1.0];
             let right_bottom_back = vec![1.0, -1.0, 1.0];
 
-            let positive_x_points = Arc::new(LocalArray::Float32(
+            let positive_x_points = dynamic(LocalArray::Float32(
                 [
                     right_top_back.clone(),
                     right_top_front.clone(),
@@ -650,7 +649,7 @@ fn main() -> Result<(), BoxedError> {
                 .concat(),
             ));
 
-            let negative_x_points = Arc::new(LocalArray::Float32(
+            let negative_x_points = dynamic(LocalArray::Float32(
                 [
                     left_top_front.clone(),
                     left_top_back.clone(),
@@ -660,7 +659,7 @@ fn main() -> Result<(), BoxedError> {
                 .concat(),
             ));
 
-            let positive_y_points = Arc::new(LocalArray::Float32(
+            let positive_y_points = dynamic(LocalArray::Float32(
                 [
                     left_top_front.clone(),
                     right_top_front.clone(),
@@ -670,7 +669,7 @@ fn main() -> Result<(), BoxedError> {
                 .concat(),
             ));
 
-            let negative_y_points = Arc::new(LocalArray::Float32(
+            let negative_y_points = dynamic(LocalArray::Float32(
                 [
                     left_bottom_back.clone(),
                     right_bottom_back.clone(),
@@ -680,7 +679,7 @@ fn main() -> Result<(), BoxedError> {
                 .concat(),
             ));
 
-            let positive_z_points = Arc::new(LocalArray::Float32(
+            let positive_z_points = dynamic(LocalArray::Float32(
                 [
                     left_top_back.clone(),
                     right_top_back.clone(),
@@ -690,7 +689,7 @@ fn main() -> Result<(), BoxedError> {
                 .concat(),
             ));
 
-            let negative_z_points = Arc::new(LocalArray::Float32(
+            let negative_z_points = dynamic(LocalArray::Float32(
                 [
                     right_top_front.clone(),
                     left_top_front.clone(),

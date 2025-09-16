@@ -1,8 +1,8 @@
 use crate::{
-    ReadField, Resource,
+    LocalArray,
     constants::BufferUsage,
-    local_array::LocalArray,
-    utils::{BoxedError, DisposableStack, read_value},
+    resource::Resource,
+    utils::{BoxedError, DisposableStack, DynamicField, read_value},
 };
 use glow::{self as GL, HasContext};
 
@@ -15,7 +15,7 @@ pub struct BufferSource {
 
 #[derive(Default)]
 pub struct CreateBuffer<'a> {
-    pub source: ReadField<'a, LocalArray>,
+    pub source: DynamicField<'a, LocalArray>,
     pub size: Option<i32>,
     pub usage: BufferUsage,
 }

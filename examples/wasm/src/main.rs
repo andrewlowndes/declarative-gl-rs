@@ -1,206 +1,17 @@
 #![allow(clippy::undocumented_unsafe_blocks)]
 
 use declarative_gl::*;
-use eframe::egui_glow;
-use egui::{PaintCallbackInfo, Response, Widget};
-use egui_glow::glow;
+use eframe::{egui, egui_glow, glow};
+use egui::{Label, PaintCallbackInfo, Response, Widget};
 use parking_lot::Mutex;
 use std::{collections::HashMap, sync::Arc};
 
-/*
-pub struct App {
-    /// Behind an `Arc<Mutex<…>>` so we can pass it to [`egui::PaintCallback`] and paint later.
-    rotating_triangle: Arc<Mutex<RotatingTriangle>>,
-    angle: f32,
+struct App<'a> {
+    example: Arc<Mutex<Example<'static>>>,
+    resources: Resources<'a, glow::Context>,
 }
 
-impl App {
-    pub fn new<'a>(
-        cc: &'a eframe::CreationContext<'a>,
-    ) -> Result<Self, Box<dyn std::error::Error>> {
-        let gl = cc.gl.as_ref().ok_or("Could not find opengl")?;
-
-        Ok(Self {
-            rotating_triangle: Arc::new(Mutex::new(RotatingTriangle::new(gl)?)),
-            angle: 0.0,
-        })
-    }
-}
-
-impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::both()
-                .auto_shrink(false)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.label("The triangle is being painted using ");
-                        ui.hyperlink_to("glow", "https://github.com/grovesNL/glow");
-                        ui.label(" (OpenGL).");
-                    });
-                    ui.label("It's not a very impressive demo, but it shows you can embed 3D inside of egui.");
-
-                    egui::Frame::canvas(ui.style()).show(ui, |ui| {
-                        self.custom_painting(ui);
-                    });
-                    ui.label("Drag to rotate!");
-                });
-        });
-    }
-
-    fn on_exit(&mut self, gl: Option<&glow::Context>) {
-        if let Some(gl) = gl {
-            self.rotating_triangle.lock().destroy(gl);
-        }
-    }
-}
-
-impl App {
-    fn custom_painting(&mut self, ui: &mut egui::Ui) {
-        let (rect, response) =
-            ui.allocate_exact_size(egui::Vec2::splat(300.0), egui::Sense::drag());
-
-        self.angle += response.drag_motion().x * 0.01;
-
-        // Clone locals so we can move them into the paint callback:
-        let angle = self.angle;
-        let rotating_triangle = self.rotating_triangle.clone();
-
-        let cb = egui_glow::CallbackFn::new(move |_info, painter| {
-            rotating_triangle.lock().paint(painter.gl(), angle);
-        });
-
-        let callback = egui::PaintCallback {
-            rect,
-            callback: Arc::new(cb),
-        };
-        ui.painter().add(callback);
-    }
-}
-
-struct RotatingTriangle {
-    program: glow::Program,
-    vertex_array: glow::VertexArray,
-}
-
-#[expect(unsafe_code)] // we need unsafe code to use glow
-impl RotatingTriangle {
-    fn new(gl: &glow::Context) -> Result<Self, Box<dyn std::error::Error>> {
-        use glow::HasContext as _;
-
-        let shader_version = egui_glow::ShaderVersion::get(gl);
-
-        unsafe {
-            let program = gl.create_program()?;
-
-            let (vertex_shader_source, fragment_shader_source) = (
-                r#"
-                    const vec2 verts[3] = vec2[3](
-                        vec2(0.0, 1.0),
-                        vec2(-1.0, -1.0),
-                        vec2(1.0, -1.0)
-                    );
-                    const vec4 colors[3] = vec4[3](
-                        vec4(1.0, 0.0, 0.0, 1.0),
-                        vec4(0.0, 1.0, 0.0, 1.0),
-                        vec4(0.0, 0.0, 1.0, 1.0)
-                    );
-                    out vec4 v_color;
-                    uniform float u_angle;
-                    void main() {
-                        v_color = colors[gl_VertexID];
-                        gl_Position = vec4(verts[gl_VertexID], 0.0, 1.0);
-                        gl_Position.x *= cos(u_angle);
-                    }
-                "#,
-                r#"
-                    precision mediump float;
-                    in vec4 v_color;
-                    out vec4 out_color;
-                    void main() {
-                        out_color = v_color;
-                    }
-                "#,
-            );
-
-            let shader_sources = [
-                (glow::VERTEX_SHADER, vertex_shader_source),
-                (glow::FRAGMENT_SHADER, fragment_shader_source),
-            ];
-
-            let mut shaders = vec![];
-
-            for (shader_type, shader_source) in shader_sources {
-                let shader = gl.create_shader(shader_type)?;
-                gl.shader_source(
-                    shader,
-                    &format!(
-                        "{}\n{}",
-                        shader_version.version_declaration(),
-                        shader_source
-                    ),
-                );
-                gl.compile_shader(shader);
-                assert!(
-                    gl.get_shader_compile_status(shader),
-                    "Failed to compile custom_3d_glow {shader_type}: {}",
-                    gl.get_shader_info_log(shader)
-                );
-
-                gl.attach_shader(program, shader);
-                shaders.push(shader);
-            }
-
-            gl.link_program(program);
-            assert!(
-                gl.get_program_link_status(program),
-                "{}",
-                gl.get_program_info_log(program)
-            );
-
-            for shader in shaders {
-                gl.detach_shader(program, shader);
-                gl.delete_shader(shader);
-            }
-
-            let vertex_array = gl.create_vertex_array()?;
-
-            Ok(Self {
-                program,
-                vertex_array,
-            })
-        }
-    }
-
-    fn destroy(&self, gl: &glow::Context) {
-        use glow::HasContext as _;
-        unsafe {
-            gl.delete_program(self.program);
-            gl.delete_vertex_array(self.vertex_array);
-        }
-    }
-
-    fn paint(&self, gl: &glow::Context, angle: f32) {
-        use glow::HasContext as _;
-        unsafe {
-            gl.use_program(Some(self.program));
-            gl.uniform_1_f32(
-                gl.get_uniform_location(self.program, "u_angle").as_ref(),
-                angle,
-            );
-            gl.bind_vertex_array(Some(self.vertex_array));
-            gl.draw_arrays(glow::TRIANGLES, 0, 3);
-        }
-    }
-}
-*/
-
-struct App {
-    example: Arc<Mutex<Example>>,
-}
-
-impl App {
+impl<'a> App<'a> {
     fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, BoxedError> {
         let gl = cc
             .gl
@@ -208,51 +19,59 @@ impl App {
             .expect("You need to run eframe with the glow backend")
             .clone();
 
-        let example = Example::new(&gl)?;
+        let mut resources = Resources::new();
+
+        let example = Example::new(gl.as_ref(), &mut resources)?;
 
         Ok(Self {
-            example: Arc::new(Mutex::new(example)),
+            example: dynamic(example),
+            resources,
         })
-    }
-
-    fn custom_painting(&mut self, ui: &mut egui::Ui) {
-        let (rect, response) =
-            ui.allocate_exact_size(egui::Vec2::splat(300.0), egui::Sense::drag());
-
-        // Clone locals so we can move them into the paint callback:
-        let example = self.example.clone();
-
-        // using callbacks is not something we can do really since in wasm the gl structures are not Send!
-        let callback = egui::PaintCallback {
-            rect,
-            callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
-                let mut writer = example.lock();
-                writer.paint(&painter.gl(), info, response.clone());
-            })),
-        };
-
-        ui.painter().add(callback);
     }
 }
 
-impl eframe::App for App {
+impl<'a> eframe::App for App<'a> {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.horizontal(|ui| {
-                egui::Label::new("The triangle is being painted using glow (OpenGL)")
+                Label::new("The triangle is being painted using glow (OpenGL)")
                     .selectable(false)
                     .ui(ui)
             });
 
             egui::Frame::canvas(ui.style()).show(ui, |ui| {
-                self.custom_painting(ui);
+                let (rect, response) =
+                    ui.allocate_exact_size(egui::Vec2::splat(300.0), egui::Sense::drag());
+
+                // Clone locals so we can move them into the paint callback:
+                let example = self.example.clone();
+
+                // using callbacks is not something we can do really since in wasm the gl structures are not Send!
+                let callback = egui::PaintCallback {
+                    rect,
+                    callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
+                        let mut writer = example.lock();
+                        writer.paint(&painter.gl(), info, response.clone());
+                    })),
+                };
+
+                ui.painter().add(callback);
             });
-            egui::Label::new("Drag to rotate!").selectable(false).ui(ui)
+            Label::new("Drag to rotate!").selectable(false).ui(ui)
         });
+    }
+
+    fn on_exit(&mut self, gl: Option<&glow::Context>) {
+        let Some(gl) = gl else {
+            return;
+        };
+
+        self.example.lock().delete(gl);
+        self.resources.delete(gl);
     }
 }
 
-struct Example {
+struct Example<'a> {
     angle: Arc<Mutex<LocalArray>>,
     viewport_x: Arc<Mutex<i32>>,
     viewport_y: Arc<Mutex<i32>>,
@@ -262,23 +81,25 @@ struct Example {
     clip_y: Arc<Mutex<i32>>,
     clip_width: Arc<Mutex<u32>>,
     clip_height: Arc<Mutex<u32>>,
-
-    rendering_loop: RenderingLoop<'static, glow::Context>,
+    rendering_loop: RenderingLoop<'a, glow::Context>,
 }
 
-impl Example {
-    fn new(gl: &glow::Context) -> Result<Self, BoxedError> {
-        let angle = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0])));
-        let viewport_x = Arc::new(Mutex::new(0_i32));
-        let viewport_y = Arc::new(Mutex::new(0_i32));
-        let viewport_width = Arc::new(Mutex::new(0_u32));
-        let viewport_height = Arc::new(Mutex::new(0_u32));
-        let clip_x = Arc::new(Mutex::new(0_i32));
-        let clip_y = Arc::new(Mutex::new(0_i32));
-        let clip_width = Arc::new(Mutex::new(0_u32));
-        let clip_height = Arc::new(Mutex::new(0_u32));
+impl<'a> Example<'a> {
+    fn new(
+        gl: &glow::Context,
+        resources: &mut Resources<'a, glow::Context>,
+    ) -> Result<Self, BoxedError> {
+        let angle = dynamic(LocalArray::Float32(vec![0.0]));
+        let viewport_x = dynamic(0_i32);
+        let viewport_y = dynamic(0_i32);
+        let viewport_width = dynamic(0_u32);
+        let viewport_height = dynamic(0_u32);
+        let clip_x = dynamic(0_i32);
+        let clip_y = dynamic(0_i32);
+        let clip_width = dynamic(0_u32);
+        let clip_height = dynamic(0_u32);
 
-        let shader = Arc::new(Shader::new(
+        let shader = resources.new_shader(
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
@@ -323,7 +144,7 @@ impl Example {
                 },
                 ..Default::default()
             },
-        )?);
+        )?;
 
         let rendering_loop = RenderingLoop::new(vec![
             /*Command::Clear(Clear::new(
@@ -339,7 +160,7 @@ impl Example {
                 gl,
                 CreateDraw {
                     count: 3,
-                    program: Some(Box::new(shader)),
+                    program: Some(Box::new(shader.clone())),
                     uniforms: HashMap::from([(
                         "u_angle".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
@@ -370,7 +191,7 @@ impl Example {
             )?)),
         ]);
 
-        Ok(Self {
+        Ok(Example {
             rendering_loop,
             angle,
             viewport_x,
@@ -414,7 +235,11 @@ impl Example {
             *self.clip_height.lock() = clip_size.height_px as u32;
         }
 
-        self.rendering_loop.run(gl).ok();
+        self.rendering_loop.run(&gl).ok();
+    }
+
+    fn delete(&self, gl: &glow::Context) {
+        self.rendering_loop.delete(gl);
     }
 }
 

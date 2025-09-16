@@ -1,6 +1,6 @@
 use crate::{
-    CloneField, WriteField, clone_value,
-    framebuffer::Framebuffer,
+    CloneField, DynamicField, clone_value,
+    resource::Framebuffer,
     utils::{BoxedError, DisposableStack},
     write_value,
 };
@@ -13,7 +13,7 @@ pub struct ClearColor<'a> {
 }
 
 pub struct CreateClear<'a, GLContext: HasContext> {
-    pub framebuffer: WriteField<'a, Framebuffer<'a, GLContext>>,
+    pub framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
     pub color_attachments: Option<Vec<ClearColor<'a>>>,
     pub clear_depth: CloneField<'a, f32>,
     pub clear_stencil: CloneField<'a, i32>,

@@ -1,14 +1,13 @@
 use crate::{
-    CloneField, Resource, WriteField, clone_value,
+    CloneField, DynamicField, Resource, clone_value,
     constants::{
         ATTACHMENT_NAMES, AttachmentColorEncoding, AttachmentComponentType, AttachmentName,
         AttachmentObjectType, DRAW_BUFFERS, FramebufferStatus, RenderbufferColorInternalFormat,
         RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat,
         RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace,
     },
-    texture::{Texture, TextureType},
-    utils::{BoxedError, DisposableStack},
-    write_value,
+    resource::texture::{Texture, TextureType},
+    utils::{BoxedError, DisposableStack, write_value},
 };
 use glow::{self as GL, HasContext};
 use std::collections::HashMap;
@@ -34,7 +33,7 @@ pub struct RenderbufferDepthStencil {
 }
 
 pub struct TextureAttachment<'a, GLContext: HasContext> {
-    pub texture: WriteField<'a, Texture<'a, GLContext>>,
+    pub texture: DynamicField<'a, Texture<'a, GLContext>>,
     pub level: i32,
 
     // cubemap only

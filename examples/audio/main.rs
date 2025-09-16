@@ -3,8 +3,7 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use declarative_gl::*;
-use parking_lot::Mutex;
-use std::{collections::HashMap, sync::Arc, thread};
+use std::{collections::HashMap, thread};
 use std::{sync::mpsc, time::Duration};
 
 fn main() -> Result<(), BoxedError> {
@@ -61,11 +60,9 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let frame_start_uniform = Arc::new(Mutex::new(LocalArray::Int32(vec![0])));
+            let frame_start_uniform = dynamic(LocalArray::Int32(vec![0]));
 
-            let samples_data = Arc::new(Mutex::new(LocalArray::Float32(zeros::<f32>(
-                RESULT_ITEMS as u32,
-            ))));
+            let samples_data = dynamic(LocalArray::Float32(zeros::<f32>(RESULT_ITEMS as u32)));
 
             let samples_buffer = resources.new_buffer(
                 gl,
@@ -76,7 +73,7 @@ fn main() -> Result<(), BoxedError> {
                 },
             )?;
 
-            let rendering_loop = resources.new_mut_rendering_loop(vec![
+            let rendering_loop = resources.new_rendering_loop(vec![
                 Command::Draw(Box::new(Draw::new(
                     gl,
                     CreateDraw {
@@ -113,12 +110,12 @@ fn main() -> Result<(), BoxedError> {
             ])?;
 
             // we can control rendering of the rendering loop by manually running inside of another thread
-            let render_samples = Arc::new(Mutex::new([0.0f32; RESULT_ITEMS]));
+            let render_samples = dynamic([0.0f32; RESULT_ITEMS]);
 
             let (render_sender, render_receiver) = mpsc::channel::<i32>();
 
             // create our opengl in a separate thread
-            let render_samples_copy = Arc::clone(&render_samples);
+            let render_samples_copy = render_samples.clone();
 
             thread::spawn(move || {
                 // we are now ready to process so setup the audio device
@@ -165,7 +162,7 @@ fn main() -> Result<(), BoxedError> {
 
                 render_sender.send(0).expect("Could not start renderer");
 
-                let render_samples_copy = Arc::clone(&render_samples);
+                let render_samples_copy = render_samples.clone();
                 let output_stream = device
                     .build_output_stream(
                         &StreamConfig {

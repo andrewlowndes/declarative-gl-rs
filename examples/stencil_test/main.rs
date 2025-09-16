@@ -1,13 +1,12 @@
 use declarative_gl::*;
-use parking_lot::Mutex;
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 fn main() -> Result<(), BoxedError> {
-    let window_width = Arc::new(Mutex::new(0));
-    let window_height = Arc::new(Mutex::new(0));
+    let window_width = dynamic(0);
+    let window_height = dynamic(0);
 
-    let window_width_update = Arc::clone(&window_width);
-    let window_height_update = Arc::clone(&window_height);
+    let window_width_update = window_width.clone();
+    let window_height_update = window_height.clone();
 
     example(
         move |gl| {
@@ -15,7 +14,7 @@ fn main() -> Result<(), BoxedError> {
 
             let mut resources = Resources::new();
 
-            let framebuffer = resources.new_mut_framebuffer(
+            let framebuffer = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {

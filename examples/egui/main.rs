@@ -24,7 +24,7 @@ impl<'a> App<'a> {
         let example = Example::new(gl.as_ref(), &mut resources)?;
 
         Ok(Self {
-            example: Arc::new(Mutex::new(example)),
+            example: dynamic(example),
             resources,
         })
     }
@@ -89,15 +89,15 @@ impl<'a> Example<'a> {
         gl: &glow::Context,
         resources: &mut Resources<'a, glow::Context>,
     ) -> Result<Self, BoxedError> {
-        let angle = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0])));
-        let viewport_x = Arc::new(Mutex::new(0_i32));
-        let viewport_y = Arc::new(Mutex::new(0_i32));
-        let viewport_width = Arc::new(Mutex::new(0_u32));
-        let viewport_height = Arc::new(Mutex::new(0_u32));
-        let clip_x = Arc::new(Mutex::new(0_i32));
-        let clip_y = Arc::new(Mutex::new(0_i32));
-        let clip_width = Arc::new(Mutex::new(0_u32));
-        let clip_height = Arc::new(Mutex::new(0_u32));
+        let angle = dynamic(LocalArray::Float32(vec![0.0]));
+        let viewport_x = dynamic(0_i32);
+        let viewport_y = dynamic(0_i32);
+        let viewport_width = dynamic(0_u32);
+        let viewport_height = dynamic(0_u32);
+        let clip_x = dynamic(0_i32);
+        let clip_y = dynamic(0_i32);
+        let clip_width = dynamic(0_u32);
+        let clip_height = dynamic(0_u32);
 
         let shader = resources.new_shader(
             gl,

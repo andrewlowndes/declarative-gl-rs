@@ -43,7 +43,7 @@ impl<'a, GLContext: HasContext> RenderingLoop<'a, GLContext> {
         let commands = match &mut self.commands {
             RenderingLoopCommands::Single { commands } => commands,
             RenderingLoopCommands::Double { first, second } => {
-                if self.frame_number % 2 == 0 {
+                if self.frame_number.is_multiple_of(2) {
                     first
                 } else {
                     second

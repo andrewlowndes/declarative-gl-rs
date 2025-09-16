@@ -1,20 +1,20 @@
 use declarative_gl::*;
 use image::ImageReader;
 use parking_lot::Mutex;
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{collections::HashMap, path::Path};
 
 fn main() -> Result<(), BoxedError> {
-    let i_resolution = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0])));
-    let i_mouse = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0])));
-    let window_width = Arc::new(Mutex::new(0));
-    let window_height = Arc::new(Mutex::new(0));
-    let keyboard_data = Arc::new(Mutex::new(LocalArray::Uint8(zeros::<u8>(256 * 3))));
+    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
+    let i_mouse = dynamic(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]));
+    let window_width = dynamic(0);
+    let window_height = dynamic(0);
+    let keyboard_data = dynamic(LocalArray::Uint8(zeros::<u8>(256 * 3)));
 
-    let i_resolution_update = Arc::clone(&i_resolution);
-    let i_mouse_update = Arc::clone(&i_mouse);
-    let window_width_update = Arc::clone(&window_width);
-    let window_height_update = Arc::clone(&window_height);
-    let keyboard_data_update = Arc::clone(&keyboard_data);
+    let i_resolution_update = i_resolution.clone();
+    let i_mouse_update = i_mouse.clone();
+    let window_width_update = window_width.clone();
+    let window_height_update = window_height.clone();
+    let keyboard_data_update = keyboard_data.clone();
 
     let mouse_previously_down = Mutex::new(false);
 
@@ -152,7 +152,7 @@ fn main() -> Result<(), BoxedError> {
                 ..Default::default()
             })?;
 
-            let keyboard_texture = resources.new_mut_texture(
+            let keyboard_texture = resources.new_texture(
                 gl,
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
@@ -180,7 +180,7 @@ fn main() -> Result<(), BoxedError> {
                 .decode()?
                 .flipv();
 
-            let texture = resources.new_mut_texture(
+            let texture = resources.new_texture(
                 gl,
                 CreateTexture {
                     ty: TextureType::Texture2D(Texture2D {
@@ -224,13 +224,13 @@ fn main() -> Result<(), BoxedError> {
                             (
                                 "iResolution".to_string(),
                                 UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                    value: Some(Box::new(i_resolution.clone())),
                                 }),
                             ),
                             (
                                 "iMouse".to_string(),
                                 UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&i_mouse))),
+                                    value: Some(Box::new(i_mouse.clone())),
                                 }),
                             ),
                             (

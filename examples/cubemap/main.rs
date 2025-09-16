@@ -1,26 +1,27 @@
 use declarative_gl::*;
-use parking_lot::Mutex;
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 fn main() -> Result<(), BoxedError> {
-    let i_resolution = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0])));
-    let i_mouse = Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0])));
+    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
+    let i_mouse = dynamic(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]));
 
-    let window_width = Arc::new(Mutex::new(0));
-    let window_height = Arc::new(Mutex::new(0));
+    let window_width = dynamic(0);
+    let window_height = dynamic(0);
 
-    let mouse_previously_down = Arc::new(Mutex::new(false));
+    let mouse_previously_down = dynamic(false);
 
-    let window_width_update = Arc::clone(&window_width);
-    let window_height_update = Arc::clone(&window_height);
-    let i_resolution_update = Arc::clone(&i_resolution);
-    let i_mouse_update = Arc::clone(&i_mouse);
+    let window_width_update = window_width.clone();
+    let window_height_update = window_height.clone();
+    let i_resolution_update = i_resolution.clone();
+    let i_mouse_update = i_mouse.clone();
 
     example(
         move |gl| {
             let gl = gl.as_ref();
 
-            let cubemap_shader = Arc::new(Shader::new(gl, CreateShader {
+            let mut resources = Resources::new();
+
+            let cubemap_shader = resources.new_shader(gl, CreateShader {
                 vertex_shader: ShaderStage {
                     source: r#"
 
@@ -106,9 +107,9 @@ fn main() -> Result<(), BoxedError> {
                     "#.to_string()
                 },
                 ..Default::default()
-            })?);
+            })?;
 
-            let image_shader = Arc::new(Shader::new(
+            let image_shader = resources.new_shader(
                 gl,
                 CreateShader {
                     vertex_shader: ShaderStage {
@@ -167,17 +168,17 @@ fn main() -> Result<(), BoxedError> {
                     },
                     ..Default::default()
                 },
-            )?);
+            )?;
 
             let texture_width = Box::new(1024);
             let texture_height = Box::new(1024);
 
-            let tex_resolution = Arc::new(LocalArray::Float32(vec![
+            let tex_resolution = dynamic(LocalArray::Float32(vec![
                 (*texture_width.clone()) as f32,
                 (*texture_height.clone()) as f32,
             ]));
 
-            let cubemap_framebuffer_texture = Arc::new(Mutex::new(Texture::new(
+            let cubemap_framebuffer_texture = resources.new_texture(
                 gl,
                 CreateTexture {
                     ty: TextureType::TextureCubeMap(TextureCubeMap {
@@ -250,9 +251,9 @@ fn main() -> Result<(), BoxedError> {
                     }),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
-            let cubemap_framebuffer = Arc::new(Mutex::new(Framebuffer::new(
+            let cubemap_framebuffer = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![
@@ -297,7 +298,7 @@ fn main() -> Result<(), BoxedError> {
                     height: Some(texture_height.clone()),
                     ..Default::default()
                 },
-            )?));
+            )?;
 
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(vec![
@@ -310,7 +311,7 @@ fn main() -> Result<(), BoxedError> {
                         uniforms: HashMap::from([(
                             "iResolution".to_string(),
                             UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(Arc::clone(&tex_resolution))),
+                                value: Some(Box::new(tex_resolution.clone())),
                             }),
                         )]),
                         rasterize: Some(DrawRasterize {
@@ -362,13 +363,13 @@ fn main() -> Result<(), BoxedError> {
                             (
                                 "iResolution".to_string(),
                                 UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&i_resolution))),
+                                    value: Some(Box::new(i_resolution.clone())),
                                 }),
                             ),
                             (
                                 "iMouse".to_string(),
                                 UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(Arc::clone(&i_mouse))),
+                                    value: Some(Box::new(i_mouse.clone())),
                                 }),
                             ),
                             (
