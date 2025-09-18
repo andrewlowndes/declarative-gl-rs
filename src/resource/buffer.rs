@@ -23,6 +23,7 @@ pub struct CreateBuffer<'a> {
 pub struct Buffer<'a, GLContext: HasContext> {
     pub buffer: GLContext::Buffer,
     pub resource: CreateBuffer<'a>,
+    deleted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -66,7 +67,11 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
             }
         }
 
-        Ok(Self { buffer, resource })
+        Ok(Self {
+            buffer,
+            resource,
+            deleted: false,
+        })
     }
 
     pub fn info(&self, gl: &GLContext) -> Result<BufferInfo, BoxedError> {
@@ -93,7 +98,16 @@ impl<'a, GLContext: HasContext> Buffer<'a, GLContext> {
 }
 
 impl<'a, GLContext: HasContext> Resource<GLContext> for Buffer<'a, GLContext> {
-    fn delete(&self, gl: &GLContext) {
+    fn delete(&mut self, gl: &GLContext) {
         unsafe { gl.delete_buffer(self.buffer) };
+        self.deleted = true;
+    }
+}
+
+impl<'a, GLContext: HasContext> Drop for Buffer<'a, GLContext> {
+    fn drop(&mut self) {
+        if !self.deleted {
+            eprintln!("Buffer dropped without being deleted");
+        }
     }
 }

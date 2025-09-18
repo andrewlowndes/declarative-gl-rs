@@ -35,6 +35,7 @@ pub struct SamplerInfo {
 
 pub struct Sampler<GLContext: HasContext> {
     pub sampler: GLContext::Sampler,
+    deleted: bool,
 }
 
 impl<GLContext: HasContext> Sampler<GLContext> {
@@ -117,7 +118,10 @@ impl<GLContext: HasContext> Sampler<GLContext> {
             }
         }
 
-        Ok(Self { sampler })
+        Ok(Self {
+            sampler,
+            deleted: false,
+        })
     }
 
     pub fn info(&self, gl: &GLContext) -> SamplerInfo {
@@ -150,7 +154,16 @@ impl<GLContext: HasContext> Sampler<GLContext> {
 }
 
 impl<GLContext: HasContext> Resource<GLContext> for Sampler<GLContext> {
-    fn delete(&self, gl: &GLContext) {
+    fn delete(&mut self, gl: &GLContext) {
         unsafe { gl.delete_sampler(self.sampler) };
+        self.deleted = true;
+    }
+}
+
+impl<GLContext: HasContext> Drop for Sampler<GLContext> {
+    fn drop(&mut self) {
+        if !self.deleted {
+            eprintln!("Sampler dropped without being deleted");
+        }
     }
 }

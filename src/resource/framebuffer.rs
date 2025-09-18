@@ -130,6 +130,7 @@ pub struct Framebuffer<'a, GLContext: HasContext> {
     renderbuffers: Vec<Renderbuffer<GLContext>>,
     width: u32,
     height: u32,
+    deleted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -180,6 +181,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
             resource,
             width,
             height,
+            deleted: false,
         })
     }
 
@@ -199,7 +201,7 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
         }
 
         // delete all of the existing renderbuffers
-        for renderbuffer in &self.renderbuffers {
+        for renderbuffer in &mut self.renderbuffers {
             renderbuffer.delete(gl);
         }
 
@@ -543,12 +545,21 @@ impl<'a, GLContext: HasContext> Framebuffer<'a, GLContext> {
 }
 
 impl<'a, GLContext: HasContext> Resource<GLContext> for Framebuffer<'a, GLContext> {
-    fn delete(&self, gl: &GLContext) {
-        for renderbuffer in &self.renderbuffers {
+    fn delete(&mut self, gl: &GLContext) {
+        for renderbuffer in &mut self.renderbuffers {
             renderbuffer.delete(gl);
         }
 
         unsafe { gl.delete_framebuffer(self.framebuffer) };
+        self.deleted = true;
+    }
+}
+
+impl<'a, GLContext: HasContext> Drop for Framebuffer<'a, GLContext> {
+    fn drop(&mut self) {
+        if !self.deleted {
+            eprintln!("Frambuffer dropped without being deleted");
+        }
     }
 }
 
@@ -563,6 +574,7 @@ struct CreateRenderbuffer {
 struct Renderbuffer<GLContext: HasContext> {
     pub renderbuffer: GLContext::Renderbuffer,
     pub resource: CreateRenderbuffer,
+    deleted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -630,6 +642,7 @@ impl<GLContext: HasContext> Renderbuffer<GLContext> {
         Ok(Self {
             renderbuffer,
             resource,
+            deleted: false,
         })
     }
 
@@ -689,7 +702,16 @@ impl<GLContext: HasContext> Renderbuffer<GLContext> {
         }
     }
 
-    pub fn delete(&self, gl: &GLContext) {
+    pub fn delete(&mut self, gl: &GLContext) {
         unsafe { gl.delete_renderbuffer(self.renderbuffer) };
+        self.deleted = true;
+    }
+}
+
+impl<GLContext: HasContext> Drop for Renderbuffer<GLContext> {
+    fn drop(&mut self) {
+        if !self.deleted {
+            eprintln!("Renderbuffer dropped without being deleted");
+        }
     }
 }

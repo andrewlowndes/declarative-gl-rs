@@ -52,6 +52,7 @@ pub struct Shader<GLContext: HasContext> {
     pub active_attributes: HashMap<String, ActiveAttribute>,
     pub active_uniforms: HashMap<String, ActiveUniform>,
     pub active_transform_feedback: HashMap<String, ActiveTransformFeedbackVarying>,
+    deleted: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -89,9 +90,7 @@ impl<GLContext: HasContext> Shader<GLContext> {
             gl.shader_source(
                 vertex_shader,
                 &[shader_version, &resource.vertex_shader.source].concat(),
-            )
-        };
-        unsafe {
+            );
             gl.compile_shader(vertex_shader);
         }
 
@@ -107,8 +106,6 @@ impl<GLContext: HasContext> Shader<GLContext> {
                 fragment_shader,
                 &[shader_version, &resource.fragment_shader.source].concat(),
             );
-        }
-        unsafe {
             gl.compile_shader(fragment_shader);
         }
 
@@ -121,8 +118,6 @@ impl<GLContext: HasContext> Shader<GLContext> {
 
         unsafe {
             gl.attach_shader(program, vertex_shader);
-        }
-        unsafe {
             gl.attach_shader(program, fragment_shader);
         }
 
@@ -152,14 +147,8 @@ impl<GLContext: HasContext> Shader<GLContext> {
 
         unsafe {
             gl.detach_shader(program, vertex_shader);
-        }
-        unsafe {
             gl.detach_shader(program, fragment_shader);
-        }
-        unsafe {
             gl.delete_shader(vertex_shader);
-        }
-        unsafe {
             gl.delete_shader(fragment_shader);
         }
 
@@ -290,6 +279,7 @@ impl<GLContext: HasContext> Shader<GLContext> {
             active_uniforms,
             active_transform_feedback,
             resource,
+            deleted: false,
         })
     }
 
@@ -335,7 +325,16 @@ impl<GLContext: HasContext> Shader<GLContext> {
 }
 
 impl<GLContext: HasContext> Resource<GLContext> for Shader<GLContext> {
-    fn delete(&self, gl: &GLContext) {
+    fn delete(&mut self, gl: &GLContext) {
         unsafe { gl.delete_program(self.program) };
+        self.deleted = true;
+    }
+}
+
+impl<GLContext: HasContext> Drop for Shader<GLContext> {
+    fn drop(&mut self) {
+        if !self.deleted {
+            eprintln!("Shader dropped without being deleted");
+        }
     }
 }
