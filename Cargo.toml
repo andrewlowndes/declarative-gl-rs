@@ -23,6 +23,7 @@ egui = "0.32.3"
 egui_glow = { version = "0.32.3", features = ["winit"] }
 eframe = "0.32.3"
 usvg = "0.45.1"
+freetype-rs = "0.38.0"
 # glow = { version= "0.16.0", features = ["debug_trace_calls"] }
 
 [features]
