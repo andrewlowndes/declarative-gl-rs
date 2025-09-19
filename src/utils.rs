@@ -261,13 +261,14 @@ where
     val.deref().clone_value()
 }
 
+pub type Dynamic<T> = Arc<Mutex<T>>;
+
 pub fn dynamic<T>(value: T) -> Arc<Mutex<T>> {
     Arc::new(Mutex::new(value))
 }
 
-pub type DynamicField<'a, T> =
-    Option<Box<dyn DynamicValue<T, Error = BoxedError> + Send + Sync + 'a>>;
-pub type CloneField<'a, T> = Option<Box<dyn CloneValue<T> + Send + Sync + 'a>>;
+pub type DynamicField<'a, T> = Box<dyn DynamicValue<T, Error = BoxedError> + Send + Sync + 'a>;
+pub type CloneField<'a, T> = Box<dyn CloneValue<T> + Send + Sync + 'a>;
 
 // creates zeroed array from a dynamic size
 pub trait Zeroed {

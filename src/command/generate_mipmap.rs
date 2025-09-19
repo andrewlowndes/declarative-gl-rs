@@ -7,7 +7,7 @@ use crate::{
 use glow::HasContext;
 
 pub struct CreateGenerateMipmap<'a, GLContext: HasContext> {
-    pub texture: DynamicField<'a, Texture<'a, GLContext>>,
+    pub texture: Option<DynamicField<'a, Texture<'a, GLContext>>>,
     pub hint: MipmapHint,
 }
 

@@ -72,15 +72,15 @@ impl<'a> eframe::App for App<'a> {
 }
 
 struct Example<'a> {
-    angle: Arc<Mutex<LocalArray>>,
-    viewport_x: Arc<Mutex<i32>>,
-    viewport_y: Arc<Mutex<i32>>,
-    viewport_width: Arc<Mutex<u32>>,
-    viewport_height: Arc<Mutex<u32>>,
-    clip_x: Arc<Mutex<i32>>,
-    clip_y: Arc<Mutex<i32>>,
-    clip_width: Arc<Mutex<u32>>,
-    clip_height: Arc<Mutex<u32>>,
+    angle: Dynamic<LocalArray>,
+    viewport_x: Dynamic<i32>,
+    viewport_y: Dynamic<i32>,
+    viewport_width: Dynamic<u32>,
+    viewport_height: Dynamic<u32>,
+    clip_x: Dynamic<i32>,
+    clip_y: Dynamic<i32>,
+    clip_width: Dynamic<u32>,
+    clip_height: Dynamic<u32>,
     rendering_loop: RenderingLoop<'a, glow::Context>,
 }
 

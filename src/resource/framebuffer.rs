@@ -33,7 +33,7 @@ pub struct RenderbufferDepthStencil {
 }
 
 pub struct TextureAttachment<'a, GLContext: HasContext> {
-    pub texture: DynamicField<'a, Texture<'a, GLContext>>,
+    pub texture: Option<DynamicField<'a, Texture<'a, GLContext>>>,
     pub level: i32,
 
     // cubemap only
@@ -107,8 +107,8 @@ pub enum DepthStencilAttachments<'a, GLContext: HasContext> {
 pub struct CreateFramebuffer<'a, GLContext: HasContext> {
     pub color_attachments: Vec<ColorAttachment<'a, GLContext>>,
     pub depth_stencil_attachments: Option<DepthStencilAttachments<'a, GLContext>>,
-    pub width: CloneField<'a, u32>,
-    pub height: CloneField<'a, u32>,
+    pub width: Option<CloneField<'a, u32>>,
+    pub height: Option<CloneField<'a, u32>>,
     pub samples: Option<u32>,
 }
 
@@ -558,7 +558,7 @@ impl<'a, GLContext: HasContext> Resource<GLContext> for Framebuffer<'a, GLContex
 impl<'a, GLContext: HasContext> Drop for Framebuffer<'a, GLContext> {
     fn drop(&mut self) {
         if !self.deleted {
-            eprintln!("Frambuffer dropped without being deleted");
+            eprintln!("Framebuffer dropped without being deleted");
         }
     }
 }

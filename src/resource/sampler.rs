@@ -82,29 +82,21 @@ impl<GLContext: HasContext> Sampler<GLContext> {
                 GL::TEXTURE_MAG_FILTER,
                 u32::from(resource.mag_filter) as i32,
             );
-        }
-        unsafe {
             gl.sampler_parameter_i32(
                 sampler,
                 GL::TEXTURE_MIN_FILTER,
                 u32::from(resource.min_filter) as i32,
             );
-        }
-        unsafe {
             gl.sampler_parameter_i32(
                 sampler,
                 GL::TEXTURE_WRAP_R,
                 u32::from(resource.wrap_r) as i32,
             );
-        }
-        unsafe {
             gl.sampler_parameter_i32(
                 sampler,
                 GL::TEXTURE_WRAP_S,
                 u32::from(resource.wrap_s) as i32,
             );
-        }
-        unsafe {
             gl.sampler_parameter_i32(
                 sampler,
                 GL::TEXTURE_WRAP_T,

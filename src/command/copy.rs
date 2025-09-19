@@ -10,18 +10,18 @@ use crate::{
 use glow::{self as GL, HasContext, PixelPackData, PixelUnpackData};
 
 pub struct CreateBlitFramebuffer<'a, GLContext: HasContext> {
-    pub read_framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
-    pub draw_framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
+    pub read_framebuffer: Option<DynamicField<'a, Framebuffer<'a, GLContext>>>,
+    pub draw_framebuffer: Option<DynamicField<'a, Framebuffer<'a, GLContext>>>,
     pub read_buffer: DrawBuffer,
     pub draw_buffers: Vec<DrawBuffer>,
-    pub src_x0: CloneField<'a, u32>,
-    pub src_y0: CloneField<'a, u32>,
-    pub src_x1: CloneField<'a, u32>,
-    pub src_y1: CloneField<'a, u32>,
-    pub dst_x0: CloneField<'a, u32>,
-    pub dst_y0: CloneField<'a, u32>,
-    pub dst_x1: CloneField<'a, u32>,
-    pub dst_y1: CloneField<'a, u32>,
+    pub src_x0: Option<CloneField<'a, u32>>,
+    pub src_y0: Option<CloneField<'a, u32>>,
+    pub src_x1: Option<CloneField<'a, u32>>,
+    pub src_y1: Option<CloneField<'a, u32>>,
+    pub dst_x0: Option<CloneField<'a, u32>>,
+    pub dst_y0: Option<CloneField<'a, u32>>,
+    pub dst_x1: Option<CloneField<'a, u32>>,
+    pub dst_y1: Option<CloneField<'a, u32>>,
     pub color: bool,
     pub depth: bool,
     pub stencil: bool,
@@ -93,8 +93,6 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
 
         unsafe {
             gl.read_buffer(resource.read_buffer.into());
-        }
-        unsafe {
             gl.draw_buffers(
                 &resource
                     .draw_buffers
@@ -171,7 +169,7 @@ impl<'a, GLContext: HasContext> BlitFramebuffer<'a, GLContext> {
 }
 
 pub struct CreateReadPixels<'a, GLContext: HasContext> {
-    pub framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
+    pub framebuffer: Option<DynamicField<'a, Framebuffer<'a, GLContext>>>,
     pub draw_buffer: DrawBuffer,
     pub x: i32,
     pub y: i32,
@@ -182,7 +180,7 @@ pub struct CreateReadPixels<'a, GLContext: HasContext> {
     pub pack: Option<Pack>,
 
     // Arc used mainly for the clone
-    pub pixels: DynamicField<'a, LocalArray>,
+    pub pixels: Option<DynamicField<'a, LocalArray>>,
     pub dst_offset: u32,
 }
 
@@ -268,7 +266,7 @@ impl<'a, GLContext: HasContext> ReadPixels<'a, GLContext> {
 }
 
 pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
-    pub framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
+    pub framebuffer: Option<DynamicField<'a, Framebuffer<'a, GLContext>>>,
     pub draw_buffer: DrawBuffer,
     pub x: i32,
     pub y: i32,
@@ -278,7 +276,7 @@ pub struct CreateReadPixelsBuffer<'a, GLContext: HasContext> {
     pub datatype: ReadPixelsType,
     pub pack: Option<Pack>,
 
-    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub offset: u32,
 }
 
@@ -370,9 +368,9 @@ impl<'a, GLContext: HasContext> ReadPixelsBuffer<'a, GLContext> {
 
 // Copies a GPU framebuffer contents into an existing GPU 2D texture
 pub struct CreateCopyTexSubImage<'a, GLContext: HasContext> {
-    pub framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
+    pub framebuffer: Option<DynamicField<'a, Framebuffer<'a, GLContext>>>,
     pub buffer: DrawBuffer,
-    pub texture: DynamicField<'a, Texture<'a, GLContext>>,
+    pub texture: Option<DynamicField<'a, Texture<'a, GLContext>>>,
     pub level: i32,
     pub x: i32,
     pub y: i32,
@@ -446,8 +444,6 @@ impl<'a, GLContext: HasContext> CopyTexSubImage<'a, GLContext> {
 
             unsafe {
                 gl.bind_texture(target, Some(texture.texture));
-            }
-            unsafe {
                 gl.read_buffer(resource.buffer.into());
             }
 
@@ -522,8 +518,8 @@ impl<'a, GLContext: HasContext> CopyTexSubImage<'a, GLContext> {
 
 // Copies a GPU buffer to another GPU buffer
 pub struct CreateCopyBufferSubData<'a, GLContext: HasContext> {
-    pub read_buffer: DynamicField<'a, Buffer<'a, GLContext>>,
-    pub write_buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub read_buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
+    pub write_buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub read_offset: i32,
     pub write_offset: i32,
     pub size: i32,
@@ -600,9 +596,9 @@ impl<'a, GLContext: HasContext> CopyBufferSubData<'a, GLContext> {
 
 // Downloads a GPU buffer data to a CPU array
 pub struct CreateGetBufferSubData<'a, GLContext: HasContext> {
-    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub src_byte_offset: Option<i32>,
-    pub dst_data: DynamicField<'a, LocalArray>,
+    pub dst_data: Option<DynamicField<'a, LocalArray>>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateGetBufferSubData<'a, GLContext> {
@@ -666,9 +662,9 @@ impl<'a, GLContext: HasContext> GetBufferSubData<'a, GLContext> {
 
 // Updates a portion of a GPU buffer with a CPU array
 pub struct CreateBufferSubData<'a, GLContext: HasContext> {
-    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub dst_byte_offset: i32,
-    pub src_data: DynamicField<'a, LocalArray>,
+    pub src_data: Option<DynamicField<'a, LocalArray>>,
     pub src_offset: u32,
     pub length: u32,
 }
@@ -735,13 +731,13 @@ impl<'a, GLContext: HasContext> BufferSubData<'a, GLContext> {
 }
 
 pub struct CreateTexSubImage<'a, GLContext: HasContext> {
-    pub texture: DynamicField<'a, Texture<'a, GLContext>>,
+    pub texture: Option<DynamicField<'a, Texture<'a, GLContext>>>,
     pub level: i32,
     pub xoffset: i32,
     pub yoffset: i32,
     pub width: i32,
     pub height: i32,
-    pub src_data: DynamicField<'a, LocalArray>,
+    pub src_data: Option<DynamicField<'a, LocalArray>>,
 
     // 3D/2DArray textures only
     pub zoffset: Option<i32>,
@@ -934,13 +930,13 @@ impl<'a, GLContext: HasContext> TexSubImage<'a, GLContext> {
 }
 
 pub struct CreateTexSubImageBuffer<'a, GLContext: HasContext> {
-    pub texture: DynamicField<'a, Texture<'a, GLContext>>,
+    pub texture: Option<DynamicField<'a, Texture<'a, GLContext>>>,
     pub level: i32,
     pub xoffset: i32,
     pub yoffset: i32,
     pub width: i32,
     pub height: i32,
-    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub offset: u32,
 
     // 3D/2DArray textures only
@@ -1209,8 +1205,6 @@ fn wait_for_prev_commands<GLContext: HasContext>(gl: &GLContext) {
     gl.deleteSync(sync);*/
     unsafe {
         gl.flush();
-    }
-    unsafe {
         gl.finish();
     }
 }

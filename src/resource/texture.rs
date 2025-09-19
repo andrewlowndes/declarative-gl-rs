@@ -13,7 +13,7 @@ use crate::{
 use glow::{self as GL, HasContext, PixelUnpackData};
 
 pub enum TextureSource<'a> {
-    LocalArray(DynamicField<'a, LocalArray>),
+    LocalArray(Option<DynamicField<'a, LocalArray>>),
     //Image(TexImageSource),
     TypedArray(Vec<u8>),
 }
@@ -23,8 +23,8 @@ pub struct TextureLevelBase<'a> {
     pub internalformat: TextureInternalFormat,
     //pub format: TextureFormat, // infer the format from the internal format
     pub datatype: TextureDataType,
-    pub width: CloneField<'a, u32>,
-    pub height: CloneField<'a, u32>,
+    pub width: Option<CloneField<'a, u32>>,
+    pub height: Option<CloneField<'a, u32>>,
     pub source: Option<TextureSource<'a>>,
     pub unpack: Option<Unpack>,
 }
@@ -123,7 +123,7 @@ pub struct Texture2DBase<'a> {
 #[derive(Default)]
 pub struct Texture3DLevel<'a> {
     pub base: TextureLevelBase<'a>,
-    pub depth: CloneField<'a, i32>,
+    pub depth: Option<CloneField<'a, i32>>,
 }
 
 #[derive(Default)]
@@ -738,12 +738,8 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
 
         unsafe {
             gl.bind_texture(target, Some(*texture));
-        }
-        unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, mipmap_hint.into()) };
-        unsafe {
+            gl.hint(GL::GENERATE_MIPMAP_HINT, mipmap_hint.into());
             gl.generate_mipmap(target);
-        }
-        unsafe {
             gl.bind_texture(target, None);
         }
 

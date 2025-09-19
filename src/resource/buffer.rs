@@ -15,7 +15,7 @@ pub struct BufferSource {
 
 #[derive(Default)]
 pub struct CreateBuffer<'a> {
-    pub source: DynamicField<'a, LocalArray>,
+    pub source: Option<DynamicField<'a, LocalArray>>,
     pub size: Option<i32>,
     pub usage: BufferUsage,
 }

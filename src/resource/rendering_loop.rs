@@ -59,10 +59,8 @@ impl<'a, GLContext: HasContext> RenderingLoop<'a, GLContext> {
         // TODO: add a limit to defer running the commands based on the frame limit
         unsafe {
             gl.flush();
+            // gl.finish();
         }
-        //unsafe {
-        //    gl.finish();
-        //}
 
         Ok(())
     }

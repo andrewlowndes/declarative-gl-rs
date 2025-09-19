@@ -9,15 +9,15 @@ use glow::{self as GL, HasContext};
 #[derive(Default)]
 pub struct ClearColor<'a> {
     pub draw_buffer: u32,
-    pub color: CloneField<'a, Vec<f32>>, // varys based on the data type of the buffer
+    pub color: Option<CloneField<'a, Vec<f32>>>, // varys based on the data type of the buffer
 }
 
 pub struct CreateClear<'a, GLContext: HasContext> {
-    pub framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
+    pub framebuffer: Option<DynamicField<'a, Framebuffer<'a, GLContext>>>,
     pub color_attachments: Option<Vec<ClearColor<'a>>>,
-    pub clear_depth: CloneField<'a, f32>,
-    pub clear_stencil: CloneField<'a, i32>,
-    pub clear_depth_stencil: CloneField<'a, (f32, i32)>,
+    pub clear_depth: Option<CloneField<'a, f32>>,
+    pub clear_stencil: Option<CloneField<'a, i32>>,
+    pub clear_depth_stencil: Option<CloneField<'a, (f32, i32)>>,
 }
 
 impl<'a, GLContext: HasContext> Default for CreateClear<'a, GLContext> {

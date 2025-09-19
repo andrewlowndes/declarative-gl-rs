@@ -187,12 +187,6 @@ impl<'a> ApplicationHandler for Example<'a> {
                     self.keys_toggle[keycode as usize] = !self.keys_toggle[keycode as usize];
                 }
             }
-            WindowEvent::Destroyed => {
-                let gl = &self.gl;
-
-                self.rendering_loop.delete(gl);
-                self.resources.delete(gl);
-            }
             WindowEvent::CloseRequested => {
                 event_loop.exit();
             }
@@ -253,6 +247,14 @@ impl<'a> ApplicationHandler for Example<'a> {
             }
             _ => (),
         }
+    }
+}
+
+impl<'a> Drop for Example<'a> {
+    fn drop(&mut self) {
+        let gl = &self.gl;
+        self.rendering_loop.delete(gl);
+        self.resources.delete(gl);
     }
 }
 

@@ -36,9 +36,7 @@ impl<'a, GLContext: HasContext> Resource<GLContext> for Command<'a, GLContext> {
     fn delete(&mut self, gl: &GLContext) {
         match self {
             Command::Draw(draw) => draw.delete(gl),
-            Command::Clear(_)
-            | Command::Copy(_)
-            | Command::GenerateMipmap(_) => {}
+            Command::Clear(_) | Command::Copy(_) | Command::GenerateMipmap(_) => {}
         }
     }
 }

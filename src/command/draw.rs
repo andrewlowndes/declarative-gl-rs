@@ -33,10 +33,10 @@ pub struct SampleCoverage {
 
 #[derive(Default)]
 pub struct ScissorTest<'a> {
-    pub x: CloneField<'a, i32>,
-    pub y: CloneField<'a, i32>,
-    pub width: CloneField<'a, u32>,
-    pub height: CloneField<'a, u32>,
+    pub x: Option<CloneField<'a, i32>>,
+    pub y: Option<CloneField<'a, i32>>,
+    pub width: Option<CloneField<'a, u32>>,
+    pub height: Option<CloneField<'a, u32>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -65,10 +65,10 @@ pub struct DepthTest {
 
 #[derive(Default)]
 pub struct Viewport<'a> {
-    pub x: CloneField<'a, i32>,
-    pub y: CloneField<'a, i32>,
-    pub width: CloneField<'a, u32>,
-    pub height: CloneField<'a, u32>,
+    pub x: Option<CloneField<'a, i32>>,
+    pub y: Option<CloneField<'a, i32>>,
+    pub width: Option<CloneField<'a, u32>>,
+    pub height: Option<CloneField<'a, u32>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -103,14 +103,14 @@ pub struct FramebufferDrawBuffer {
 
 #[derive(Default)]
 pub struct UniformLocalArray<'a> {
-    pub value: DynamicField<'a, LocalArray>,
+    pub value: Option<DynamicField<'a, LocalArray>>,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
 }
 
 #[derive(Default)]
 pub struct UniformMatrix<'a> {
-    pub value: DynamicField<'a, LocalArray>,
+    pub value: Option<DynamicField<'a, LocalArray>>,
     pub transpose: bool,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
@@ -118,7 +118,7 @@ pub struct UniformMatrix<'a> {
 
 pub struct UniformSampler<'a, GLContext: HasContext> {
     pub sampler: CreateSampler,
-    pub value: DynamicField<'a, Texture<'a, GLContext>>,
+    pub value: Option<DynamicField<'a, Texture<'a, GLContext>>>,
 }
 
 impl<'a, GLContext: HasContext> Default for UniformSampler<'a, GLContext> {
@@ -168,7 +168,7 @@ impl Default for AttributeBindingData {
 }
 
 pub struct AttributeBinding<'a, GLContext: HasContext> {
-    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub size: u32,
     pub data: AttributeBindingData,
     pub stride: isize,
@@ -192,7 +192,7 @@ impl<'a, GLContext: HasContext> Default for AttributeBinding<'a, GLContext> {
 }
 
 pub struct UniformBlockBinding<'a, GLContext: HasContext> {
-    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub offset: i32,
     pub size: i32,
 }
@@ -208,7 +208,7 @@ impl<'a, GLContext: HasContext> Default for UniformBlockBinding<'a, GLContext> {
 }
 
 pub struct TransformFeedbackVaryingsBinding<'a, GLContext: HasContext> {
-    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub offset: Option<i32>,
     pub size: isize,
 }
@@ -224,7 +224,7 @@ impl<'a, GLContext: HasContext> Default for TransformFeedbackVaryingsBinding<'a,
 }
 
 pub struct Element<'a, GLContext: HasContext> {
-    pub buffer: DynamicField<'a, Buffer<'a, GLContext>>,
+    pub buffer: Option<DynamicField<'a, Buffer<'a, GLContext>>>,
     pub ty: ElementType,
     //pub start: Option<u32>,
     //pub end: Option<u32>,
@@ -265,7 +265,7 @@ impl<'a, GLContext: HasContext> Default for DrawTransformFeedback<'a, GLContext>
 }
 
 pub struct DrawRasterize<'a, GLContext: HasContext> {
-    pub framebuffer: DynamicField<'a, Framebuffer<'a, GLContext>>,
+    pub framebuffer: Option<DynamicField<'a, Framebuffer<'a, GLContext>>>,
     pub draw_buffers: Option<Vec<FramebufferDrawBuffer>>,
 
     pub cull_face: Option<CullFaceMode>,
@@ -306,7 +306,7 @@ pub struct CreateDraw<'a, GLContext: HasContext> {
     pub offset: Option<u32>,
     pub instance_count: Option<u32>, // only applicable where a range is not specified
 
-    pub program: DynamicField<'a, Shader<GLContext>>,
+    pub program: Option<DynamicField<'a, Shader<GLContext>>>,
     pub uniforms: HashMap<String, UniformBinding<'a, GLContext>>,
     pub uniform_blocks: HashMap<String, UniformBlockBinding<'a, GLContext>>,
     pub transform_feedback: Option<DrawTransformFeedback<'a, GLContext>>,
@@ -359,16 +359,10 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             gl.bind_vertex_array(Some(vertex_array_object.vertex_array));
         }
 
-        cleanup.defer(|| {
-            unsafe {
-                gl.bind_vertex_array(None);
-            }
-            unsafe {
-                gl.bind_buffer(GL::ARRAY_BUFFER, None);
-            }
-            unsafe {
-                gl.bind_buffer(GL::ELEMENT_ARRAY_BUFFER, None);
-            }
+        cleanup.defer(|| unsafe {
+            gl.bind_vertex_array(None);
+            gl.bind_buffer(GL::ARRAY_BUFFER, None);
+            gl.bind_buffer(GL::ELEMENT_ARRAY_BUFFER, None);
         });
 
         let uniform_sampler_types = &UNIFORM_SAMPLER_TYPES;
@@ -651,8 +645,6 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             if let Some(cull_face) = rasterize.cull_face {
                 unsafe {
                     gl.enable(GL::CULL_FACE);
-                }
-                unsafe {
                     gl.cull_face(cull_face.into());
                 }
 
@@ -664,8 +656,6 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             if let Some(polygon_offset_fill) = &rasterize.polygon_offset_fill {
                 unsafe {
                     gl.enable(GL::POLYGON_OFFSET_FILL);
-                }
-                unsafe {
                     gl.polygon_offset(polygon_offset_fill.factor, polygon_offset_fill.units);
                 }
 
@@ -677,8 +667,6 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             if let Some(sample_coverage) = &rasterize.sample_coverage {
                 unsafe {
                     gl.enable(GL::SAMPLE_COVERAGE);
-                }
-                unsafe {
                     gl.sample_coverage(sample_coverage.value, sample_coverage.invert);
                 }
 
@@ -690,8 +678,6 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             if let Some(scissor) = &rasterize.scissor_test {
                 unsafe {
                     gl.enable(GL::SCISSOR_TEST);
-                }
-                unsafe {
                     gl.scissor(
                         scissor.x.as_ref().map(clone_value).unwrap_or_default(),
                         scissor.y.as_ref().map(clone_value).unwrap_or_default(),
@@ -708,22 +694,14 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             if let Some(StencilTest { front, back }) = &rasterize.stencil_test {
                 unsafe {
                     gl.enable(GL::STENCIL_TEST);
-                }
-                unsafe {
                     gl.stencil_func_separate(GL::FRONT, front.func.into(), front.r#ref, front.mask);
-                }
-                unsafe {
                     gl.stencil_op_separate(
                         GL::FRONT,
                         front.fail.into(),
                         front.zfail.into(),
                         front.zpass.into(),
                     );
-                }
-                unsafe {
                     gl.stencil_func_separate(GL::BACK, back.func.into(), back.r#ref, back.mask);
-                }
-                unsafe {
                     gl.stencil_op_separate(
                         GL::BACK,
                         back.fail.into(),
@@ -750,14 +728,8 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
             if let Some(depth) = &rasterize.depth_test {
                 unsafe {
                     gl.enable(GL::DEPTH_TEST);
-                }
-                unsafe {
                     gl.depth_func(depth.func.into());
-                }
-                unsafe {
                     gl.depth_mask(depth.mask);
-                }
-                unsafe {
                     gl.depth_range_f32(depth.z_near, depth.z_far);
                 }
 
@@ -852,15 +824,11 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
 
                         unsafe {
                             gl.enable_draw_buffer(GL::BLEND, draw_buffer_index);
-                        }
-                        unsafe {
                             gl.blend_equation_separate_draw_buffer(
                                 draw_buffer_index,
                                 blend.equation.into(),
                                 blend.equation_alpha.into(),
                             );
-                        }
-                        unsafe {
                             gl.blend_func_separate_draw_buffer(
                                 draw_buffer_index,
                                 blend.func.src.into(),
@@ -868,8 +836,6 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                                 blend.func_alpha.src.into(),
                                 blend.func_alpha.dst.into(),
                             );
-                        }
-                        unsafe {
                             gl.color_mask_draw_buffer(
                                 draw_buffer_index,
                                 blend.mask.r,
@@ -1783,18 +1749,12 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
                     GL::TRANSFORM_FEEDBACK,
                     Some(transform_feedback.transform_feedback),
                 );
-            }
-            unsafe {
                 gl.begin_transform_feedback(tf_resource.mode.into());
             }
 
-            cleanup.defer(|| {
-                unsafe {
-                    gl.end_transform_feedback();
-                }
-                unsafe {
-                    gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, None);
-                }
+            cleanup.defer(|| unsafe {
+                gl.end_transform_feedback();
+                gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, None);
             });
         }
 
