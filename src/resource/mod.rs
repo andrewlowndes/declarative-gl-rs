@@ -36,7 +36,7 @@ pub enum Resource<'a, GLContext: HasContext> {
 }
 
 impl<'a, GLContext: HasContext> Resource<'a, GLContext> {
-    pub fn delete(&self, gl: &GLContext) {
+    pub fn delete(&mut self, gl: &GLContext) {
         match self {
             Resource::Buffer(buffer) => buffer.delete(gl),
             Resource::RenderingLoop(rendering_loop) => rendering_loop.delete(gl),
@@ -52,15 +52,15 @@ impl<'a, GLContext: HasContext> Resource<'a, GLContext> {
 */
 
 pub trait Resource<GLContext: HasContext> {
-    fn delete(&self, gl: &GLContext);
+    fn delete(&mut self, gl: &GLContext);
 }
 
 impl<T, GLContext: HasContext> Resource<GLContext> for Arc<Mutex<T>>
 where
     T: Resource<GLContext>,
 {
-    fn delete(&self, gl: &GLContext) {
-        T::delete(&self.lock(), gl)
+    fn delete(&mut self, gl: &GLContext) {
+        T::delete(&mut self.lock(), gl)
     }
 }
 
@@ -128,9 +128,11 @@ impl<'a, GLContext: HasContext + 'a> Resources<'a, GLContext> {
     }
 
     // should not need to create Sampler, TransformFeedback or VertexArray directly - they are managed within other resources
+}
 
-    pub fn delete(&self, gl: &GLContext) {
-        for resource in &self.0 {
+impl<'a, GLContext: HasContext> Resource<GLContext> for Resources<'a, GLContext> {
+    fn delete(&mut self, gl: &GLContext) {
+        for resource in &mut self.0 {
             resource.delete(gl);
         }
     }

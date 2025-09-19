@@ -262,6 +262,7 @@ pub struct Texture<'a, GLContext: HasContext> {
     pub texture: GLContext::Texture,
     pub resource: CreateTexture<'a>,
     details: TextureDetails,
+    deleted: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -283,6 +284,7 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
             texture,
             resource,
             details,
+            deleted: false,
         })
     }
 
@@ -750,7 +752,16 @@ impl<'a, GLContext: HasContext> Texture<'a, GLContext> {
 }
 
 impl<'a, GLContext: HasContext> Resource<GLContext> for Texture<'a, GLContext> {
-    fn delete(&self, gl: &GLContext) {
+    fn delete(&mut self, gl: &GLContext) {
         unsafe { gl.delete_texture(self.texture) };
+        self.deleted = true;
+    }
+}
+
+impl<'a, GLContext: HasContext> Drop for Texture<'a, GLContext> {
+    fn drop(&mut self) {
+        if !self.deleted {
+            eprintln!("Texture dropped without being deleted");
+        }
     }
 }

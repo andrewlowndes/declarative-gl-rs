@@ -238,7 +238,7 @@ impl<'a> Example<'a> {
         self.rendering_loop.run(&gl).ok();
     }
 
-    fn delete(&self, gl: &glow::Context) {
+    fn delete(&mut self, gl: &glow::Context) {
         self.rendering_loop.delete(gl);
     }
 }

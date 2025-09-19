@@ -1827,12 +1827,12 @@ impl<'a, GLContext: HasContext> Draw<'a, GLContext> {
         Ok(())
     }
 
-    pub fn delete(&self, gl: &GLContext) {
-        for sampler in self.samplers.values() {
+    pub fn delete(&mut self, gl: &GLContext) {
+        for sampler in self.samplers.values_mut() {
             sampler.delete(gl);
         }
 
-        if let Some(transform_feedback) = &self.transform_feedback {
+        if let Some(transform_feedback) = &mut self.transform_feedback {
             transform_feedback.delete(gl);
         }
 

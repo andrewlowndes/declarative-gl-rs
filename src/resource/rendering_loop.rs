@@ -69,8 +69,8 @@ impl<'a, GLContext: HasContext> RenderingLoop<'a, GLContext> {
 }
 
 impl<'a, GLContext: HasContext> Resource<GLContext> for RenderingLoop<'a, GLContext> {
-    fn delete(&self, gl: &GLContext) {
-        match &self.commands {
+    fn delete(&mut self, gl: &GLContext) {
+        match &mut self.commands {
             RenderingLoopCommands::Single { commands } => {
                 for command in commands {
                     command.delete(gl);

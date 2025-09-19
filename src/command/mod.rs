@@ -8,7 +8,7 @@ pub use copy::*;
 pub use draw::*;
 pub use generate_mipmap::*;
 
-use crate::utils::BoxedError;
+use crate::{Resource, utils::BoxedError};
 use glow::HasContext;
 
 // run time operations
@@ -30,8 +30,10 @@ impl<'a, GLContext: HasContext> Command<'a, GLContext> {
 
         Ok(())
     }
+}
 
-    pub fn delete(&self, gl: &GLContext) {
+impl<'a, GLContext: HasContext> Resource<GLContext> for Command<'a, GLContext> {
+    fn delete(&mut self, gl: &GLContext) {
         match self {
             Command::Draw(draw) => draw.delete(gl),
             Command::Clear(_)
