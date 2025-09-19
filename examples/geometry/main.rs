@@ -215,7 +215,7 @@ fn main() -> Result<(), BoxedError> {
                 let mut i_mouse_pos_raw = i_mouse_update.lock();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()
-                    .ok_or("iResolution should be a float")?;
+                    .ok_or("iMouse should be a float")?;
                 i_mouse_pos_value[0] = mouse_pos.0 as f32;
                 i_mouse_pos_value[1] = mouse_pos.1 as f32;
 

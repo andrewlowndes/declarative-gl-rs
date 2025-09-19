@@ -423,6 +423,7 @@ fn main() -> Result<(), BoxedError> {
             *window_width_update.lock() = window_size.0;
             *window_height_update.lock() = window_size.1;
 
+            // update the iResolution and iMouse based on the latest values
             let mut i_resolution_raw = i_resolution_update.lock();
             let i_resolution_value = i_resolution_raw
                 .as_mut_float32()
@@ -430,12 +431,11 @@ fn main() -> Result<(), BoxedError> {
             i_resolution_value[0] = window_size.0 as f32;
             i_resolution_value[1] = window_size.1 as f32;
 
-            // update the iResolution and iMouse based on the latest values
             if mouse_down {
                 let mut i_mouse_pos_raw = i_mouse_update.lock();
                 let i_mouse_pos_value = i_mouse_pos_raw
                     .as_mut_float32()
-                    .ok_or("iResolution should be a float")?;
+                    .ok_or("iMouse should be a float")?;
                 i_mouse_pos_value[0] = mouse_pos.0 as f32;
                 i_mouse_pos_value[1] = mouse_pos.1 as f32;
 
