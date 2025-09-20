@@ -1,5 +1,5 @@
 use declarative_gl::*;
-use freetype::outline::Curve;
+use freetype::{face::KerningMode, outline::Curve};
 use std::collections::HashMap;
 
 fn main() -> Result<(), BoxedError> {
@@ -36,6 +36,7 @@ fn main() -> Result<(), BoxedError> {
                     )),
                     width: Some(Box::new(window_width.clone())),
                     height: Some(Box::new(window_height.clone())),
+                    samples: Some(4),
                     ..Default::default()
                 },
             )?;
@@ -260,15 +261,19 @@ fn main() -> Result<(), BoxedError> {
             let library = freetype::Library::init()?;
             let face = library.new_face(example_dir.join("./open-sans.regular.ttf"), 0)?;
 
-            face.set_pixel_sizes(0, 10)?;
+            //face.set_pixel_sizes(0, 1)?;
 
-            //let size_metrics = face.size_metrics().unwrap();
+            let em_size = face.em_size() as f32;
 
-            let chars = "abcdefghijklmnopqrstuvwxyz";
+            let chars = "This is an example. More text can just go here...";
             let mut x_start = 0.0;
+            let mut prev_char: Option<char> = None;
 
             for char in chars.chars() {
-                face.load_char(char as usize, freetype::face::LoadFlag::NO_BITMAP)?;
+                face.load_char(
+                    char as usize,
+                    freetype::face::LoadFlag::NO_BITMAP | freetype::face::LoadFlag::NO_SCALE,
+                )?;
 
                 let glyph = face.glyph();
 
@@ -278,16 +283,30 @@ fn main() -> Result<(), BoxedError> {
 
                 commands.push(Command::Clear(Clear::new(CreateClear {
                     framebuffer: Some(Box::new(framebuffer.clone())),
-                    clear_depth_stencil: Some(Box::new((0.0, 0))),
+                    clear_depth_stencil: Some(Box::new((0.0, 128))),
                     ..Default::default()
                 })));
 
                 let metrics = glyph.metrics();
 
-                // these values seem to be junk
-                let x_offset = x_start + (metrics.horiBearingX) as f32;
-                let y_offset = 0.0; // (metrics.horiBearingY) as f32;
-                x_start += (metrics.horiAdvance) as f32;
+                let kerning = if let Some(prev_char) = prev_char {
+                    face.get_kerning(
+                        face.get_char_index(prev_char as usize).unwrap(),
+                        face.get_char_index(char as usize).unwrap(),
+                        KerningMode::KerningUnscaled,
+                    )?
+                    .x as f32
+                } else {
+                    0.0
+                };
+
+                prev_char = Some(char);
+
+                let font_size = 60.0;
+                let scale = font_size / em_size;
+                let x_offset = (x_start + metrics.horiBearingX as f32 + kerning) * scale; // + (metrics.horiBearingX) as f32;
+                let y_offset = font_size; //((metrics.height + metrics.horiBearingY) as f32) * scale; // (metrics.horiBearingY) as f32;
+                x_start += metrics.horiAdvance as f32; // (metrics.horiAdvance) as f32;
 
                 for contour in outline.contours_iter() {
                     // formulate lines and quadratics from the segments
@@ -303,34 +322,34 @@ fn main() -> Result<(), BoxedError> {
                         match curve {
                             Curve::Line(point) => {
                                 lines.push([
-                                    x_offset + last_point.x as f32,
-                                    y_offset + last_point.y as f32,
-                                    x_offset + point.x as f32,
-                                    y_offset + point.y as f32,
+                                    x_offset + scale * last_point.x as f32,
+                                    y_offset + scale * last_point.y as f32,
+                                    x_offset + scale * point.x as f32,
+                                    y_offset + scale * point.y as f32,
                                 ]);
                                 last_point = point;
                             }
                             Curve::Bezier2(point, point1) => {
                                 quadratic_curves.push([
-                                    x_offset + last_point.x as f32,
-                                    y_offset + last_point.y as f32,
-                                    x_offset + point.x as f32,
-                                    y_offset + point.y as f32,
-                                    x_offset + point1.x as f32,
-                                    y_offset + point1.y as f32,
+                                    x_offset + scale * last_point.x as f32,
+                                    y_offset + scale * last_point.y as f32,
+                                    x_offset + scale * point.x as f32,
+                                    y_offset + scale * point.y as f32,
+                                    x_offset + scale * point1.x as f32,
+                                    y_offset + scale * point1.y as f32,
                                 ]);
                                 last_point = point1;
                             }
                             Curve::Bezier3(point, point1, point2) => {
                                 cubic_curves.push([
-                                    x_offset + last_point.x as f32,
-                                    y_offset + last_point.y as f32,
-                                    x_offset + point.x as f32,
-                                    y_offset + point.y as f32,
-                                    x_offset + point1.x as f32,
-                                    y_offset + point1.y as f32,
-                                    x_offset + point2.x as f32,
-                                    y_offset + point2.y as f32,
+                                    x_offset + scale * last_point.x as f32,
+                                    y_offset + scale * last_point.y as f32,
+                                    x_offset + scale * point.x as f32,
+                                    y_offset + scale * point.y as f32,
+                                    x_offset + scale * point1.x as f32,
+                                    y_offset + scale * point1.y as f32,
+                                    x_offset + scale * point2.x as f32,
+                                    y_offset + scale * point2.y as f32,
                                 ]);
                                 last_point = point2;
                             }
@@ -340,10 +359,10 @@ fn main() -> Result<(), BoxedError> {
                     // implicit close
                     if start_point != last_point {
                         lines.push([
-                            x_offset + last_point.x as f32,
-                            y_offset + last_point.y as f32,
-                            x_offset + start_point.x as f32,
-                            y_offset + start_point.y as f32,
+                            x_offset + scale * last_point.x as f32,
+                            y_offset + scale * last_point.y as f32,
+                            x_offset + scale * start_point.x as f32,
+                            y_offset + scale * start_point.y as f32,
                         ]);
                     }
 
@@ -423,7 +442,7 @@ fn main() -> Result<(), BoxedError> {
                                         mask: 0xFF,
                                         fail: StencilOp::Keep,
                                         zfail: StencilOp::Keep,
-                                        zpass: StencilOp::Increment,
+                                        zpass: StencilOp::Decrement,
                                     },
                                 }),
                                 ..Default::default()
@@ -501,7 +520,7 @@ fn main() -> Result<(), BoxedError> {
                                             mask: 0xFF,
                                             fail: StencilOp::Keep,
                                             zfail: StencilOp::Keep,
-                                            zpass: StencilOp::Increment,
+                                            zpass: StencilOp::Decrement,
                                         },
                                     }),
                                     ..Default::default()
@@ -578,7 +597,7 @@ fn main() -> Result<(), BoxedError> {
                                             mask: 0xFF,
                                             fail: StencilOp::Keep,
                                             zfail: StencilOp::Keep,
-                                            zpass: StencilOp::Increment,
+                                            zpass: StencilOp::Decrement,
                                         },
                                     }),
                                     ..Default::default()
@@ -612,17 +631,17 @@ fn main() -> Result<(), BoxedError> {
                             },
                             stencil_test: Some(StencilTest {
                                 front: StencilFace {
-                                    r#ref: 1,
-                                    func: StencilFunc::Equal,
-                                    mask: 1,
+                                    r#ref: 128,
+                                    func: StencilFunc::Notequal,
+                                    mask: 0xFF,
                                     fail: StencilOp::Zero,
                                     zfail: StencilOp::Keep,
                                     zpass: StencilOp::Keep,
                                 },
                                 back: StencilFace {
-                                    r#ref: 1,
-                                    func: StencilFunc::Equal,
-                                    mask: 1,
+                                    r#ref: 128,
+                                    func: StencilFunc::Notequal,
+                                    mask: 0xFF,
                                     fail: StencilOp::Zero,
                                     zfail: StencilOp::Keep,
                                     zpass: StencilOp::Keep,
