@@ -31,6 +31,13 @@ pub enum RenderbufferColorInternalFormat {
     Rgba16i,
     Rgba32i,
     Rgba32ui,
+    R16f,
+    Rg16f,
+    Rgba16f,
+    R32f,
+    Rg32f,
+    Rgba32f,
+    R11fG11fB10f,
 }
 
 impl From<RenderbufferColorInternalFormat> for u32 {
@@ -64,6 +71,13 @@ impl From<RenderbufferColorInternalFormat> for u32 {
             RenderbufferColorInternalFormat::Rgba16i => GL::RGBA16I,
             RenderbufferColorInternalFormat::Rgba32i => GL::RGBA32I,
             RenderbufferColorInternalFormat::Rgba32ui => GL::RGBA32UI,
+            RenderbufferColorInternalFormat::R16f => GL::R16F,
+            RenderbufferColorInternalFormat::Rg16f => GL::RG16F,
+            RenderbufferColorInternalFormat::Rgba16f => GL::RGBA16F,
+            RenderbufferColorInternalFormat::R32f => GL::R32F,
+            RenderbufferColorInternalFormat::Rg32f => GL::RG32F,
+            RenderbufferColorInternalFormat::Rgba32f => GL::RGBA32F,
+            RenderbufferColorInternalFormat::R11fG11fB10f => GL::R11F_G11F_B10F,
         }
     }
 }
