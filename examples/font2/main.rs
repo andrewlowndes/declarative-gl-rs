@@ -1,5 +1,5 @@
 use declarative_gl::*;
-use freetype::{face::KerningMode, outline::Curve};
+use freetype::outline::Curve;
 use std::collections::HashMap;
 
 #[inline]
@@ -46,82 +46,14 @@ fn main() -> Result<(), BoxedError> {
 
             let mut resources = Resources::new();
 
-            let texture = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::Texture2D(Texture2D {
-                        base: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::R32f,
-                                    datatype: TextureDataType::Float,
-                                    width: Some(Box::new(window_width.clone())),
-                                    height: Some(Box::new(window_height.clone())),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
-                    }),
-                    ..Default::default()
-                },
-            )?;
-
             let framebuffer = resources.new_framebuffer(
                 gl,
                 CreateFramebuffer {
-                    color_attachments: vec![ColorAttachment::Texture(TextureAttachment {
-                        texture: Some(Box::new(texture.clone())),
-                        ..Default::default()
+                    color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
+                        internal_format: RenderbufferColorInternalFormat::R16f,
                     })],
                     width: Some(Box::new(window_width.clone())),
                     height: Some(Box::new(window_height.clone())),
-                    ..Default::default()
-                },
-            )?;
-
-            let fill_shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
-                        const vec2 vertices[3] = vec2[3](
-                            vec2(-1.0, -1.0),
-                            vec2(3.0, -1.0),
-                            vec2(-1.0, 3.0)
-                        );
-
-                        vec2 screenToLinear(vec2 pos) {
-                            return (pos + 1.0) / 2.0;
-                        }
-
-                        out vec2 frag_uv;
-
-                        void main() {
-                            vec2 pos = vertices[gl_VertexID];
-                            frag_uv = screenToLinear(pos);
-                            gl_Position = vec4(pos, 0.0, 1.0);
-                        }
-                        "#
-                        .to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                        precision highp float;
-
-                        uniform vec3 color;
-                        uniform sampler2D tex;
-
-                        in vec2 frag_uv;
-                        
-                        out vec4 fragColor;
-
-                        void main() {
-                            float tex = texture(tex, frag_uv).r;
-                            fragColor = vec4(abs(tex) * color, 1.0);
-                        }
-                        "#
-                        .to_string(),
-                    },
                     ..Default::default()
                 },
             )?;
@@ -141,10 +73,8 @@ fn main() -> Result<(), BoxedError> {
 
             let mut commands = vec![];
 
-            // to fill the shape we create triangle mesh for each line and curve to the edge of the shape
+            // to fill the shape we create triangle mesh for each line making up the edge of the shape
             // and use the stencil buffer to accumulate the winding value for each fragment
-            // this will be limited to 128 layers tho I doubt this is applicable to any vectors in practice
-            // using the stencil buffer means all of the shapes can be drawn at the same time (to the depth buffer)
             commands.push(Command::Clear(Clear::new(CreateClear {
                 framebuffer: Some(Box::new(framebuffer.clone())),
                 color_attachments: Some(vec![ClearColor {
@@ -161,13 +91,11 @@ fn main() -> Result<(), BoxedError> {
             let library = freetype::Library::init()?;
             let face = library.new_face(example_dir.join("./open-sans.regular.ttf"), 0)?;
 
-            //face.set_pixel_sizes(0, 1)?;
-
             let em_size = face.em_size() as f32;
 
-            let chars = "Some text goes here :D";
+            let chars = "This is an example of rendering text with subpixel precision by computing the analytical coverage :D";
             let mut x_start = 0.0;
-            let mut prev_char: Option<char> = None;
+            //let mut prev_char: Option<char> = None;
 
             for char in chars.chars() {
                 face.load_char(
@@ -183,23 +111,25 @@ fn main() -> Result<(), BoxedError> {
 
                 let metrics = glyph.metrics();
 
+                /*
                 let kerning = if let Some(prev_char) = prev_char {
                     face.get_kerning(
                         face.get_char_index(prev_char as usize).unwrap(),
                         face.get_char_index(char as usize).unwrap(),
-                        KerningMode::KerningUnscaled,
+                        KerningMode::KerningDefault,
                     )?
                     .x as f32
                 } else {
                     0.0
                 };
+                */
 
-                prev_char = Some(char);
+                //prev_char = Some(char);
 
                 // the glyph metrics seem to be trash
-                let font_size = 200.0;
+                let font_size = 20.0;
                 let scale = font_size / em_size;
-                let x_offset = (x_start + metrics.horiBearingX as f32 + kerning) * scale; // + (metrics.horiBearingX) as f32;
+                let x_offset = (x_start + metrics.horiBearingX as f32) * scale; // + (metrics.horiBearingX) as f32;
                 let y_offset = font_size; //((metrics.height + metrics.horiBearingY) as f32) * scale; // (metrics.horiBearingY) as f32;
                 x_start += metrics.horiAdvance as f32; // (metrics.horiAdvance) as f32;
 
@@ -232,8 +162,10 @@ fn main() -> Result<(), BoxedError> {
                                 last_point = new_last_point;
                             }
                             Curve::Bezier2(point, point1) => {
-                                // TOOD: project into screen space coords, approximate the curve length
-                                let num_points = 10;
+                                let control_point = (
+                                    x_offset + scale * point.x as f32,
+                                    y_offset + scale * point.y as f32,
+                                );
 
                                 let new_last_point = (
                                     x_offset + scale * point1.x as f32,
@@ -241,13 +173,21 @@ fn main() -> Result<(), BoxedError> {
                                 );
 
                                 let curve = [
-                                    last_point.0 as f32,
-                                    last_point.1 as f32,
-                                    x_offset + scale * point.x as f32,
-                                    y_offset + scale * point.y as f32,
-                                    new_last_point.0 as f32,
-                                    new_last_point.1 as f32,
+                                    last_point.0,
+                                    last_point.1,
+                                    control_point.0,
+                                    control_point.1,
+                                    new_last_point.0,
+                                    new_last_point.1,
                                 ];
+
+                                // TOOD: project into screen space coords, approximate the curve length
+                                //let num_points = 10;
+                                // use the height of the curve for now to determine the number of splits to form lines
+                                let curve_height =
+                                    last_point.1.max(control_point.1).max(new_last_point.1)
+                                        - last_point.1.min(control_point.1).min(new_last_point.1);
+                                let num_points = (curve_height).ceil() as u32;
 
                                 // need to be inclusive in the points so
                                 let increment = 1.0 / num_points as f32;
@@ -269,7 +209,15 @@ fn main() -> Result<(), BoxedError> {
                                 last_point = new_last_point;
                             }
                             Curve::Bezier3(point, point1, point2) => {
-                                let num_points = 10;
+                                let control_point = (
+                                    x_offset + scale * point.x as f32,
+                                    y_offset + scale * point.y as f32,
+                                );
+
+                                let control_point2 = (
+                                    x_offset + scale * point1.x as f32,
+                                    y_offset + scale * point2.y as f32,
+                                );
 
                                 let new_last_point = (
                                     x_offset + scale * point2.x as f32,
@@ -277,15 +225,30 @@ fn main() -> Result<(), BoxedError> {
                                 );
 
                                 let curve = [
-                                    last_point.0 as f32,
-                                    last_point.1 as f32,
-                                    x_offset + scale * point.x as f32,
-                                    y_offset + scale * point.y as f32,
-                                    x_offset + scale * point1.x as f32,
-                                    y_offset + scale * point1.y as f32,
-                                    new_last_point.0 as f32,
-                                    new_last_point.1 as f32,
+                                    last_point.0,
+                                    last_point.1,
+                                    control_point.0,
+                                    control_point.1,
+                                    control_point2.0,
+                                    control_point2.1,
+                                    new_last_point.0,
+                                    new_last_point.1,
                                 ];
+
+                                // TOOD: project into screen space coords, approximate the curve length
+                                //let num_points = 10;
+                                // use the height of the curve for now to determine the number of splits to form lines
+                                let curve_height = last_point
+                                    .1
+                                    .max(control_point.1)
+                                    .max(new_last_point.1)
+                                    .max(control_point2.1)
+                                    - last_point
+                                        .1
+                                        .min(control_point.1)
+                                        .min(new_last_point.1)
+                                        .min(control_point2.1);
+                                let num_points = (curve_height).ceil() as u32;
 
                                 // need to be inclusive in the points so
                                 let increment = 1.0 / num_points as f32;
@@ -310,9 +273,9 @@ fn main() -> Result<(), BoxedError> {
                     }
 
                     // implicit close
-                    if start_point != last_point {
+                    /*if start_point != last_point {
                         lines.push([last_point.0, last_point.1, start_point.0, start_point.1]);
-                    }
+                    }*/
                 }
 
                 let num_lines = lines.len() as u32;
@@ -409,53 +372,10 @@ fn main() -> Result<(), BoxedError> {
                         ..Default::default()
                     },
                 )?)));
-
-                // now the accumulation has been done in the framebuffer, read and highlight
-                commands.push(Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(fill_shader.clone())),
-                        uniforms: HashMap::from([
-                            (
-                                "color".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(LocalArray::Float32(vec![1.0, 0.0, 0.0]))),
-                                }),
-                            ),
-                            (
-                                "tex".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    sampler: CreateSampler {
-                                        min_filter: SamplerMinFilter::Nearest,
-                                        mag_filter: SamplerMagFilter::Nearest,
-                                        ..Default::default()
-                                    },
-                                    value: Some(Box::new(texture.clone())),
-                                }),
-                            ),
-                        ]),
-                        rasterize: Some(DrawRasterize {
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: true,
-                                ..Default::default()
-                            }]),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    },
-                )?)));
             }
 
             // since we are using a frambuffer for demo purposes we can blit it straight to the default framebuffer
-            /*commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
+            commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
                 CreateBlitFramebuffer {
                     read_framebuffer: Some(Box::new(framebuffer.clone())),
                     read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
@@ -474,7 +394,7 @@ fn main() -> Result<(), BoxedError> {
                     filter: BlitFramebufferFilter::Nearest,
                     ..Default::default()
                 },
-            ))));*/
+            ))));
 
             // we can vary the number of points based on approximate curve length on the screen
             let rendering_loop = RenderingLoop::new(commands);

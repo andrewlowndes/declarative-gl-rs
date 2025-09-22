@@ -34,6 +34,7 @@ void main() {
     }
     
     // line must be ccw since we are using tests that test orientation
+    // note: could rely on the face direction and change the returned points above instead of using a varying
     if (line.y > line.w) {
         varying_line = line.zwxy;
         varying_frontface = -1;
