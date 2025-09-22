@@ -127,10 +127,12 @@ fn main() -> Result<(), BoxedError> {
                 //prev_char = Some(char);
 
                 // the glyph metrics seem to be trash
-                let font_size = 20.0;
+                let font_size = 100.0;
                 let scale = font_size / em_size;
-                let x_offset = (x_start + metrics.horiBearingX as f32) * scale; // + (metrics.horiBearingX) as f32;
+                let x_offset = (x_start) * scale; // + (metrics.horiBearingX) as f32;
                 let y_offset = font_size; //((metrics.height + metrics.horiBearingY) as f32) * scale; // (metrics.horiBearingY) as f32;
+                let cipher_end =
+                    (x_start + metrics.horiBearingX as f32 + metrics.width as f32) * scale;
                 x_start += metrics.horiAdvance as f32; // (metrics.horiAdvance) as f32;
 
                 let mut lines = vec![];
@@ -281,6 +283,7 @@ fn main() -> Result<(), BoxedError> {
                 let num_lines = lines.len() as u32;
 
                 //manually calculate the cipher_end since the metrics seem messed up
+                /*
                 let Some(first_line) = lines.first() else {
                     continue;
                 };
@@ -290,6 +293,7 @@ fn main() -> Result<(), BoxedError> {
                 for line in lines.iter().skip(1) {
                     cipher_end = cipher_end.max(line[0]).max(line[2]);
                 }
+                */
 
                 let lines_array =
                     LocalArray::Float32(lines.into_iter().flatten().collect::<Vec<_>>());
