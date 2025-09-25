@@ -1,3 +1,2 @@
-/target
-/examples/wasm/target
-/examples/wasm/dist
+target
+dist

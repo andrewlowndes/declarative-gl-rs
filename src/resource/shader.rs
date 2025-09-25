@@ -31,28 +31,29 @@ pub struct ActiveUniformBlock {
 
 pub struct ActiveAttribute {
     pub location: u32,
+    pub size: u32,
 }
 
 pub struct ActiveUniform {
-    //<GLContext: HasContext> {
+    // {
     pub ty: ActiveUniformType,
     pub size: u32,
-    //pub location: GLContext::UniformLocation,
+    //pub location: glow::UniformLocation,
 }
 
 pub struct ActiveTransformFeedbackVarying {
     pub index: u32,
 }
 
-pub struct Shader<GLContext: HasContext> {
-    pub program: GLContext::Program,
-    pub resource: CreateShader,
+pub struct Shader {
+    pub program: glow::Program,
 
     pub active_uniform_blocks: HashMap<String, ActiveUniformBlock>,
     pub active_attributes: HashMap<String, ActiveAttribute>,
     pub active_uniforms: HashMap<String, ActiveUniform>,
     pub active_transform_feedback: HashMap<String, ActiveTransformFeedbackVarying>,
-    deleted: bool,
+    pub deleted: bool,
+    pub transform_feedback: Option<ShaderTransformFeedback>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -70,8 +71,8 @@ pub struct ShaderInfo {
     pub active_uniform_blocks: i32,
 }
 
-impl<GLContext: HasContext> Shader<GLContext> {
-    pub fn new(gl: &GLContext, resource: CreateShader) -> Result<Self, BoxedError> {
+impl Shader {
+    pub fn new(gl: &glow::Context, resource: CreateShader) -> Result<Self, BoxedError> {
         if let Some(derivative_hint) = resource.derivative_hint {
             unsafe { gl.hint(GL::FRAGMENT_SHADER_DERIVATIVE_HINT, derivative_hint.into()) };
         }
@@ -174,7 +175,13 @@ impl<GLContext: HasContext> Shader<GLContext> {
                     )
                 })?;
 
-            active_attributes.insert(attrib_info.name, ActiveAttribute { location });
+            active_attributes.insert(
+                attrib_info.name,
+                ActiveAttribute {
+                    location,
+                    size: attrib_info.size as u32,
+                },
+            );
         }
 
         let num_active_uniform_blocks =
@@ -278,12 +285,12 @@ impl<GLContext: HasContext> Shader<GLContext> {
             active_uniform_blocks,
             active_uniforms,
             active_transform_feedback,
-            resource,
+            transform_feedback: resource.transform_feedback,
             deleted: false,
         })
     }
 
-    pub fn info(&self, gl: &GLContext) -> ShaderInfo {
+    pub fn info(&self, gl: &glow::Context) -> ShaderInfo {
         let Self { program, .. } = self;
 
         let active = unsafe { gl.is_program(*program) };
@@ -324,14 +331,14 @@ impl<GLContext: HasContext> Shader<GLContext> {
     }
 }
 
-impl<GLContext: HasContext> Resource<GLContext> for Shader<GLContext> {
-    fn delete(&mut self, gl: &GLContext) {
+impl Resource for Shader {
+    fn delete(&mut self, gl: &glow::Context) {
         unsafe { gl.delete_program(self.program) };
         self.deleted = true;
     }
 }
 
-impl<GLContext: HasContext> Drop for Shader<GLContext> {
+impl Drop for Shader {
     fn drop(&mut self) {
         if !self.deleted {
             eprintln!("Shader dropped without being deleted");

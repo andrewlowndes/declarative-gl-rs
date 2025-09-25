@@ -33,13 +33,13 @@ pub struct SamplerInfo {
     pub wrap_t: SamplerWrap,
 }
 
-pub struct Sampler<GLContext: HasContext> {
-    pub sampler: GLContext::Sampler,
+pub struct Sampler {
+    pub sampler: glow::Sampler,
     deleted: bool,
 }
 
-impl<GLContext: HasContext> Sampler<GLContext> {
-    pub fn new(gl: &GLContext, resource: CreateSampler) -> Result<Self, BoxedError> {
+impl Sampler {
+    pub fn new(gl: &glow::Context, resource: CreateSampler) -> Result<Self, BoxedError> {
         let sampler = unsafe { gl.create_sampler()? };
 
         // TODO: only effective with multiple levels (mipmaps)
@@ -116,7 +116,7 @@ impl<GLContext: HasContext> Sampler<GLContext> {
         })
     }
 
-    pub fn info(&self, gl: &GLContext) -> SamplerInfo {
+    pub fn info(&self, gl: &glow::Context) -> SamplerInfo {
         let compare_func =
             unsafe { gl.get_sampler_parameter_i32(self.sampler, GL::TEXTURE_COMPARE_FUNC) };
         let compare_mode =
@@ -145,14 +145,14 @@ impl<GLContext: HasContext> Sampler<GLContext> {
     }
 }
 
-impl<GLContext: HasContext> Resource<GLContext> for Sampler<GLContext> {
-    fn delete(&mut self, gl: &GLContext) {
+impl Resource for Sampler {
+    fn delete(&mut self, gl: &glow::Context) {
         unsafe { gl.delete_sampler(self.sampler) };
         self.deleted = true;
     }
 }
 
-impl<GLContext: HasContext> Drop for Sampler<GLContext> {
+impl Drop for Sampler {
     fn drop(&mut self) {
         if !self.deleted {
             eprintln!("Sampler dropped without being deleted");

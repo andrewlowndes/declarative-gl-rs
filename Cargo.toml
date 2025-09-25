@@ -8,15 +8,10 @@ edition = "2024"
 
 [dependencies]
 glow = "0.16.0"
-glutin = { version = "0.32.3", optional = true }
-glutin-winit = { version = "0.5.0", optional = true  }
-winit = { version = "0.30.12", features = ["rwh_06"], optional = true  }
-raw-window-handle = { version = "0.6.2", optional = true  }
 parking_lot = "0.12.4"
 
 [dev-dependencies]
 chrono = "0.4.42"
-declarative_gl = { path = ".", features = ["example"] }
 image = "0.25.8"
 cpal = "0.16.0"
 egui = "0.32.3"
@@ -25,6 +20,8 @@ eframe = "0.32.3"
 usvg = "0.45.1"
 freetype-rs = "0.38.0"
 # glow = { version= "0.16.0", features = ["debug_trace_calls"] }
-
-[features]
-example = ["glutin", "glutin-winit", "winit", "raw-window-handle"]
+glutin = { version = "0.32.3" }
+glutin-winit = { version = "0.5.0" }
+winit = { version = "0.30.12", features = ["rwh_06"] }
+raw-window-handle = { version = "0.6.2" }
+shared = { path = "./examples/shared" }
