@@ -320,6 +320,17 @@ impl Framebuffer {
         };
 
         //texture.update(gl)?;
+        /*
+        let mut cleanup = DisposableStack::new();
+
+        let target = texture.details.target();
+
+        unsafe { gl.bind_texture(target, Some(texture.texture)) };
+
+        cleanup.defer(move || {
+            unsafe { gl.bind_texture(target, None) };
+        });
+        */
 
         match texture.details {
             TextureDetails::Texture2D(_) => unsafe {
@@ -561,7 +572,7 @@ impl Renderbuffer {
         }
 
         cleanup.defer(|| {
-            unsafe { gl.bind_framebuffer(GL::RENDERBUFFER, None) };
+            unsafe { gl.bind_renderbuffer(GL::RENDERBUFFER, None) };
         });
 
         if let Some(samples) = resource.samples {
@@ -608,7 +619,7 @@ impl Renderbuffer {
         unsafe { gl.bind_renderbuffer(GL::RENDERBUFFER, Some(self.renderbuffer)) };
 
         cleanup.defer(|| {
-            unsafe { gl.bind_framebuffer(GL::RENDERBUFFER, None) };
+            unsafe { gl.bind_renderbuffer(GL::RENDERBUFFER, None) };
         });
 
         let width =

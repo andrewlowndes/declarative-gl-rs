@@ -25,13 +25,14 @@ pub struct CreateBuffer<'a> {
 
 pub struct Buffer {
     pub buffer: glow::Buffer,
-    deleted: bool,
+    pub size: u32,
+    pub deleted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BufferInfo {
     pub active: bool,
-    pub size: i32,
+    pub size: u32,
     pub usage: BufferUsage,
 }
 
@@ -48,17 +49,22 @@ impl Buffer {
 
         let usage = resource.usage;
 
+        let buffer_size;
+
         match resource.source {
             BufferSource::LocalArray(source) => unsafe {
+                buffer_size = source.len() as u32;
                 gl.buffer_data_u8_slice(GL::ARRAY_BUFFER, source.as_u8_slice(), usage.into());
             },
             BufferSource::Empty { size } => unsafe {
+                buffer_size = size;
                 gl.buffer_data_size(GL::ARRAY_BUFFER, size as i32, usage.into());
             },
         }
 
         Ok(Self {
             buffer,
+            size: buffer_size,
             deleted: false,
         })
     }
@@ -75,13 +81,14 @@ impl Buffer {
             unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, None) };
         });
 
-        let size = unsafe { gl.get_buffer_parameter_i32(GL::ARRAY_BUFFER, GL::BUFFER_SIZE) };
-        let usage = unsafe { gl.get_buffer_parameter_i32(GL::ARRAY_BUFFER, GL::BUFFER_USAGE) };
+        let size = unsafe { gl.get_buffer_parameter_i32(GL::ARRAY_BUFFER, GL::BUFFER_SIZE) } as u32;
+        let usage =
+            unsafe { gl.get_buffer_parameter_i32(GL::ARRAY_BUFFER, GL::BUFFER_USAGE) } as u32;
 
         Ok(BufferInfo {
             active,
             size,
-            usage: usage.cast_unsigned().into(),
+            usage: usage.into(),
         })
     }
 }

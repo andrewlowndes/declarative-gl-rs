@@ -1,227 +1,159 @@
 use declarative_gl::*;
 use image::ImageReader;
-use parking_lot::Mutex;
 use std::{collections::HashMap, path::Path};
 
-fn main() -> Result<(), BoxedError> {
-    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
-    let i_mouse = dynamic(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]));
-    let window_width = dynamic(0);
-    let window_height = dynamic(0);
+struct Resources {
+    shader: Shader,
+    bindings: Bindings,
+    texture: Texture,
+}
 
-    let i_resolution_update = i_resolution.clone();
-    let i_mouse_update = i_mouse.clone();
-    let window_width_update = window_width.clone();
-    let window_height_update = window_height.clone();
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.shader.delete(gl);
+        self.bindings.delete(gl);
+        self.texture.delete(gl);
+    }
+}
 
-    let mouse_previously_down = Mutex::new(false);
+#[derive(Default)]
+struct Demo {
+    resources: Option<Resources>,
+}
 
-    example(
-        move |gl| {
-            let gl = gl.as_ref();
-
-            let mut resources = Resources::new();
-
-            let shader = resources.new_shader(gl, CreateShader {
+impl shared::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let shader = Shader::new(
+            gl,
+            CreateShader {
                 vertex_shader: ShaderStage {
-                    source: r#"
-
-                    const vec2 vertices[3] = vec2[3](
-                        vec2(-1.0, -1.0),
-                        vec2(3.0, -1.0),
-                        vec2(-1.0, 3.0)
-                    );
-
-                    void main() {
-                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                    }
-                    "#.to_string(),
+                    source: include_str!("fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: r#"
-                    precision highp float;
-
-                    uniform vec2 iResolution;
-                    uniform vec4 iMouse;
-                    uniform sampler2D iChannel0;
-
-                    out vec4 fragColor;
-
-                    void mainImage(out vec4 O, vec2 U);
-
-                    void main() {
-                        vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
-                        mainImage(color, gl_FragCoord.xy);
-                        fragColor = color;
-                    }
-
-                    const float NUM_PLEATS = 20.0;
-                    const float MAX_SHADOW = 0.3;
-                    const float PLEAT_HEIGHT = 4.0; // pixel wave amplitude
-                    const float GRAB_AMOUNT = 0.5;
-
-                    const float TAU = 6.2831852;
-
-                    void mainImage( out vec4 fragColor, in vec2 fragCoord )
-                    {
-                        vec2 uv = fragCoord/iResolution.xy;
-                        
-                        vec2 grabPos = iMouse.xy / iResolution.xy;
-                        
-                        //move left and right
-                        uv.x = (uv.x - grabPos.x) / (1.0 - grabPos.x);
-                        
-                        //grab distance offset
-                        uv.x += abs(uv.y - grabPos.y) * (1.0 - uv.x) * GRAB_AMOUNT * grabPos.x;
-                        
-                        //pleats
-                        float pleatZ = (cos(uv.x * TAU * NUM_PLEATS) + 1.0) / 2.0;
-                        
-                        //pleat position offset
-                        uv.y += pleatZ * PLEAT_HEIGHT * grabPos.x / iResolution.y;
-                        
-                        //no texture hit
-                        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
-                            fragColor = vec4(vec3(0.0), 1.0);
-                            return;
-                        }
-                        
-                        //pleat shadow
-                        vec3 shadow = vec3(pleatZ * MAX_SHADOW * clamp(grabPos.x * 2.0, 0.0, 1.0));
-                        shadow = mix(shadow, vec3(MAX_SHADOW), grabPos.x); //fade to solid colour to hide aliasing
-
-                        fragColor = texture(iChannel0, uv) - vec4(shadow, 0.0);
-                    }
-                    "#.to_string()
+                    source: include_str!("curtain.frag").to_string(),
                 },
                 ..Default::default()
-            })?;
+            },
+        )?;
 
-            let example_dir = Path::new(file!())
-                .parent()
-                .ok_or("Could not find example dir")?;
-
-            let img = ImageReader::open(example_dir.join("texture.jpg"))?
-                .decode()?
-                .flipv();
-
-            let texture = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::Texture2D(Texture2D {
-                        base: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgb,
-                                    datatype: TextureDataType::UnsignedByte,
-                                    width: Some(Box::new(img.width())),
-                                    height: Some(Box::new(img.height())),
-                                    source: Some(TextureSource::TypedArray(img.into_bytes())),
-                                    unpack: Some(Unpack {
-                                        alignment: Some(UnpackAlignment::One),
-                                        ..Default::default()
-                                    }),
-                                },
-                            }],
-                        },
-                    }),
-                    generate_mipmap: Some(MipmapHint::Nicest),
-                    ..Default::default()
-                },
-            )?;
-
-            // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(vec![Command::Draw(Box::new(Draw::new(
-                gl,
-                CreateDraw {
-                    mode: DrawMode::Triangles,
-                    count: 3,
-                    program: Some(Box::new(shader)),
-                    uniforms: HashMap::from([
-                        (
-                            "iResolution".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(i_resolution.clone())),
-                            }),
-                        ),
-                        (
-                            "iMouse".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(i_mouse.clone())),
-                            }),
-                        ),
-                        (
-                            "iChannel0".to_string(),
-                            UniformBinding::Sampler(UniformSampler {
-                                value: Some(Box::new(texture)),
-                                sampler: CreateSampler {
-                                    min_filter: SamplerMinFilter::LinearMipmapLinear,
-                                    mag_filter: SamplerMagFilter::Nearest,
-                                    wrap_r: SamplerWrap::Repeat,
-                                    wrap_s: SamplerWrap::Repeat,
-                                    wrap_t: SamplerWrap::Repeat,
-                                    ..Default::default()
-                                },
-                            }),
-                        ),
-                    ]),
-                    rasterize: Some(DrawRasterize {
-                        viewport: Viewport {
-                            x: Some(Box::new(0)),
-                            y: Some(Box::new(0)),
-                            width: Some(Box::new(window_width.clone())),
-                            height: Some(Box::new(window_height.clone())),
-                        },
-                        draw_buffers: Some(vec![FramebufferDrawBuffer {
-                            draw: true,
-                            ..Default::default()
-                        }]),
+        let bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&shader),
+                uniform_samplers: HashMap::from([(
+                    "iChannel0".to_string(),
+                    CreateSampler {
+                        min_filter: SamplerMinFilter::LinearMipmapLinear,
+                        mag_filter: SamplerMagFilter::Nearest,
                         ..Default::default()
+                    },
+                )]),
+                ..Default::default()
+            },
+        )?;
+
+        let example_dir = Path::new(file!())
+            .parent()
+            .ok_or("Could not find example dir")?;
+
+        let img = ImageReader::open(example_dir.join("texture.jpg"))?
+            .decode()?
+            .flipv();
+
+        let texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::Texture2D(Texture2D {
+                    base: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgb,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: Some(img.width()),
+                                height: Some(img.height()),
+                                source: Some(TextureSource::TypedArray(img.into_bytes())),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                }),
+                generate_mipmap: Some(MipmapHint::Nicest),
+                ..Default::default()
+            },
+        )?;
+
+        self.resources = Some(Resources {
+            shader,
+            bindings,
+            texture,
+        });
+
+        Ok(())
+    }
+
+    fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_ref() else {
+            return Ok(());
+        };
+
+        Draw {
+            mode: DrawMode::Triangles,
+            count: 3,
+            shader: Some(&resources.shader),
+            bindings: Some(&resources.bindings),
+            uniforms: HashMap::from([
+                (
+                    "iResolution".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: Some(&LocalArray::Float32(vec![
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ])),
                     }),
-                    ..Default::default()
+                ),
+                (
+                    "iMouse".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: Some(&ctx.mouse_pos),
+                    }),
+                ),
+                (
+                    "iChannel0".to_string(),
+                    UniformBinding::Sampler(UniformSampler {
+                        value: Some(&resources.texture),
+                    }),
+                ),
+            ]),
+            rasterize: Some(DrawRasterize {
+                viewport: Viewport {
+                    x: Some(ctx.viewport.x),
+                    y: Some(ctx.viewport.y),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
                 },
-            )?))]);
+                draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw: true,
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
 
-            Ok((rendering_loop, resources))
-        },
-        |ExampleContext {
-             window_size,
-             mouse_pos,
-             mouse_down,
-             ..
-         }| {
-            *window_width_update.lock() = window_size.0;
-            *window_height_update.lock() = window_size.1;
+        Ok(())
+    }
 
-            let mut i_resolution_raw = i_resolution_update.lock();
-            let i_resolution_value = i_resolution_raw
-                .as_mut_float32()
-                .ok_or("iResolution should be a float")?;
-            i_resolution_value[0] = window_size.0 as f32;
-            i_resolution_value[1] = window_size.1 as f32;
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
 
-            // update the iResolution and iMouse based on the latest values
-            if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse_update.lock();
-                let i_mouse_pos_value = i_mouse_pos_raw
-                    .as_mut_float32()
-                    .ok_or("iMouse should be a float")?;
-                i_mouse_pos_value[0] = mouse_pos.0 as f32;
-                i_mouse_pos_value[1] = mouse_pos.1 as f32;
-
-                if !*mouse_previously_down.lock() {
-                    i_mouse_pos_value[2] = mouse_pos.0 as f32;
-                    i_mouse_pos_value[3] = mouse_pos.1 as f32;
-                }
-
-                *mouse_previously_down.lock() = true;
-            } else {
-                *mouse_previously_down.lock() = false;
-            }
-
-            Ok(())
-        },
-    )?;
-
-    Ok(())
+fn main() {
+    shared::init(Demo::default());
 }

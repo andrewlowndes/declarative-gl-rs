@@ -134,6 +134,32 @@ impl LocalArray {
             LocalArray::Float64(items) => as_mut_u8_slice(items.as_mut_slice()),
         }
     }
+
+    pub fn is_empty(&self) -> bool {
+        match self {
+            LocalArray::Int8(items) => items.is_empty(),
+            LocalArray::Uint8(items) => items.is_empty(),
+            LocalArray::Int16(items) => items.is_empty(),
+            LocalArray::Uint16(items) => items.is_empty(),
+            LocalArray::Int32(items) => items.is_empty(),
+            LocalArray::Uint32(items) => items.is_empty(),
+            LocalArray::Float32(items) => items.is_empty(),
+            LocalArray::Float64(items) => items.is_empty(),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        match self {
+            LocalArray::Int8(items) => items.len(),
+            LocalArray::Uint8(items) => items.len(),
+            LocalArray::Int16(items) => items.len(),
+            LocalArray::Uint16(items) => items.len(),
+            LocalArray::Int32(items) => items.len(),
+            LocalArray::Uint32(items) => items.len(),
+            LocalArray::Float32(items) => items.len(),
+            LocalArray::Float64(items) => items.len(),
+        }
+    }
 }
 
 pub fn as_u8_slice<T>(buffer: &[T]) -> &[u8] {

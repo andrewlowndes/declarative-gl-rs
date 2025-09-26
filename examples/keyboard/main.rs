@@ -240,9 +240,6 @@ fn main() -> Result<(), BoxedError> {
                                     sampler: CreateSampler {
                                         min_filter: SamplerMinFilter::Linear,
                                         mag_filter: SamplerMagFilter::Linear,
-                                        wrap_r: SamplerWrap::Repeat,
-                                        wrap_s: SamplerWrap::Repeat,
-                                        wrap_t: SamplerWrap::Repeat,
                                         ..Default::default()
                                     },
                                 }),

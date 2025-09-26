@@ -22,55 +22,30 @@ impl Resources {
 }
 
 struct Demo {
-    i_mouse: LocalArray,
     scale: f32,
-    mouse_previously_down: bool,
-    resources: Option<Resources>,
     lines: Vec<Vec<f32>>,
     num_lines: u32,
+    resources: Option<Resources>,
 }
 
 impl Demo {
     fn new() -> Self {
         let lines = vec![vec![0.3, 0.3, 0.5, 0.7]];
         let num_lines = lines.len() as u32;
-        let i_mouse = LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]);
         let scale = 0.01;
 
         Self {
-            i_mouse,
             scale,
-            mouse_previously_down: false,
-            resources: None,
             lines,
             num_lines,
+            resources: None,
         }
     }
 }
 
 impl shared::Example for Demo {
-    fn init(&mut self, gl: &glow::Context) -> Result<(), BoxedError> {
-        let framebuffer = Framebuffer::new(
-            gl,
-            CreateFramebuffer {
-                color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
-                    internal_format: RenderbufferColorInternalFormat::Rgba8,
-                })],
-                depth_stencil_attachments: Some(DepthStencilAttachments::Combined(
-                    DepthStencilAttachmentsCombined {
-                        attachment: DepthStencilAttachment::Renderbuffer(
-                            RenderbufferDepthStencil {
-                                internal_format:
-                                    RenderbufferDepthStencilInternalFormat::Depth24Stencil8,
-                            },
-                        ),
-                    },
-                )),
-                width: Some(0),
-                height: Some(0),
-                ..Default::default()
-            },
-        )?;
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let framebuffer = Framebuffer::new(gl, CreateFramebuffer::default())?;
 
         let lines_array =
             LocalArray::Float32(self.lines.iter().flatten().cloned().collect::<Vec<_>>());
@@ -100,7 +75,7 @@ impl shared::Example for Demo {
         let line_edge_bindings = Bindings::new(
             gl,
             CreateBindings {
-                program: Some(&line_edge_shader),
+                shader: Some(&line_edge_shader),
                 attributes: HashMap::from([(
                     "line".to_string(),
                     AttributeBinding {
@@ -136,7 +111,7 @@ impl shared::Example for Demo {
         let line_bindings = Bindings::new(
             gl,
             CreateBindings {
-                program: Some(&line_shader),
+                shader: Some(&line_shader),
                 attributes: HashMap::from([(
                     "line".to_string(),
                     AttributeBinding {
@@ -172,24 +147,6 @@ impl shared::Example for Demo {
         let Some(resources) = self.resources.as_mut() else {
             return Ok(());
         };
-
-        if ctx.response.is_pointer_button_down_on() {
-            let mouse_pos = ctx.response.interact_pointer_pos().unwrap_or_default();
-
-            if let Some(i_mouse) = self.i_mouse.as_mut_float32() {
-                i_mouse[0] = mouse_pos.x;
-                i_mouse[1] = ctx.viewport.height as f32 - mouse_pos.y;
-
-                if !self.mouse_previously_down {
-                    i_mouse[2] = mouse_pos.x;
-                    i_mouse[3] = ctx.viewport.height as f32 - mouse_pos.y;
-                }
-            }
-
-            self.mouse_previously_down = true;
-        } else {
-            self.mouse_previously_down = false;
-        }
 
         let framebuffer_width = (ctx.viewport.width as f32 * self.scale) as u32;
         let framebuffer_height = (ctx.viewport.height as f32 * self.scale) as u32;
@@ -234,7 +191,7 @@ impl shared::Example for Demo {
             mode: DrawMode::TriangleStrip,
             count: 4,
             instance_count: Some(self.num_lines),
-            program: Some(&resources.line_edge_shader),
+            shader: Some(&resources.line_edge_shader),
             bindings: Some(&resources.line_edge_bindings),
             uniforms: HashMap::from([
                 (
@@ -255,7 +212,7 @@ impl shared::Example for Demo {
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&self.i_mouse),
+                        value: Some(&ctx.mouse_pos),
                     }),
                 ),
             ]),
@@ -280,12 +237,12 @@ impl shared::Example for Demo {
             draw_buffers: vec![DrawBuffer::Back],
             src_x0: Some(0),
             src_y0: Some(0),
-            src_x1: Some(framebuffer_width),
-            src_y1: Some(framebuffer_height),
-            dst_x0: Some(0),
-            dst_y0: Some(0),
-            dst_x1: Some(ctx.viewport.width),
-            dst_y1: Some(ctx.viewport.height),
+            src_x1: Some(framebuffer_width as i32),
+            src_y1: Some(framebuffer_height as i32),
+            dst_x0: Some(ctx.viewport.x),
+            dst_y0: Some(ctx.viewport.y),
+            dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
+            dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
             color: true,
             depth: false,
             stencil: false,
@@ -299,7 +256,7 @@ impl shared::Example for Demo {
             mode: DrawMode::Lines,
             count: 2,
             instance_count: Some(self.num_lines),
-            program: Some(&resources.line_shader),
+            shader: Some(&resources.line_shader),
             bindings: Some(&resources.line_bindings),
             uniforms: HashMap::from([
                 (
@@ -311,7 +268,7 @@ impl shared::Example for Demo {
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&self.i_mouse),
+                        value: Some(&ctx.mouse_pos),
                     }),
                 ),
             ]),

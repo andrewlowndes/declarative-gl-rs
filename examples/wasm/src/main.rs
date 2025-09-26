@@ -68,7 +68,8 @@ impl eframe::App for App {
 
 struct Example {
     angle: LocalArray,
-    shader: Shader<glow::Context>,
+    shader: Shader,
+    bindings: Bindings,
 }
 
 impl Example {
@@ -124,9 +125,15 @@ impl Example {
             },
         )?;
 
+        let bindings = Bindings::new(gl, CreateBindings {
+            shader: Some(&shader),
+            ..Default::default()
+        })?;
+
         Ok(Example {
             angle,
             shader,
+            bindings,
         })
     }
 
@@ -158,7 +165,8 @@ impl Example {
 
         Draw {
             count: 3,
-            program: Some(&self.shader),
+            shader: Some(&self.shader),
+            bindings: Some(&self.bindings),
             uniforms: HashMap::from([(
                 "u_angle".to_string(),
                 UniformBinding::LocalArray(UniformLocalArray {

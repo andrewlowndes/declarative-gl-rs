@@ -13,7 +13,7 @@ void main() {
     vec2 secondPoint = length(iMouse.xy) > 0.0 ? iMouse.xy / iResolution.xy : line.zw;
 
     vec2 pixelSize = 1.0 / iFrameRes;
-    vec2 extra = pixelSize * 0.7072; // 0.707106781187; // sqrt(1/2) to cover diagonal
+    vec2 extra = pixelSize * 0.8; // 0.707106781187; // sqrt(1/2) to cover diagonal
 
     // extend each line across their direction enough to definitely cover a pixel
     vec2 dir = normalize(secondPoint - firstPoint);

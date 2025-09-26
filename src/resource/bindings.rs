@@ -70,7 +70,7 @@ impl<'a> Default for TransformFeedbackVaryings<'a> {
 
 #[derive(Default)]
 pub struct CreateBindings<'a> {
-    pub program: Option<&'a Shader>,
+    pub shader: Option<&'a Shader>,
     pub transform_feedback_varyings: Option<TransformFeedbackVaryings<'a>>,
     pub uniform_samplers: HashMap<String, CreateSampler>,
     pub attributes: HashMap<String, AttributeBinding<'a>>,
@@ -105,7 +105,7 @@ impl Bindings {
 
         let uniform_sampler_types = &UNIFORM_SAMPLER_TYPES;
 
-        if let Some(program) = &resource.program {
+        if let Some(program) = &resource.shader {
             for (name, active_uniform) in &program.active_uniforms {
                 if uniform_sampler_types.contains(&active_uniform.ty) {
                     let create_sampler = resource.uniform_samplers.remove(name).unwrap_or_default();

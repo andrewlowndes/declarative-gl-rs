@@ -1,20 +1,179 @@
 use declarative_gl::*;
 use std::collections::HashMap;
 
-fn main() -> Result<(), BoxedError> {
-    let window_width = dynamic(0);
-    let window_height = dynamic(0);
+struct Resources {
+    framebuffer: Framebuffer,
+    shape_shader: Shader,
+    shape_shader_bindings: Bindings,
+    fullscreen_shader: Shader,
+    fullscreen_shader_bindings: Bindings,
+    pos_buffer: Buffer,
+}
 
-    let window_width_update = window_width.clone();
-    let window_height_update = window_height.clone();
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.framebuffer.delete(gl);
+        self.shape_shader.delete(gl);
+        self.shape_shader_bindings.delete(gl);
+        self.fullscreen_shader.delete(gl);
+        self.fullscreen_shader_bindings.delete(gl);
+        self.pos_buffer.delete(gl);
+    }
+}
 
-    example(
-        move |gl| {
-            let gl = gl.as_ref();
+#[derive(Default)]
+struct Demo {
+    viewport_width: u32,
+    viewport_height: u32,
+    resources: Option<Resources>,
+}
 
-            let mut resources = Resources::new();
+impl shared::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let framebuffer = Framebuffer::new(gl, CreateFramebuffer::default())?;
 
-            let framebuffer = resources.new_framebuffer(
+        let shape_shader = Shader::new(
+            gl,
+            CreateShader {
+                vertex_shader: ShaderStage {
+                    source: r#"
+
+            in vec2 pos;
+
+            void main() {
+                gl_Position = vec4(pos, 0.0, 1.0);
+            }
+            "#
+                    .to_string(),
+                },
+                fragment_shader: ShaderStage {
+                    source: r#"
+            precision highp float;
+            
+            out vec4 fragColor;
+
+            void main() {
+                fragColor = vec4(1.0);
+            }
+            "#
+                    .to_string(),
+                },
+                ..Default::default()
+            },
+        )?;
+
+        let fullscreen_shader = Shader::new(
+            gl,
+            CreateShader {
+                vertex_shader: ShaderStage {
+                    source: r#"
+
+                void main() {
+                    vec2 pos;
+
+                    switch (gl_VertexID) {
+                        case 0:
+                            pos = vec2(-1.0, -1.0);
+                            break;
+                        case 1:
+                            pos = vec2(-1.0, 3.0);
+                            break;
+                        case 2:
+                            pos = vec2(3.0, -1.0);
+                            break;
+                    }
+
+                    gl_Position = vec4(pos, 0.0, 1.0);
+                }
+            "#
+                    .to_string(),
+                },
+                fragment_shader: ShaderStage {
+                    source: r#"
+            precision highp float;
+            
+            out vec4 fragColor;
+
+            void main() {
+                fragColor = vec4(1.0, 0.0, 0.0, 1.0);
+            }
+            "#
+                    .to_string(),
+                },
+                ..Default::default()
+            },
+        )?;
+
+        let pos = vec![
+            // outer triangle
+            -0.5, -0.5, 0.5, -0.5, 0.0, 0.5, // cut out a smaller triangle inside
+            -0.1, 0.1, 0.1, 0.1, 0.0, -0.1,
+        ];
+
+        let pos_buffer = Buffer::new(
+            gl,
+            CreateBuffer {
+                usage: BufferUsage::StaticDraw,
+                source: BufferSource::LocalArray(&LocalArray::Float32(pos)),
+                ..Default::default()
+            },
+        )?;
+
+        let shape_shader_bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&shape_shader),
+                attributes: HashMap::from([(
+                    "pos".to_string(),
+                    AttributeBinding {
+                        buffer: Some(&pos_buffer),
+                        size: 2,
+                        data: AttributeBindingData::Float(AttributeBindingDataFloat {
+                            datatype: AttributeBindingFloatType::Float,
+                            ..Default::default()
+                        }),
+                        stride: 0,
+                        offset: 0,
+                        divisor: 0,
+                        enabled: true,
+                    },
+                )]),
+                ..Default::default()
+            },
+        )?;
+
+        let fullscreen_shader_bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&fullscreen_shader),
+                ..Default::default()
+            },
+        )?;
+
+        self.resources = Some(Resources {
+            framebuffer,
+            shape_shader,
+            shape_shader_bindings,
+            fullscreen_shader,
+            fullscreen_shader_bindings,
+            pos_buffer,
+        });
+
+        Ok(())
+    }
+
+    fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_mut() else {
+            return Ok(());
+        };
+
+        // update the size of the framebuffer when the viewport is changed
+        if self.viewport_width != ctx.viewport.width || self.viewport_height != ctx.viewport.height
+        {
+            self.viewport_width = ctx.viewport.width;
+            self.viewport_height = ctx.viewport.height;
+
+            resources.framebuffer.update(
                 gl,
                 CreateFramebuffer {
                     color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
@@ -30,244 +189,140 @@ fn main() -> Result<(), BoxedError> {
                             ),
                         },
                     )),
-                    width: Some(Box::new(window_width.clone())),
-                    height: Some(Box::new(window_height.clone())),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
                     ..Default::default()
                 },
             )?;
+        }
 
-            let shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
+        Clear {
+            framebuffer: Some(&resources.framebuffer),
+            color_attachments: Some(vec![ClearColor {
+                draw_buffer: 0,
+                color: vec![0.0, 0.0, 0.0, 0.0],
+            }]),
+            clear_depth_stencil: Some((0.0, 128)),
+            ..Default::default()
+        }
+        .run(gl)?;
 
-                in vec2 pos;
-
-                void main() {
-                    gl_Position = vec4(pos, 0.0, 1.0);
-                }
-                "#
-                        .to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                precision highp float;
-                
-                out vec4 fragColor;
-
-                void main() {
-                    fragColor = vec4(1.0);
-                }
-                "#
-                        .to_string(),
-                    },
-                    ..Default::default()
+        // render our shapes to the stencil buffer only
+        Draw {
+            mode: DrawMode::Triangles,
+            count: (resources.pos_buffer.size / 2) as u32,
+            shader: Some(&resources.shape_shader),
+            bindings: Some(&resources.shape_shader_bindings),
+            rasterize: Some(DrawRasterize {
+                framebuffer: Some(&&resources.framebuffer),
+                viewport: Viewport {
+                    x: Some(ctx.viewport.x),
+                    y: Some(ctx.viewport.y),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
                 },
-            )?;
-
-            let fullscreen_shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
-
-                    void main() {
-                        vec2 pos;
-
-                        switch (gl_VertexID) {
-                            case 0:
-                                pos = vec2(-1.0, -1.0);
-                                break;
-                            case 1:
-                                pos = vec2(-1.0, 3.0);
-                                break;
-                            case 2:
-                                pos = vec2(3.0, -1.0);
-                                break;
-                        }
-
-                        gl_Position = vec4(pos, 0.0, 1.0);
-                    }
-                "#
-                        .to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                precision highp float;
-                
-                out vec4 fragColor;
-
-                void main() {
-                    fragColor = vec4(1.0, 0.0, 0.0, 1.0);
-                }
-                "#
-                        .to_string(),
-                    },
+                draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw: false,
                     ..Default::default()
+                }]),
+                depth_test: Some(DepthTest {
+                    func: DepthFunc::Always,
+                    z_near: 0.0,
+                    z_far: 1.0,
+                    mask: true,
+                }),
+                stencil_test: Some(StencilTest {
+                    front: StencilFace {
+                        func: StencilFunc::Always,
+                        r#ref: 0,
+                        mask: 0xFF,
+                        fail: StencilOp::Keep,
+                        zfail: StencilOp::Keep,
+                        zpass: StencilOp::Increment,
+                    },
+                    back: StencilFace {
+                        func: StencilFunc::Always,
+                        r#ref: 0,
+                        mask: 0xFF,
+                        fail: StencilOp::Keep,
+                        zfail: StencilOp::Keep,
+                        zpass: StencilOp::Decrement,
+                    },
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
+
+        // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
+        Draw {
+            mode: DrawMode::Triangles,
+            count: 3,
+            shader: Some(&resources.fullscreen_shader),
+            bindings: Some(&resources.fullscreen_shader_bindings),
+            rasterize: Some(DrawRasterize {
+                framebuffer: Some(&&resources.framebuffer),
+                viewport: Viewport {
+                    x: Some(ctx.viewport.x),
+                    y: Some(ctx.viewport.y),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
                 },
-            )?;
-
-            let pos = vec![
-                // outer triangle
-                -0.5, -0.5, 0.5, -0.5, 0.0, 0.5, // cut out a smaller triangle inside
-                -0.1, 0.1, 0.1, 0.1, 0.0, -0.1,
-            ];
-
-            let pos_len = pos.len();
-
-            let pos_buffer = resources.new_buffer(
-                gl,
-                CreateBuffer {
-                    usage: BufferUsage::StaticDraw,
-                    source: Some(Box::new(LocalArray::Float32(pos))),
-                    ..Default::default()
-                },
-            )?;
-
-            // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(vec![
-                Command::Clear(Clear::new(CreateClear {
-                    framebuffer: Some(Box::new(framebuffer.clone())),
-                    color_attachments: Some(vec![ClearColor {
-                        draw_buffer: 0,
-                        color: Some(Box::new(vec![0.0, 0.0, 0.0, 0.0])),
-                    }]),
-                    clear_depth_stencil: Some(Box::new((0.0, 128))),
-                    ..Default::default()
-                })),
-                // render our shapes to the stencil buffer only
-                Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: (pos_len / 2) as u32,
-                        program: Some(Box::new(shader)),
-                        attributes: HashMap::from([(
-                            "pos".to_string(),
-                            AttributeBinding {
-                                buffer: Some(Box::new(pos_buffer)),
-                                size: 2,
-                                data: AttributeBindingData::Float(AttributeBindingDataFloat {
-                                    datatype: AttributeBindingFloatType::Float,
-                                    ..Default::default()
-                                }),
-                                stride: 0,
-                                offset: 0,
-                                divisor: 0,
-                                enabled: true,
-                            },
-                        )]),
-                        rasterize: Some(DrawRasterize {
-                            framebuffer: Some(Box::new(framebuffer.clone())),
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: false,
-                                ..Default::default()
-                            }]),
-                            depth_test: Some(DepthTest {
-                                func: DepthFunc::Always,
-                                z_near: 0.0,
-                                z_far: 1.0,
-                                mask: true,
-                            }),
-                            stencil_test: Some(StencilTest {
-                                front: StencilFace {
-                                    func: StencilFunc::Always,
-                                    r#ref: 0,
-                                    mask: 0xFF,
-                                    fail: StencilOp::Keep,
-                                    zfail: StencilOp::Keep,
-                                    zpass: StencilOp::Increment,
-                                },
-                                back: StencilFace {
-                                    func: StencilFunc::Always,
-                                    r#ref: 0,
-                                    mask: 0xFF,
-                                    fail: StencilOp::Keep,
-                                    zfail: StencilOp::Keep,
-                                    zpass: StencilOp::Decrement,
-                                },
-                            }),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
+                stencil_test: Some(StencilTest {
+                    front: StencilFace {
+                        r#ref: 128,
+                        func: StencilFunc::Less,
+                        mask: 0xFF,
+                        fail: StencilOp::Zero,
+                        zfail: StencilOp::Keep,
+                        zpass: StencilOp::Keep,
                     },
-                )?)),
-                // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
-                Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(fullscreen_shader)),
-                        rasterize: Some(DrawRasterize {
-                            framebuffer: Some(Box::new(framebuffer.clone())),
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            stencil_test: Some(StencilTest {
-                                front: StencilFace {
-                                    r#ref: 128,
-                                    func: StencilFunc::Less,
-                                    mask: 0xFF,
-                                    fail: StencilOp::Zero,
-                                    zfail: StencilOp::Keep,
-                                    zpass: StencilOp::Keep,
-                                },
-                                back: StencilFace {
-                                    r#ref: 128,
-                                    func: StencilFunc::Less,
-                                    mask: 0xFF,
-                                    fail: StencilOp::Zero,
-                                    zfail: StencilOp::Keep,
-                                    zpass: StencilOp::Keep,
-                                },
-                            }),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
+                    back: StencilFace {
+                        r#ref: 128,
+                        func: StencilFunc::Less,
+                        mask: 0xFF,
+                        fail: StencilOp::Zero,
+                        zfail: StencilOp::Keep,
+                        zpass: StencilOp::Keep,
                     },
-                )?)),
-                Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
-                    CreateBlitFramebuffer {
-                        read_framebuffer: Some(Box::new(framebuffer.clone())),
-                        read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-                        draw_buffers: vec![DrawBuffer::Back],
-                        src_x0: Some(Box::new(0)),
-                        src_y0: Some(Box::new(0)),
-                        src_x1: Some(Box::new(window_width.clone())),
-                        src_y1: Some(Box::new(window_height.clone())),
-                        dst_x0: Some(Box::new(0)),
-                        dst_y0: Some(Box::new(0)),
-                        dst_x1: Some(Box::new(window_width.clone())),
-                        dst_y1: Some(Box::new(window_height.clone())),
-                        color: true,
-                        depth: false,
-                        stencil: false,
-                        filter: BlitFramebufferFilter::Nearest,
-                        ..Default::default()
-                    },
-                ))),
-            ]);
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
 
-            Ok((rendering_loop, resources))
-        },
-        |ExampleContext { window_size, .. }| {
-            *window_width_update.lock() = window_size.0;
-            *window_height_update.lock() = window_size.1;
+        BlitFramebuffer {
+            read_framebuffer: Some(&resources.framebuffer),
+            read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+            draw_buffers: vec![DrawBuffer::Back],
+            src_x0: Some(0),
+            src_y0: Some(0),
+            src_x1: Some(ctx.viewport.width as i32),
+            src_y1: Some(ctx.viewport.height as i32),
+            dst_x0: Some(ctx.viewport.x),
+            dst_y0: Some(ctx.viewport.y),
+            dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
+            dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+            color: true,
+            depth: false,
+            stencil: false,
+            filter: BlitFramebufferFilter::Nearest,
+            ..Default::default()
+        }
+        .run(gl)?;
 
-            Ok(())
-        },
-    )?;
+        Ok(())
+    }
 
-    Ok(())
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    shared::init(Demo::default());
 }

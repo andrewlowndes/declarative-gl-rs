@@ -2,11 +2,13 @@ use declarative_gl::*;
 
 struct Resources {
     shader: Shader,
+    bindings: Bindings,
 }
 
 impl Resources {
     fn delete(&mut self, gl: &glow::Context) {
         self.shader.delete(gl);
+        self.bindings.delete(gl);
     }
 }
 
@@ -16,7 +18,7 @@ struct Demo {
 }
 
 impl shared::Example for Demo {
-    fn init(&mut self, gl: &glow::Context) -> Result<(), BoxedError> {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
         let shader = Shader::new(
             gl,
             CreateShader {
@@ -30,7 +32,15 @@ impl shared::Example for Demo {
             },
         )?;
 
-        self.resources = Some(Resources { shader });
+        let bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&shader),
+                ..Default::default()
+            },
+        )?;
+
+        self.resources = Some(Resources { shader, bindings });
 
         Ok(())
     }
@@ -51,7 +61,8 @@ impl shared::Example for Demo {
 
         Draw {
             count: 3,
-            program: Some(&resources.shader),
+            shader: Some(&resources.shader),
+            bindings: Some(&resources.bindings),
             rasterize: Some(DrawRasterize {
                 viewport: Viewport {
                     x: Some(ctx.viewport.x),

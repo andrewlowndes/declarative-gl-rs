@@ -1,457 +1,329 @@
 use declarative_gl::*;
 use std::collections::HashMap;
 
-fn main() -> Result<(), BoxedError> {
-    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
-    let i_mouse = dynamic(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]));
+struct Resources {
+    cubemap_shader: Shader,
+    cubemap_shader_bindings: Bindings,
+    image_shader: Shader,
+    image_shader_bindings: Bindings,
+    cubemap_framebuffer_texture: Texture,
+    cubemap_framebuffer: Framebuffer,
+}
 
-    let window_width = dynamic(0);
-    let window_height = dynamic(0);
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.cubemap_shader.delete(gl);
+        self.cubemap_shader_bindings.delete(gl);
+        self.image_shader.delete(gl);
+        self.image_shader_bindings.delete(gl);
+        self.cubemap_framebuffer_texture.delete(gl);
+        self.cubemap_framebuffer.delete(gl);
+    }
+}
 
-    let mouse_previously_down = dynamic(false);
+struct Demo {
+    texture_width: u32,
+    texture_height: u32,
+    resources: Option<Resources>,
+}
 
-    let window_width_update = window_width.clone();
-    let window_height_update = window_height.clone();
-    let i_resolution_update = i_resolution.clone();
-    let i_mouse_update = i_mouse.clone();
+impl Default for Demo {
+    fn default() -> Self {
+        Self {
+            texture_width: 1024,
+            texture_height: 1024,
+            resources: None,
+        }
+    }
+}
 
-    example(
-        move |gl| {
-            let gl = gl.as_ref();
-
-            let mut resources = Resources::new();
-
-            let cubemap_shader = resources.new_shader(gl, CreateShader {
+impl shared::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let cubemap_shader = Shader::new(
+            gl,
+            CreateShader {
                 vertex_shader: ShaderStage {
-                    source: r#"
-
-                    const vec2 vertices[3] = vec2[3](
-                        vec2(-1.0, -1.0),
-                        vec2(3.0, -1.0),
-                        vec2(-1.0, 3.0)
-                    );
-
-                    void main() {
-                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                    }
-                    "#.to_string(),
+                    source: include_str!("fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: r#"
-                    precision highp float;
-
-                    uniform vec2 iResolution;
-
-                    void mainCubemap( out vec4 Q, in vec2 U, in vec3 _, in vec3 d );
-
-                    // seems too slow to try and run this for all faces at once so just render one face at a time
-                    
-                    // render to all 6 faces at the same time by storing each face in a different layer
-                    layout(location = 0) out vec4 _positiveXColor;
-                    layout(location = 1) out vec4 _negativeXColor;
-                    layout(location = 2) out vec4 _positiveYColor;
-                    layout(location = 3) out vec4 _negativeYColor;
-                    layout(location = 4) out vec4 _positiveZColor;
-                    layout(location = 5) out vec4 _negativeZColor;
-
-                    const vec3 _LEFT_TOP_FRONT = vec3(-1.0, 1.0, -1.0);
-                    const vec3 _LEFT_TOP_BACK = vec3(-1.0, 1.0, 1.0);
-                    const vec3 _RIGHT_TOP_FRONT = vec3(1.0, 1.0, -1.0);
-                    const vec3 _RIGHT_TOP_BACK = vec3(1.0, 1.0, 1.0);
-                    const vec3 _LEFT_BOTTOM_FRONT = vec3(-1.0, -1.0, -1.0);
-                    const vec3 _LEFT_BOTTOM_BACK = vec3(-1.0, -1.0, 1.0);
-                    const vec3 _RIGHT_BOTTOM_FRONT = vec3(1.0, -1.0, -1.0);
-                    const vec3 _RIGHT_BOTTOM_BACK = vec3(1.0, -1.0, 1.0);
-
-                    void main() {
-                        vec4 positiveXColor = vec4(0.0, 0.0, 0.0, 1.0);
-                        vec4 negativeXColor = vec4(0.0, 0.0, 0.0, 1.0);
-                        vec4 positiveYColor = vec4(0.0, 0.0, 0.0, 1.0);
-                        vec4 negativeYColor = vec4(0.0, 0.0, 0.0, 1.0);
-                        vec4 positiveZColor = vec4(0.0, 0.0, 0.0, 1.0);
-                        vec4 negativeZColor = vec4(0.0, 0.0, 0.0, 1.0);
-
-                        vec3 ro = vec3(0.0);
-                        vec2 uv = gl_FragCoord.xy / iResolution.xy;
-                        
-                        vec3 positiveXDir = normalize(mix(mix(_RIGHT_TOP_BACK, _RIGHT_TOP_FRONT, uv.x ), mix(_RIGHT_BOTTOM_BACK, _RIGHT_BOTTOM_FRONT, uv.x), uv.y));
-                        mainCubemap(positiveXColor, gl_FragCoord.xy, ro, positiveXDir);
-                        
-                        vec3 negativeXDir = normalize(mix(mix(_LEFT_TOP_FRONT, _LEFT_TOP_BACK, uv.x ), mix(_LEFT_BOTTOM_FRONT, _LEFT_BOTTOM_BACK, uv.x), uv.y));
-                        mainCubemap(negativeXColor, gl_FragCoord.xy, ro, negativeXDir);
-                        
-                        vec3 positiveYDir = normalize(mix(mix(_LEFT_TOP_FRONT, _RIGHT_TOP_FRONT, uv.x ), mix(_LEFT_TOP_BACK, _RIGHT_TOP_BACK, uv.x), uv.y));
-                        mainCubemap(positiveYColor, gl_FragCoord.xy, ro, positiveYDir);
-                        
-                        vec3 negativeYDir = normalize(mix(mix(_LEFT_BOTTOM_BACK, _RIGHT_BOTTOM_BACK, uv.x ), mix(_LEFT_BOTTOM_FRONT, _RIGHT_BOTTOM_FRONT, uv.x), uv.y));
-                        mainCubemap(negativeYColor, gl_FragCoord.xy, ro, negativeYDir);
-                        
-                        vec3 positiveZDir = normalize(mix(mix(_LEFT_TOP_BACK, _RIGHT_TOP_BACK, uv.x ), mix(_LEFT_BOTTOM_BACK, _RIGHT_BOTTOM_BACK, uv.x), uv.y));
-                        mainCubemap(positiveZColor, gl_FragCoord.xy, ro, positiveZDir);
-                        
-                        vec3 negativeZDir = normalize(mix(mix(_RIGHT_TOP_FRONT, _LEFT_TOP_FRONT, uv.x ), mix(_RIGHT_BOTTOM_FRONT, _LEFT_BOTTOM_FRONT, uv.x), uv.y));
-                        mainCubemap(negativeZColor, gl_FragCoord.xy, ro, negativeZDir);
-
-                        _positiveXColor = positiveXColor;
-                        _negativeXColor = negativeXColor;
-                        _positiveYColor = positiveYColor;
-                        _negativeYColor = negativeYColor;
-                        _positiveZColor = positiveZColor;
-                        _negativeZColor = negativeZColor;
-                    }
-                    
-                    void mainCubemap( out vec4 fragColor, in vec2 fragCoord, in vec3 rayOri, in vec3 rayDir ) {
-                        vec3 col = 0.5 + 0.5*rayDir;
-                        fragColor = vec4(col,1.0);
-                    }
-                    "#.to_string()
+                    source: include_str!("cubemap.frag").to_string(),
                 },
                 ..Default::default()
-            })?;
+            },
+        )?;
 
-            let image_shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
-
-                    const vec2 vertices[3] = vec2[3](
-                        vec2(-1.0, -1.0),
-                        vec2(3.0, -1.0),
-                        vec2(-1.0, 3.0)
-                    );
-
-                    void main() {
-                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                    }
-                    "#
-                        .to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                    precision highp float;
-
-                    precision highp float;
-        
-                    uniform vec2 iResolution;
-                    uniform vec4 iMouse;
-                    uniform samplerCube iChannel0;
-
-                    out vec4 _fragColor;
-
-                    void mainImage(out vec4 O, vec2 U);
-
-                    void main() {
-                        vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
-                        mainImage(color, gl_FragCoord.xy);
-                        _fragColor = color;
-                    }
-                    
-                    const float PI = 3.14159;
-
-                    void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
-                        float rotX = (iMouse.x / iResolution.x) * 2.0 * PI;
-                        float rotY = (iMouse.y / iResolution.y) * PI;
-
-                        vec2 uv = 2.5 * (fragCoord.xy - 0.5 * iResolution.xy) / iResolution.xx;
-
-                        vec3 camO = vec3(cos(rotX), cos(rotY), sin(rotX));
-                        vec3 camD = normalize(vec3(0)-camO);
-                        vec3 camR = normalize(cross(camD, vec3(0, 1, 0)));
-                        vec3 camU = cross(camR,camD);
-                        
-                        vec3 dir =  round(normalize(uv.x * camR + uv.y * camU + camD));
-                        fragColor = texture(iChannel0, dir);
-                    }
-                    "#
-                        .to_string(),
-                    },
-                    ..Default::default()
+        let image_shader = Shader::new(
+            gl,
+            CreateShader {
+                vertex_shader: ShaderStage {
+                    source: include_str!("fullscreen_triangle.vert").to_string(),
                 },
-            )?;
-
-            let texture_width = Box::new(1024);
-            let texture_height = Box::new(1024);
-
-            let tex_resolution = dynamic(LocalArray::Float32(vec![
-                (*texture_width.clone()) as f32,
-                (*texture_height.clone()) as f32,
-            ]));
-
-            let cubemap_framebuffer_texture = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::TextureCubeMap(TextureCubeMap {
-                        positive_x: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba16f,
-                                    datatype: TextureDataType::HalfFloat,
-                                    width: Some(texture_width.clone()),
-                                    height: Some(texture_height.clone()),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
-                        negative_x: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba16f,
-                                    datatype: TextureDataType::HalfFloat,
-                                    width: Some(texture_width.clone()),
-                                    height: Some(texture_height.clone()),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
-                        positive_y: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba16f,
-                                    datatype: TextureDataType::HalfFloat,
-                                    width: Some(texture_width.clone()),
-                                    height: Some(texture_height.clone()),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
-                        negative_y: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba16f,
-                                    datatype: TextureDataType::HalfFloat,
-                                    width: Some(texture_width.clone()),
-                                    height: Some(texture_height.clone()),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
-                        positive_z: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba16f,
-                                    datatype: TextureDataType::HalfFloat,
-                                    width: Some(texture_width.clone()),
-                                    height: Some(texture_height.clone()),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
-                        negative_z: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba16f,
-                                    datatype: TextureDataType::HalfFloat,
-                                    width: Some(texture_width.clone()),
-                                    height: Some(texture_height.clone()),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
-                    }),
-                    ..Default::default()
+                fragment_shader: ShaderStage {
+                    source: include_str!("image.frag").to_string(),
                 },
-            )?;
+                ..Default::default()
+            },
+        )?;
 
-            let cubemap_framebuffer = resources.new_framebuffer(
-                gl,
-                CreateFramebuffer {
-                    color_attachments: vec![
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(cubemap_framebuffer_texture.clone())),
-                            level: 0,
-                            face: Some(TextureCubeMapFace::PositiveX),
-                            ..Default::default()
-                        }),
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(cubemap_framebuffer_texture.clone())),
-                            level: 0,
-                            face: Some(TextureCubeMapFace::NegativeX),
-                            ..Default::default()
-                        }),
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(cubemap_framebuffer_texture.clone())),
-                            level: 0,
-                            face: Some(TextureCubeMapFace::PositiveY),
-                            ..Default::default()
-                        }),
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(cubemap_framebuffer_texture.clone())),
-                            level: 0,
-                            face: Some(TextureCubeMapFace::NegativeY),
-                            ..Default::default()
-                        }),
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(cubemap_framebuffer_texture.clone())),
-                            level: 0,
-                            face: Some(TextureCubeMapFace::PositiveZ),
-                            ..Default::default()
-                        }),
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(cubemap_framebuffer_texture.clone())),
-                            level: 0,
-                            face: Some(TextureCubeMapFace::NegativeZ),
-                            ..Default::default()
-                        }),
-                    ],
-                    width: Some(texture_width.clone()),
-                    height: Some(texture_height.clone()),
-                    ..Default::default()
-                },
-            )?;
-
-            // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(vec![
-                Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(cubemap_shader.clone())),
-                        uniforms: HashMap::from([(
-                            "iResolution".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(tex_resolution.clone())),
-                            }),
-                        )]),
-                        rasterize: Some(DrawRasterize {
-                            framebuffer: Some(Box::new(cubemap_framebuffer.clone())),
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(texture_width.clone()),
-                                height: Some(texture_height.clone()),
-                            },
-                            draw_buffers: Some(vec![
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                            ]),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    },
-                )?)),
-                Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(image_shader.clone())),
-                        uniforms: HashMap::from([
-                            (
-                                "iResolution".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_resolution.clone())),
-                                }),
-                            ),
-                            (
-                                "iMouse".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_mouse.clone())),
-                                }),
-                            ),
-                            (
-                                "iChannel0".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(cubemap_framebuffer_texture.clone())),
-                                    sampler: CreateSampler {
-                                        min_filter: SamplerMinFilter::Nearest,
-                                        mag_filter: SamplerMagFilter::Nearest,
-                                        wrap_r: SamplerWrap::ClampToEdge,
-                                        wrap_s: SamplerWrap::ClampToEdge,
-                                        wrap_t: SamplerWrap::ClampToEdge,
-                                        ..Default::default()
-                                    },
-                                }),
-                            ),
-                        ]),
-                        rasterize: Some(DrawRasterize {
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: true,
+        let cubemap_framebuffer_texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::TextureCubeMap(TextureCubeMap {
+                    positive_x: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba16f,
+                                datatype: TextureDataType::HalfFloat,
+                                width: Some(self.texture_width),
+                                height: Some(self.texture_height),
                                 ..Default::default()
-                            }]),
-                            ..Default::default()
-                        }),
+                            },
+                        }],
+                    },
+                    negative_x: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba16f,
+                                datatype: TextureDataType::HalfFloat,
+                                width: Some(self.texture_width),
+                                height: Some(self.texture_height),
+                                ..Default::default()
+                            },
+                        }],
+                    },
+                    positive_y: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba16f,
+                                datatype: TextureDataType::HalfFloat,
+                                width: Some(self.texture_width),
+                                height: Some(self.texture_height),
+                                ..Default::default()
+                            },
+                        }],
+                    },
+                    negative_y: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba16f,
+                                datatype: TextureDataType::HalfFloat,
+                                width: Some(self.texture_width),
+                                height: Some(self.texture_height),
+                                ..Default::default()
+                            },
+                        }],
+                    },
+                    positive_z: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba16f,
+                                datatype: TextureDataType::HalfFloat,
+                                width: Some(self.texture_width),
+                                height: Some(self.texture_height),
+                                ..Default::default()
+                            },
+                        }],
+                    },
+                    negative_z: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba16f,
+                                datatype: TextureDataType::HalfFloat,
+                                width: Some(self.texture_width),
+                                height: Some(self.texture_height),
+                                ..Default::default()
+                            },
+                        }],
+                    },
+                }),
+                ..Default::default()
+            },
+        )?;
+
+        //dbg!(cubemap_framebuffer_texture.info(gl));
+
+        let cubemap_framebuffer = Framebuffer::new(
+            gl,
+            CreateFramebuffer {
+                color_attachments: vec![
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&cubemap_framebuffer_texture),
+                        face: Some(TextureCubeMapFace::PositiveX),
+                        ..Default::default()
+                    }),
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&cubemap_framebuffer_texture),
+                        face: Some(TextureCubeMapFace::NegativeX),
+                        ..Default::default()
+                    }),
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&cubemap_framebuffer_texture),
+                        face: Some(TextureCubeMapFace::PositiveY),
+                        ..Default::default()
+                    }),
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&cubemap_framebuffer_texture),
+                        face: Some(TextureCubeMapFace::NegativeY),
+                        ..Default::default()
+                    }),
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&cubemap_framebuffer_texture),
+                        face: Some(TextureCubeMapFace::PositiveZ),
+                        ..Default::default()
+                    }),
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&cubemap_framebuffer_texture),
+                        face: Some(TextureCubeMapFace::NegativeZ),
+                        ..Default::default()
+                    }),
+                ],
+                width: Some(self.texture_width),
+                height: Some(self.texture_height),
+                ..Default::default()
+            },
+        )?;
+
+        let image_shader_bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&image_shader),
+                uniform_samplers: HashMap::from([(
+                    "iChannel0".to_string(),
+                    CreateSampler {
+                        min_filter: SamplerMinFilter::Linear,
+                        mag_filter: SamplerMagFilter::Linear,
                         ..Default::default()
                     },
-                )?)),
-            ]);
+                )]),
+                ..Default::default()
+            },
+        )?;
 
-            let resources = Resources(vec![
-                Box::new(cubemap_framebuffer),
-                Box::new(cubemap_framebuffer_texture),
-                Box::new(image_shader),
-                Box::new(cubemap_shader),
-            ]);
+        let cubemap_shader_bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&cubemap_shader),
+                ..Default::default()
+            },
+        )?;
 
-            Ok((rendering_loop, resources))
-        },
-        move |ExampleContext {
-                  window_size,
-                  mouse_pos,
-                  mouse_down,
-                  ..
-              }| {
-            *window_width_update.lock() = window_size.0;
-            *window_height_update.lock() = window_size.1;
+        Draw {
+            mode: DrawMode::Triangles,
+            count: 3,
+            shader: Some(&cubemap_shader),
+            bindings: Some(&cubemap_shader_bindings),
+            rasterize: Some(DrawRasterize {
+                framebuffer: Some(&cubemap_framebuffer),
+                viewport: Viewport {
+                    x: Some(0),
+                    y: Some(0),
+                    width: Some(self.texture_width),
+                    height: Some(self.texture_height),
+                },
+                draw_buffers: Some(vec![
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                ]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
 
-            // update the iResolution and iMouse based on the latest values
-            let mut i_resolution_raw = i_resolution_update.lock();
-            let i_resolution_value = i_resolution_raw
-                .as_mut_float32()
-                .ok_or("iResolution should be a float")?;
-            i_resolution_value[0] = window_size.0 as f32;
-            i_resolution_value[1] = window_size.1 as f32;
+        self.resources = Some(Resources {
+            cubemap_shader,
+            cubemap_shader_bindings,
+            image_shader,
+            image_shader_bindings,
+            cubemap_framebuffer_texture,
+            cubemap_framebuffer,
+        });
 
-            if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse_update.lock();
-                let i_mouse_pos_value = i_mouse_pos_raw
-                    .as_mut_float32()
-                    .ok_or("iMouse should be a float")?;
-                i_mouse_pos_value[0] = mouse_pos.0 as f32;
-                i_mouse_pos_value[1] = mouse_pos.1 as f32;
+        Ok(())
+    }
 
-                if !*mouse_previously_down.lock() {
-                    i_mouse_pos_value[2] = mouse_pos.0 as f32;
-                    i_mouse_pos_value[3] = mouse_pos.1 as f32;
-                }
+    fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_ref() else {
+            return Ok(());
+        };
 
-                *mouse_previously_down.lock() = true;
-            } else {
-                *mouse_previously_down.lock() = false;
-            }
+        Draw {
+            mode: DrawMode::Triangles,
+            count: 3,
+            shader: Some(&resources.image_shader),
+            bindings: Some(&resources.image_shader_bindings),
+            uniforms: HashMap::from([
+                (
+                    "iResolution".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: Some(&LocalArray::Float32(vec![
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ])),
+                    }),
+                ),
+                (
+                    "iMouse".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: Some(&ctx.mouse_pos),
+                    }),
+                ),
+                (
+                    "iChannel0".to_string(),
+                    UniformBinding::Sampler(UniformSampler {
+                        value: Some(&resources.cubemap_framebuffer_texture),
+                    }),
+                ),
+            ]),
+            rasterize: Some(DrawRasterize {
+                viewport: Viewport {
+                    x: Some(ctx.viewport.x),
+                    y: Some(ctx.viewport.y),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
+                },
+                draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw: true,
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
 
-            Ok(())
-        },
-    )?;
+        Ok(())
+    }
 
-    Ok(())
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    shared::init(Demo::default());
 }

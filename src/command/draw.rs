@@ -64,23 +64,42 @@ pub struct Viewport {
     pub height: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BlendFunction {
     pub src: BlendFactor,
     pub dst: BlendFactor,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct BlendMask {
-    pub r: bool,
-    pub g: bool,
-    pub b: bool,
-    pub a: bool,
+impl Default for BlendFunction {
+    fn default() -> Self {
+        Self {
+            src: BlendFactor::One,
+            dst: BlendFactor::Zero,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColorMask {
+    pub red: bool,
+    pub green: bool,
+    pub blue: bool,
+    pub alpha: bool,
+}
+
+impl Default for ColorMask {
+    fn default() -> Self {
+        Self {
+            red: true,
+            green: true,
+            blue: true,
+            alpha: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Blend {
-    pub mask: BlendMask,
     pub equation: BlendEquation,
     pub equation_alpha: BlendEquation,
     pub func: BlendFunction,
@@ -91,7 +110,8 @@ pub struct Blend {
 pub struct FramebufferDrawBuffer {
     pub draw: bool,
     pub blend: Option<Blend>,
-    pub invalidate: Option<bool>, // attachment will be invalidated after rendering
+    pub mask: Option<ColorMask>,
+    //pub invalidate: Option<bool>, // attachment will be invalidated after rendering
 }
 
 #[derive(Default)]
@@ -174,7 +194,8 @@ pub struct Draw<'a> {
     pub instance_count: Option<u32>, // only applicable where a range is not specified
 
     pub bindings: Option<&'a Bindings>,
-    pub program: Option<&'a Shader>,
+    pub shader: Option<&'a Shader>,
+
     pub attribute_defaults: HashMap<String, AttributeDefault>,
     pub uniforms: HashMap<String, UniformBinding<'a>>,
     pub uniform_blocks: HashMap<String, UniformBlockBinding<'a>>,
@@ -186,6 +207,14 @@ pub struct Draw<'a> {
 
 impl<'a> Draw<'a> {
     pub fn run(&self, gl: &glow::Context) -> Result<(), BoxedError> {
+        let Some(shader) = &self.shader else {
+            Err("Draw command is missing a shader program")?
+        };
+
+        let Some(bindings) = self.bindings else {
+            Err("Draw command is missing bindings")?
+        };
+
         let mut cleanup = DisposableStack::new();
 
         if let Some(rasterize) = self.rasterize.as_ref() {
@@ -321,7 +350,6 @@ impl<'a> Draw<'a> {
 
             if let Some(framebuffer) = rasterize.framebuffer {
                 //framebuffer.update(gl)?;
-
                 unsafe {
                     gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(framebuffer.framebuffer));
                 }
@@ -355,9 +383,9 @@ impl<'a> Draw<'a> {
                         draw_buffers.push(DrawBuffer::None);
                     }
 
-                    if let Some(blend) = &draw_buffer.blend {
-                        let draw_buffer_index = index as u32;
+                    let draw_buffer_index = index as u32;
 
+                    if let Some(blend) = &draw_buffer.blend {
                         unsafe {
                             gl.enable_draw_buffer(GL::BLEND, draw_buffer_index);
                             gl.blend_equation_separate_draw_buffer(
@@ -372,18 +400,23 @@ impl<'a> Draw<'a> {
                                 blend.func_alpha.src.into(),
                                 blend.func_alpha.dst.into(),
                             );
-                            gl.color_mask_draw_buffer(
-                                draw_buffer_index,
-                                blend.mask.r,
-                                blend.mask.g,
-                                blend.mask.b,
-                                blend.mask.a,
-                            );
                         }
 
                         cleanup.defer(move || unsafe {
                             gl.disable_draw_buffer(GL::BLEND, draw_buffer_index);
                         });
+                    }
+
+                    if let Some(mask) = &draw_buffer.mask {
+                        unsafe {
+                            gl.color_mask_draw_buffer(
+                                draw_buffer_index,
+                                mask.red,
+                                mask.green,
+                                mask.blue,
+                                mask.alpha,
+                            );
+                        }
                     }
                 }
             } else {
@@ -403,14 +436,14 @@ impl<'a> Draw<'a> {
             });
         }
 
-        let Some(shader) = &self.program else {
-            return Ok(());
-        };
-
         // need a program set to render anything so skip if there is not one selected
         unsafe {
             gl.use_program(Some(shader.program));
         }
+
+        cleanup.defer(|| unsafe {
+            gl.use_program(None);
+        });
 
         // need to specify vertex defaults at render time since they are not stored in the VAO
         // they are optional so skip over ones that are not specified
@@ -478,15 +511,13 @@ impl<'a> Draw<'a> {
             }
         }
 
-        if let Some(bindings) = self.bindings {
-            unsafe {
-                gl.bind_vertex_array(Some(bindings.vertex_array.vertex_array));
-            }
-
-            cleanup.defer(|| unsafe {
-                gl.bind_vertex_array(None);
-            });
+        unsafe {
+            gl.bind_vertex_array(Some(bindings.vertex_array.vertex_array));
         }
+
+        cleanup.defer(|| unsafe {
+            gl.bind_vertex_array(None);
+        });
 
         // update uniforms at runtime
         let mut texture_number = 0; // increment as we associate textures for a shader

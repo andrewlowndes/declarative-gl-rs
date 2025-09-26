@@ -567,11 +567,15 @@ impl Texture {
         Ok(details)
     }
 
-    /*
-    pub fn update(&mut self, gl: &glow::Context) -> Result<(), BoxedError> {
+    pub fn update(
+        &mut self,
+        gl: &glow::Context,
+        resource: CreateTexture<'_>,
+    ) -> Result<(), BoxedError> {
         // if the dimensions of any of the texture levels has changed then resize the texture
         // only do this where the source is empty for now otherwise the source will also need updating
-        let size_changed = match (&self.resource.ty, &self.details) {
+        /*
+        let size_changed = match (&resource.ty, &self.details) {
             (TextureType::Texture2D(tex), TextureDetails::Texture2D(tex_details)) => tex
                 .base
                 .levels
@@ -670,14 +674,13 @@ impl Texture {
         // no changes
         if !size_changed {
             return Ok(());
-        }
+        }*/
 
-        let new_details = Self::load_texture(gl, self.texture, &self.resource)?;
+        let new_details = Self::load_texture(gl, self.texture, resource)?;
         self.details = new_details;
 
         Ok(())
     }
-    */
 
     pub fn info(&self, gl: &glow::Context) -> TextureInfo {
         let mut cleanup = DisposableStack::new();

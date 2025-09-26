@@ -16,14 +16,14 @@ pub struct BlitFramebuffer<'a> {
     pub draw_framebuffer: Option<&'a Framebuffer>,
     pub read_buffer: DrawBuffer,
     pub draw_buffers: Vec<DrawBuffer>,
-    pub src_x0: Option<u32>,
-    pub src_y0: Option<u32>,
-    pub src_x1: Option<u32>,
-    pub src_y1: Option<u32>,
-    pub dst_x0: Option<u32>,
-    pub dst_y0: Option<u32>,
-    pub dst_x1: Option<u32>,
-    pub dst_y1: Option<u32>,
+    pub src_x0: Option<i32>,
+    pub src_y0: Option<i32>,
+    pub src_x1: Option<i32>,
+    pub src_y1: Option<i32>,
+    pub dst_x0: Option<i32>,
+    pub dst_y0: Option<i32>,
+    pub dst_x1: Option<i32>,
+    pub dst_y1: Option<i32>,
     pub color: bool,
     pub depth: bool,
     pub stencil: bool,
@@ -82,14 +82,14 @@ impl<'a> BlitFramebuffer<'a> {
 
         unsafe {
             gl.blit_framebuffer(
-                self.src_x0.unwrap_or_default() as i32,
-                self.src_y0.unwrap_or_default() as i32,
-                self.src_x1.unwrap_or_default() as i32,
-                self.src_y1.unwrap_or_default() as i32,
-                self.dst_x0.unwrap_or_default() as i32,
-                self.dst_y0.unwrap_or_default() as i32,
-                self.dst_x1.unwrap_or_default() as i32,
-                self.dst_y1.unwrap_or_default() as i32,
+                self.src_x0.unwrap_or_default(),
+                self.src_y0.unwrap_or_default(),
+                self.src_x1.unwrap_or_default(),
+                self.src_y1.unwrap_or_default(),
+                self.dst_x0.unwrap_or_default(),
+                self.dst_y0.unwrap_or_default(),
+                self.dst_x1.unwrap_or_default(),
+                self.dst_y1.unwrap_or_default(),
                 mask,
                 self.filter.into(),
             );
@@ -111,7 +111,6 @@ pub struct ReadPixels<'a> {
     pub datatype: ReadPixelsType,
     pub pack: Option<Pack>,
 
-    // Arc used mainly for the clone
     pub pixels: Option<&'a mut LocalArray>,
     pub dst_offset: u32,
 }
@@ -145,7 +144,7 @@ impl<'a> ReadPixels<'a> {
 
         // if there is no local array then there is nothing to copy the framebuffer to
         let Some(pixels) = self.pixels.as_mut() else {
-            return Ok(());
+            Err("Missing 'pixels' local array to read pixels into")?
         };
 
         unsafe {
@@ -202,7 +201,7 @@ impl<'a> ReadPixelsBuffer<'a> {
         }
 
         let Some(buffer) = &self.buffer else {
-            return Ok(());
+            Err("Missing 'buffer' to read pixels into")?
         };
 
         unsafe {
@@ -258,23 +257,21 @@ impl<'a> CopyTexSubImage<'a> {
     pub fn run(&self, gl: &glow::Context) -> Result<(), BoxedError> {
         let mut cleanup = DisposableStack::new();
 
-        // if there is no framebuffer then there is nothing to copy
-        let Some(framebuffer) = &self.framebuffer else {
-            return Ok(());
+        let Some(texture) = &self.texture else {
+            Err("Missing 'texture' to copy framebuffer into")?
         };
 
         // the calls we need to make differ based on the type of the tetxure
         unsafe {
-            gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(framebuffer.framebuffer));
+            gl.bind_framebuffer(
+                GL::READ_FRAMEBUFFER,
+                self.framebuffer.map(|framebuffer| framebuffer.framebuffer),
+            );
         }
 
         cleanup.defer(|| unsafe {
             gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
         });
-
-        let Some(texture) = &self.texture else {
-            return Ok(());
-        };
 
         let target = texture.details.target();
 
@@ -364,26 +361,20 @@ impl<'a> CopyBufferSubData<'a> {
         let mut cleanup = DisposableStack::new();
 
         let Some(read_buffer) = &self.read_buffer else {
-            return Ok(());
+            Err("Missing 'read_buffer' to copy from")?
+        };
+
+        let Some(write_buffer) = &self.write_buffer else {
+            Err("Missing 'write_buffer' to copy into")?
         };
 
         unsafe {
             gl.bind_buffer(GL::COPY_READ_BUFFER, Some(read_buffer.buffer));
-        }
-
-        cleanup.defer(|| unsafe {
-            gl.bind_buffer(GL::COPY_READ_BUFFER, None);
-        });
-
-        let Some(write_buffer) = &self.write_buffer else {
-            return Ok(());
-        };
-
-        unsafe {
             gl.bind_buffer(GL::COPY_WRITE_BUFFER, Some(write_buffer.buffer));
         }
 
         cleanup.defer(|| unsafe {
+            gl.bind_buffer(GL::COPY_READ_BUFFER, None);
             gl.bind_buffer(GL::COPY_WRITE_BUFFER, None);
         });
 
@@ -414,7 +405,11 @@ impl<'a> GetBufferSubData<'a> {
         let mut cleanup: DisposableStack<'_> = DisposableStack::new();
 
         let Some(buffer) = &self.buffer else {
-            return Ok(());
+            Err("Missing 'buffer' to read from")?
+        };
+
+        let Some(dst_data) = self.dst_data.as_mut() else {
+            Err("Missing 'dst_data' local array to ready into")?
         };
 
         wait_for_prev_commands(gl);
@@ -426,10 +421,6 @@ impl<'a> GetBufferSubData<'a> {
         cleanup.defer(|| unsafe {
             gl.bind_buffer(GL::ARRAY_BUFFER, None);
         });
-
-        let Some(dst_data) = self.dst_data.as_mut() else {
-            return Ok(());
-        };
 
         unsafe {
             gl.get_buffer_sub_data(
@@ -446,19 +437,23 @@ impl<'a> GetBufferSubData<'a> {
 // Updates a portion of a GPU buffer with a CPU array
 #[derive(Default)]
 pub struct BufferSubData<'a> {
+    pub src_data: Option<&'a LocalArray>,
+    //pub src_offset: u32,
     pub buffer: Option<&'a Buffer>,
     pub dst_byte_offset: i32,
-    pub src_data: Option<&'a LocalArray>,
-    pub src_offset: u32,
-    pub length: u32,
+    //pub length: u32,
 }
 
 impl<'a> BufferSubData<'a> {
     pub fn run(&self, gl: &glow::Context) -> Result<(), BoxedError> {
         let mut cleanup = DisposableStack::new();
 
+        let Some(src_data) = &self.src_data else {
+            Err("Missing 'src_data' local array to read data from")?
+        };
+
         let Some(buffer) = &self.buffer else {
-            return Ok(());
+            Err("Missing 'buffer' to read data into")?
         };
 
         wait_for_prev_commands(gl);
@@ -470,10 +465,6 @@ impl<'a> BufferSubData<'a> {
         cleanup.defer(|| unsafe {
             gl.bind_buffer(GL::ARRAY_BUFFER, None);
         });
-
-        let Some(src_data) = &self.src_data else {
-            return Ok(());
-        };
 
         unsafe {
             gl.buffer_sub_data_u8_slice(
@@ -489,13 +480,13 @@ impl<'a> BufferSubData<'a> {
 
 #[derive(Default)]
 pub struct TexSubImage<'a> {
+    pub src_data: Option<&'a LocalArray>,
     pub texture: Option<&'a Texture>,
     pub level: i32,
     pub xoffset: i32,
     pub yoffset: i32,
     pub width: i32,
     pub height: i32,
-    pub src_data: Option<&'a LocalArray>,
 
     // 3D/2DArray textures only
     pub zoffset: Option<i32>,
@@ -509,12 +500,12 @@ impl<'a> TexSubImage<'a> {
     pub fn run(&self, gl: &glow::Context) -> Result<(), BoxedError> {
         let mut cleanup = DisposableStack::new();
 
-        let Some(texture) = &self.texture else {
-            return Ok(());
+        let Some(src_data) = &self.src_data else {
+            Err("Missing 'src_data' to read data from")?
         };
 
-        let Some(src_data) = &self.src_data else {
-            return Ok(());
+        let Some(texture) = &self.texture else {
+            Err("Missing 'texture' to write data to")?
         };
 
         wait_for_prev_commands(gl);
@@ -646,14 +637,14 @@ impl<'a> TexSubImage<'a> {
 
 #[derive(Default)]
 pub struct TexSubImageBuffer<'a> {
+    pub buffer: Option<&'a Buffer>,
+    pub offset: u32,
     pub texture: Option<&'a Texture>,
     pub level: i32,
     pub xoffset: i32,
     pub yoffset: i32,
     pub width: i32,
     pub height: i32,
-    pub buffer: Option<&'a Buffer>,
-    pub offset: u32,
 
     // 3D/2DArray textures only
     pub zoffset: Option<i32>,
@@ -668,26 +659,20 @@ impl<'a> TexSubImageBuffer<'a> {
         let mut cleanup = DisposableStack::new();
 
         let Some(buffer) = &self.buffer else {
-            return Ok(());
+            Err("Missing 'buffer' to read data from")?
+        };
+
+        let Some(texture) = &self.texture else {
+            Err("Missing 'texture' to write data into")?
         };
 
         unsafe {
             gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, Some(buffer.buffer));
-        }
-
-        cleanup.defer(|| unsafe {
-            gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, None);
-        });
-
-        let Some(texture) = &self.texture else {
-            return Ok(());
-        };
-
-        unsafe {
             gl.bind_texture(GL::TEXTURE_2D, Some(texture.texture));
         }
 
         cleanup.defer(|| unsafe {
+            gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, None);
             gl.bind_texture(GL::TEXTURE_2D, None);
         });
 
@@ -820,7 +805,6 @@ match (from, to) {
     (LocalArray(), Buffer()) => BufferSubData,
     (LocalArray(), Texture()) => TexSubImage,
 }
-*/
 
 pub enum Copy<'a> {
     BlitFramebuffer(BlitFramebuffer<'a>),
@@ -851,6 +835,7 @@ impl<'a> Copy<'a> {
         Ok(())
     }
 }
+*/
 
 // a synchronous method that stalls the main thread until the GPU commands are complete
 // slows down the rendering and only useful when reading back data to the GPU

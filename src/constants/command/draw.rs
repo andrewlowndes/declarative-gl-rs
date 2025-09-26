@@ -166,10 +166,9 @@ impl From<BlendEquation> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlendFactor {
     Zero,
-    #[default]
     One,
     SrcColor,
     OneMinusSrcColor,

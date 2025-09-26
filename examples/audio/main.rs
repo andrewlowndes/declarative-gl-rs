@@ -3,224 +3,245 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use declarative_gl::*;
-use std::{collections::HashMap, thread};
+use parking_lot::Mutex;
+use std::{collections::HashMap, sync::Arc, thread};
 use std::{sync::mpsc, time::Duration};
 
-fn main() -> Result<(), BoxedError> {
-    const SAMPLE_RATE: SampleRate = SampleRate(44100);
-    const NUM_CHANNELS: u32 = 2;
-    const BUFFER_SIZE: u32 = 4096; //32x32=1024=0.02seconds = 50fps needed, 64x64=4096=0.09seconds = 11fps needed
-    const SAMPLE_FORMAT: SampleFormat = SampleFormat::F32;
+struct Resources {
+    shader: Shader,
+    samples_buffer: Buffer,
+    bindings: Bindings,
+}
 
-    const NUM_ITEMS: usize = BUFFER_SIZE as usize; // number of samples
-    const RESULT_ITEMS: usize = NUM_ITEMS * NUM_CHANNELS as usize;
-    const RESULT_BUFFER_SIZE: usize = RESULT_ITEMS * size_of::<f32>();
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.shader.delete(gl);
+        self.samples_buffer.delete(gl);
+        self.bindings.delete(gl);
+    }
+}
 
-    // create an app just to get access to the gl context
-    example(
-        |gl| {
-            let gl = gl.as_ref();
+const SAMPLE_RATE: SampleRate = SampleRate(44100);
+const NUM_CHANNELS: u32 = 2;
+const BUFFER_SIZE: u32 = 4096; //32x32=1024=0.02seconds = 50fps needed, 64x64=4096=0.09seconds = 11fps needed
+const SAMPLE_FORMAT: SampleFormat = SampleFormat::F32;
 
-            let mut resources = Resources::new();
+const NUM_ITEMS: usize = BUFFER_SIZE as usize; // number of samples
+const RESULT_ITEMS: usize = NUM_ITEMS * NUM_CHANNELS as usize;
+const RESULT_BUFFER_SIZE: usize = RESULT_ITEMS * size_of::<f32>();
 
-            let shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
-                    uniform int frame_start;
+#[derive(Default)]
+struct Demo {
+    resources: Option<Resources>,
+}
 
-                    out vec2 samples;
-
-                    void main() {
-                        float time = float(frame_start + gl_VertexID) / 44100.0;
-                        float value = sin(6.2831 * 440.0 * time) * exp(-3.0 * time);
-
-                        // use the same value for both channels for now
-                        samples = vec2(value);
-                    }
-                    "#
-                        .to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                    precision highp float;
-
-                    void main() {
-                        discard;
-                    }
-                    "#
-                        .to_string(),
-                    },
-                    transform_feedback: Some(ShaderTransformFeedback {
-                        buffer_mode: ShaderTransformFeedbackBufferMode::SeparateAttribs,
-                        varyings: vec!["samples".to_string()],
-                    }),
-                    ..Default::default()
+impl shared::Example for Demo {
+    fn init(&mut self, egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let shader = Shader::new(
+            gl,
+            CreateShader {
+                vertex_shader: ShaderStage {
+                    source: include_str!("audio.vert").to_string(),
                 },
-            )?;
-
-            let frame_start_uniform = dynamic(LocalArray::Int32(vec![0]));
-
-            let samples_data = dynamic(LocalArray::Float32(zeros::<f32>(RESULT_ITEMS as u32)));
-
-            let samples_buffer = resources.new_buffer(
-                gl,
-                CreateBuffer {
-                    usage: BufferUsage::StreamRead,
-                    size: Some(RESULT_BUFFER_SIZE as i32),
-                    ..Default::default()
+                fragment_shader: ShaderStage {
+                    source: include_str!("audio.frag").to_string(),
                 },
-            )?;
+                transform_feedback: Some(ShaderTransformFeedback {
+                    buffer_mode: ShaderTransformFeedbackBufferMode::SeparateAttribs,
+                    varyings: vec!["samples".to_string()],
+                }),
+                ..Default::default()
+            },
+        )?;
 
-            let rendering_loop = resources.new_rendering_loop(vec![
-                Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Points,
-                        count: NUM_ITEMS as u32,
-                        program: Some(Box::new(shader.clone())),
-                        uniforms: HashMap::from([(
-                            "frame_start".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(frame_start_uniform.clone())),
-                            }),
-                        )]),
-                        transform_feedback: Some(DrawTransformFeedback {
-                            mode: DrawTransformFeedbackMode::Points,
-                            varyings: DrawTransformFeedbackVaryings::Separate(HashMap::from([(
-                                "samples".to_string(),
-                                TransformFeedbackVaryingsBinding {
-                                    buffer: Some(Box::new(samples_buffer.clone())),
-                                    size: RESULT_BUFFER_SIZE as isize,
-                                    ..Default::default()
-                                },
-                            )])),
-                        }),
-                        ..Default::default()
-                    },
-                )?)),
-                Command::Copy(Copy::GetBufferSubData(GetBufferSubData::new(
-                    CreateGetBufferSubData {
-                        buffer: Some(Box::new(samples_buffer.clone())),
-                        dst_data: Some(Box::new(samples_data.clone())),
-                        ..Default::default()
-                    },
-                ))),
-            ])?;
+        let mut frame_start_uniform = LocalArray::Int32(vec![0]);
 
-            // we can control rendering of the rendering loop by manually running inside of another thread
-            let render_samples = dynamic([0.0f32; RESULT_ITEMS]);
+        let mut samples_data = LocalArray::Float32(zeros::<f32>(RESULT_ITEMS as u32));
 
-            let (render_sender, render_receiver) = mpsc::channel::<i32>();
+        let samples_buffer = Buffer::new(
+            gl,
+            CreateBuffer {
+                usage: BufferUsage::StreamRead,
+                source: BufferSource::Empty {
+                    size: RESULT_BUFFER_SIZE as u32,
+                },
+                ..Default::default()
+            },
+        )?;
 
-            // create our opengl in a separate thread
-            let render_samples_copy = render_samples.clone();
-
-            thread::spawn(move || {
-                // we are now ready to process so setup the audio device
-                let host = cpal::default_host();
-                let output_devices = host
-                    .output_devices()
-                    .expect("Could not find audio output devices");
-
-                let device_list = output_devices.collect::<Vec<_>>();
-
-                // find a compatible device
-                // we will hard-code a sample-rate, format and buffer size at this time
-                let device = device_list
-                    .iter()
-                    .find(|device| {
-                        if !device.supports_output() {
-                            return false;
-                        }
-
-                        let Ok(mut output_configs) = device.supported_output_configs() else {
-                            return false;
-                        };
-
-                        output_configs.any(|config| {
-                            let SupportedBufferSize::Range {
-                                min: min_range,
-                                max: max_range,
-                            } = config.buffer_size()
-                            else {
-                                return false;
-                            };
-
-                            config.channels() == (NUM_CHANNELS as u16)
-                                && config.sample_format() == SAMPLE_FORMAT
-                                && config.min_sample_rate() <= SAMPLE_RATE
-                                && config.max_sample_rate() >= SAMPLE_RATE
-                                && min_range <= &BUFFER_SIZE
-                                && max_range >= &BUFFER_SIZE
-                        })
-                    })
-                    .expect("No suitable audio device found");
-
-                let mut frame_start = 0;
-
-                render_sender.send(0).expect("Could not start renderer");
-
-                let render_samples_copy = render_samples.clone();
-                let output_stream = device
-                    .build_output_stream(
-                        &StreamConfig {
-                            channels: NUM_CHANNELS as u16,
-                            sample_rate: SAMPLE_RATE,
-                            buffer_size: cpal::BufferSize::Fixed(BUFFER_SIZE),
+        let bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&shader),
+                transform_feedback_varyings: Some(TransformFeedbackVaryings::Separate(
+                    HashMap::from([(
+                        "samples".to_string(),
+                        TransformFeedbackVaryingsBinding {
+                            buffer: Some(&samples_buffer),
+                            size: RESULT_BUFFER_SIZE as isize,
+                            ..Default::default()
                         },
-                        move |data: &mut [f32], _info| {
-                            // all this callback should do is pass the data from the last render and trigger the next render
-                            let last_render_values = render_samples_copy.lock();
+                    )]),
+                )),
+                ..Default::default()
+            },
+        )?;
 
-                            data.copy_from_slice(&last_render_values[..data.len()]);
+        // we can control rendering of the rendering loop by manually running inside of another thread
+        let render_samples = Arc::new(Mutex::new([0.0f32; RESULT_ITEMS]));
 
-                            frame_start += (data.len() as i32).div_euclid(NUM_CHANNELS as i32);
-                            render_sender
-                                .send(frame_start)
-                                .expect("Could not ini the render of the next frame");
-                        },
-                        |error| {
-                            panic!("{:?}", error);
-                        },
-                        Some(Duration::from_secs(10)),
-                    )
-                    .expect("Could not create output buffer");
+        let (render_sender, render_receiver) = mpsc::channel::<i32>();
 
-                // keep two buffers, one that is playing and one that is pending
+        // create our opengl in a separate thread
+        let render_samples_copy = render_samples.clone();
 
-                // once the buffer is consumed, make it the primary buffer and consume from it
-                // also start rendering another frame (the timing is crucial)
+        thread::spawn(move || {
+            // we are now ready to process so setup the audio device
+            let host = cpal::default_host();
 
-                // TODO: run the shader in a separate thread whose sole purpose is to update the circular buffer
-                // TODO: use a 64x64 image buffer to capture the audio output, rendering at 11 fps
+            // find a compatible device
+            // we will hard-code a sample-rate, format and buffer size at this time
+            let device = host
+                .default_output_device()
+                .expect("No default output device");
+            //let output_config = device.default_output_config()?;
 
-                output_stream.play().expect("Could not play");
+            let device_name = device.name().expect("Could not read device name");
+            println!("Outputting to device: '{device_name}'");
 
-                // Run for 3 seconds before closing.
-                println!("Playing for 3 seconds... ");
-                std::thread::sleep(std::time::Duration::from_secs(3));
-            });
+            let supported_output_config = device
+                .supported_output_configs()
+                .expect("output configs")
+                .any(|config| {
+                    let SupportedBufferSize::Range {
+                        min: min_range,
+                        max: max_range,
+                    } = config.buffer_size()
+                    else {
+                        return false;
+                    };
 
-            // wait on a signal to process a frame
-            //let mut samples_local = [0u8; RESULT_BUFFER_SIZE];
+                    config.channels() == (NUM_CHANNELS as u16)
+                        && config.sample_format() == SAMPLE_FORMAT
+                        && config.min_sample_rate() <= SAMPLE_RATE
+                        && config.max_sample_rate() >= SAMPLE_RATE
+                        && min_range <= &BUFFER_SIZE
+                        && max_range >= &BUFFER_SIZE
+                });
 
-            while let Ok(new_frame_number) = render_receiver.recv() {
-                frame_start_uniform.lock().as_mut_int32().unwrap()[0] = new_frame_number;
-
-                rendering_loop.lock().run(&gl).unwrap();
-
-                // transform and write the samples to the shared buffer
-                render_samples_copy
-                    .lock()
-                    .copy_from_slice(samples_data.lock().as_float32().unwrap());
+            if !supported_output_config {
+                panic!("No supported audio output config");
             }
 
-            Ok((RenderingLoop::new(vec![]), resources))
-        },
-        |_| Ok(()),
-    )?;
+            let mut frame_start = 0;
 
-    Ok(())
+            render_sender.send(0).expect("Could not start renderer");
+
+            let output_stream = device
+                .build_output_stream(
+                    &StreamConfig {
+                        channels: NUM_CHANNELS as u16,
+                        sample_rate: SAMPLE_RATE,
+                        buffer_size: cpal::BufferSize::Fixed(BUFFER_SIZE),
+                    },
+                    move |data: &mut [f32], _info| {
+                        // all this callback should do is pass the data from the last render and trigger the next render
+                        let last_render_values = render_samples_copy.lock();
+
+                        data.copy_from_slice(&last_render_values[..data.len()]);
+
+                        frame_start += (data.len() as i32).div_euclid(NUM_CHANNELS as i32);
+                        render_sender
+                            .send(frame_start)
+                            .expect("Could not ini the render of the next frame");
+                    },
+                    |error| {
+                        panic!("{:?}", error);
+                    },
+                    Some(Duration::from_secs(10)),
+                )
+                .expect("Could not create output buffer");
+
+            // keep two buffers, one that is playing and one that is pending
+            // once the buffer is consumed, make it the primary buffer and consume from it
+            // also start rendering another frame (the timing is crucial)
+            // TODO: run the shader in a separate thread whose sole purpose is to update the circular buffer
+            // TODO: use a 64x64 image buffer to capture the audio output, rendering at 11 fps
+
+            output_stream.play().expect("Could not play");
+
+            // Run for 3 seconds before closing.
+            println!("Playing for 3 seconds... ");
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        });
+
+        // wait on a signal to process a frame
+        //let mut samples_local = [0u8; RESULT_BUFFER_SIZE];
+
+        while let Ok(new_frame_number) = render_receiver.recv() {
+            frame_start_uniform.as_mut_int32().unwrap()[0] = new_frame_number;
+
+            Draw {
+                mode: DrawMode::Points,
+                count: NUM_ITEMS as u32,
+                shader: Some(&shader),
+                bindings: Some(&bindings),
+                transform_feedback_mode: Some(DrawTransformFeedbackMode::Points),
+                uniforms: HashMap::from([
+                    (
+                        "frame_start".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: Some(&frame_start_uniform),
+                        }),
+                    ),
+                    (
+                        "sample_rate".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: Some(&LocalArray::Float32(vec![SAMPLE_RATE.0 as f32])),
+                        }),
+                    ),
+                ]),
+                ..Default::default()
+            }
+            .run(gl)?;
+
+            GetBufferSubData {
+                buffer: Some(&samples_buffer),
+                dst_data: Some(&mut samples_data),
+                ..Default::default()
+            }
+            .run(gl)?;
+
+            // transform and write the samples to the shared buffer
+            render_samples
+                .lock()
+                .copy_from_slice(samples_data.as_float32().unwrap());
+        }
+
+        std::thread::spawn(move || {
+            egui_ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        });
+
+        self.resources = Some(Resources {
+            shader,
+            samples_buffer,
+            bindings,
+        });
+
+        Ok(())
+    }
+
+    fn paint(&mut self, _gl: &glow::Context, _ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        Ok(())
+    }
+
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    shared::init(Demo::default());
 }

@@ -1,237 +1,182 @@
 use declarative_gl::*;
-use parking_lot::Mutex;
 use std::collections::HashMap;
 
-fn main() -> Result<(), BoxedError> {
-    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
-    let i_mouse = dynamic(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]));
+struct Resources {
+    shader: Shader,
+    bindings: Bindings,
+}
 
-    let window_width = dynamic(0);
-    let window_height = dynamic(0);
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.shader.delete(gl);
+        self.bindings.delete(gl);
+    }
+}
 
-    let window_width_update = window_width.clone();
-    let window_height_update = window_height.clone();
-    let i_resolution_update = i_resolution.clone();
-    let i_mouse_update = i_mouse.clone();
+struct Demo {
+    triangle_count: u32,
+    resources: Option<Resources>,
+}
 
-    let mouse_previously_down = Mutex::new(false);
+impl Default for Demo {
+    fn default() -> Self {
+        Self {
+            triangle_count: 65536,
+            resources: None,
+        }
+    }
+}
 
-    let triangle_count = 65536;
+impl shared::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let geo_shader_code = include_str!("geo_shader.glsl");
 
-    example(
-        move |gl| {
-            let gl = gl.as_ref();
+        let shader = Shader::new(
+            gl,
+            CreateShader {
+                vertex_shader: ShaderStage {
+                    source: [
+                        r#"
 
-            let mut resources = Resources::new();
+                uniform vec2 iResolution;
+                uniform vec4 iMouse;
 
-            let geo_shader_code = r#"
+                void mainGeom( out vec4 vertCoord, out vec4 vertAttrib[3], int vertIndex );
 
-            // UV6(idx) gives 0,0->1,1 coordinates for a group of 6 vertices (2 trianges = 1 quad)
-            //
-            //  0,1     1,1   4-----3
-            //    +-----+     |   /   2
-            //    |     |     | /   / |
-            //    |     |     5   /   |
-            //    +-----+       0-----1
-            //  0,0     1,0
-            //vec2 UV6(int idx) { int i3=idx/3; idx-=i3*3; vec2 uv=vec2((idx&1)|(idx>>1),idx>>1); return uv+float(i3&1)*(1.-2.*uv); }
-            vec2 UV6(int idx) { int i3=idx/3; idx-=i3*3; ivec2 uv=ivec2(idx&1,0)|(idx>>1); return vec2(uv+(i3&1)*(1-2*uv)); }
+                out vec4 varyingVertAttrib[3];
 
-            #define FRUSTUM(l,r,b,t,n,f) mat4( 2.*(n)/((r)-(l)),0,0,0, 0,2.*(n)/((t)-(b)),0,0, ((r)+(l))/((r)-(l)),((t)+(b))/((t)-(b)), ((n)+(f))/((n)-(f)),-1, 0,0,2.*(f)*(n)/((n)-(f)),0 )
-            #define PIH 1.57079632679
-            #define THNUM 102
-            #define PHNUM 320
+                void main() {
+                    vec4 position = vec4(0.0, 0.0, 0.0, 1.0);
+                    vec4 vertAttrib[3] = vec4[3](
+                        vec4(0.0),
+                        vec4(0.0),
+                        vec4(0.0)
+                    );
 
-            void mainGeom( out vec4 vertCoord, out vec4 vertAttrib[3], int vertIndex )
-            {
-                vec2 idx2=vec2(vertIndex/6/THNUM,vertIndex/6%THNUM)+UV6(vertIndex);
-                vec4 cs=cos((idx2/vec2(PHNUM,THNUM)).xxyy*PIH*4.-vec2(0,PIH).xyxy);
-                // position, normal of torus
-                vec3 n=vec3(cs.xy*cs.z,cs.w), pos=vec3(cs.xy,0)+n*.25;
-                vec3 pos0 = pos;
-                // rotate object
-                pos.xz*=mat2( cos( iMouse.x/100. + PIH*vec4(0,1,-1,0) ) );
-                pos.yz*=mat2( cos(-iMouse.y/100. + PIH*vec4(0,1,-1,0) ) );
-                // zoom in/out
-                pos.z -= 2.*exp2(-0.0/5000.);
-                // projection
-                float aspect=iResolution.y/iResolution.x;
-                vertCoord = FRUSTUM(-.1,.1,-.1*aspect,.1*aspect,.1,100.)*vec4(pos,1);
-                // no translations, rotations, frustum when we capture obj
-                //if(iCaptureGeom!=0) vertCoord = vec4(pos0,1);
-                // normal and uv -> fragment shader
-                vertAttrib[0] = vec4(n,1);
-                vertAttrib[1] = vec4(idx2,0,0);
-            }
-
-            void mainFragment( out vec4 fragColor, vec4 fragCoord, vec4 vertAttrib[3] )
-            {
-                vec3 n  = vertAttrib[0].xyz;
-                vec2 uv = vertAttrib[1].xy;  // 0,0..PHNUM,THNUM
-                vec2 uvq=fract(uv); // uv of quad 0,0..1,1
-                fragColor.xyz = n*.5+.5;
-                fragColor.xyz *= 1.5-2.*dot(uvq-.5,uvq-.5);
-                fragColor.w = 1.;
-            }
-            "#;
-
-            let shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: [
-                            r#"
-
-                    uniform vec2 iResolution;
-                    uniform vec4 iMouse;
-
-                    void mainGeom( out vec4 vertCoord, out vec4 vertAttrib[3], int vertIndex );
-
-                    out vec4 varyingVertAttrib[3];
-
-                    void main() {
-                        vec4 position = vec4(0.0, 0.0, 0.0, 1.0);
-                        vec4 vertAttrib[3] = vec4[3](
-                            vec4(0.0),
-                            vec4(0.0),
-                            vec4(0.0)
-                        );
-
-                        mainGeom(position, vertAttrib, gl_VertexID);
-                        varyingVertAttrib = vertAttrib;
-                        gl_Position = position;
-                    }
-                    "#,
-                            geo_shader_code,
-                        ]
-                        .concat()
-                        .to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: [
-                            r#"
-                    precision highp float;
-
-                    uniform vec2 iResolution;
-                    uniform float iTime;
-                    uniform vec4 iMouse;
-
-                    in vec4 varyingVertAttrib[3];
-
-                    out vec4 fragColor;
-
-                    void mainFragment(out vec4 fragColor, vec4 fragCoord, vec4 vertAttrib[3]);
-
-                    void main() {
-                        vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
-                        mainFragment(color, gl_FragCoord, varyingVertAttrib);
-                        fragColor = color;
-                    }
-                    "#,
-                            geo_shader_code,
-                        ]
-                        .concat()
-                        .to_string(),
-                    },
-                    ..Default::default()
-                },
-            )?;
-
-            // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(vec![
-                Command::Clear(Clear::new(CreateClear {
-                    color_attachments: Some(vec![ClearColor {
-                        draw_buffer: 0,
-                        color: Some(Box::new(vec![0.0, 0.0, 0.0, 0.0])),
-                    }]),
-                    clear_depth: Some(Box::new(1.0)),
-                    ..Default::default()
-                })),
-                Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: triangle_count * 3,
-                        program: Some(Box::new(shader)),
-                        uniforms: HashMap::from([
-                            (
-                                "iResolution".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_resolution.clone())),
-                                }),
-                            ),
-                            (
-                                "iMouse".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_mouse.clone())),
-                                }),
-                            ),
-                        ]),
-                        rasterize: Some(DrawRasterize {
-                            depth_test: Some(DepthTest {
-                                func: DepthFunc::Less,
-                                z_near: 0.0,
-                                z_far: 1.0,
-                                mask: true,
-                                ..Default::default()
-                            }),
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: true,
-                                ..Default::default()
-                            }]),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    },
-                )?)),
-            ]);
-
-            Ok((rendering_loop, resources))
-        },
-        |ExampleContext {
-             window_size,
-             mouse_pos,
-             mouse_down,
-             ..
-         }| {
-            *window_width_update.lock() = window_size.0;
-            *window_height_update.lock() = window_size.1;
-
-            let mut i_resolution_raw = i_resolution_update.lock();
-            let i_resolution_value = i_resolution_raw
-                .as_mut_float32()
-                .ok_or("iResolution should be a float")?;
-            i_resolution_value[0] = window_size.0 as f32;
-            i_resolution_value[1] = window_size.1 as f32;
-
-            // update the iResolution and iMouse based on the latest values
-            if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse_update.lock();
-                let i_mouse_pos_value = i_mouse_pos_raw
-                    .as_mut_float32()
-                    .ok_or("iMouse should be a float")?;
-                i_mouse_pos_value[0] = mouse_pos.0 as f32;
-                i_mouse_pos_value[1] = mouse_pos.1 as f32;
-
-                if !*mouse_previously_down.lock() {
-                    i_mouse_pos_value[2] = mouse_pos.0 as f32;
-                    i_mouse_pos_value[3] = mouse_pos.1 as f32;
+                    mainGeom(position, vertAttrib, gl_VertexID);
+                    varyingVertAttrib = vertAttrib;
+                    gl_Position = position;
                 }
+                "#,
+                        geo_shader_code,
+                    ]
+                    .concat()
+                    .to_string(),
+                },
+                fragment_shader: ShaderStage {
+                    source: [
+                        r#"
+                precision highp float;
 
-                *mouse_previously_down.lock() = true;
-            } else {
-                *mouse_previously_down.lock() = false;
-            }
+                uniform vec2 iResolution;
+                uniform float iTime;
+                uniform vec4 iMouse;
 
-            Ok(())
-        },
-    )?;
+                in vec4 varyingVertAttrib[3];
 
-    Ok(())
+                out vec4 fragColor;
+
+                void mainFragment(out vec4 fragColor, vec4 fragCoord, vec4 vertAttrib[3]);
+
+                void main() {
+                    vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
+                    mainFragment(color, gl_FragCoord, varyingVertAttrib);
+                    fragColor = color;
+                }
+                "#,
+                        geo_shader_code,
+                    ]
+                    .concat()
+                    .to_string(),
+                },
+                ..Default::default()
+            },
+        )?;
+
+        let bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&shader),
+                ..Default::default()
+            },
+        )?;
+
+        self.resources = Some(Resources { shader, bindings });
+
+        Ok(())
+    }
+
+    fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_ref() else {
+            return Ok(());
+        };
+
+        Clear {
+            color_attachments: Some(vec![ClearColor {
+                draw_buffer: 0,
+                color: vec![0.0, 0.0, 0.0, 0.0],
+            }]),
+            clear_depth: Some(1.0),
+            ..Default::default()
+        }
+        .run(gl)?;
+
+        Draw {
+            mode: DrawMode::Triangles,
+            count: self.triangle_count * 3,
+            shader: Some(&resources.shader),
+            bindings: Some(&resources.bindings),
+            uniforms: HashMap::from([
+                (
+                    "iResolution".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: Some(&LocalArray::Float32(vec![
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ])),
+                    }),
+                ),
+                (
+                    "iMouse".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: Some(&ctx.mouse_pos),
+                    }),
+                ),
+            ]),
+            rasterize: Some(DrawRasterize {
+                depth_test: Some(DepthTest {
+                    func: DepthFunc::Less,
+                    z_near: 0.0,
+                    z_far: 1.0,
+                    mask: true,
+                    ..Default::default()
+                }),
+                viewport: Viewport {
+                    x: Some(ctx.viewport.x),
+                    y: Some(ctx.viewport.y),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
+                },
+                draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw: true,
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
+
+        Ok(())
+    }
+
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    shared::init(Demo::default());
 }
