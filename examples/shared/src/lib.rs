@@ -107,7 +107,7 @@ impl eframe::App for App {
                     let mut frame_number = frame_number.lock();
 
                     if response.is_pointer_button_down_on() {
-                        let cursor_pos = response.interact_pointer_pos().unwrap_or_default();
+                        let cursor_pos = response.interact_pointer_pos().unwrap_or_default() * info.pixels_per_point;
 
                         if let Some(mouse_pos) = mouse_pos.as_mut_float32() {
                             mouse_pos[0] = cursor_pos.x;
