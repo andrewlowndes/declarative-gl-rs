@@ -1,339 +1,239 @@
 use declarative_gl::*;
 use image::ImageReader;
-use parking_lot::Mutex;
 use std::{collections::HashMap, path::Path};
 
-fn main() -> Result<(), BoxedError> {
-    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
-    let i_mouse = dynamic(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]));
-    let window_width = dynamic(0);
-    let window_height = dynamic(0);
-    let keyboard_data = dynamic(LocalArray::Uint8(zeros::<u8>(256 * 3)));
+struct Resources {
+    shader: Shader,
+    bindings: Bindings,
+    keyboard_texture: Texture,
+    texture: Texture,
+}
 
-    let i_resolution_update = i_resolution.clone();
-    let i_mouse_update = i_mouse.clone();
-    let window_width_update = window_width.clone();
-    let window_height_update = window_height.clone();
-    let keyboard_data_update = keyboard_data.clone();
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.shader.delete(gl);
+        self.bindings.delete(gl);
+        self.keyboard_texture.delete(gl);
+        self.texture.delete(gl);
+    }
+}
 
-    let mouse_previously_down = Mutex::new(false);
+struct Demo {
+    keyboard_data: LocalArray,
+    resources: Option<Resources>,
+}
 
-    example(
-        move |gl| {
-            let gl = gl.as_ref();
+impl Default for Demo {
+    fn default() -> Self {
+        let keyboard_data = LocalArray::Uint8(zeros::<u8>(256 * 3));
 
-            let mut resources = Resources::new();
+        Self {
+            keyboard_data,
+            resources: None,
+        }
+    }
+}
 
-            let shader = resources.new_shader(gl, CreateShader {
+impl shared::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let shader = Shader::new(
+            gl,
+            CreateShader {
                 vertex_shader: ShaderStage {
-                    source: r#"
-
-                    const vec2 vertices[3] = vec2[3](
-                        vec2(-1.0, -1.0),
-                        vec2(3.0, -1.0),
-                        vec2(-1.0, 3.0)
-                    );
-
-                    void main() {
-                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                    }
-                    "#.to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: r#"
-                    precision highp float;
-
-                    uniform vec2 iResolution;
-                    uniform vec4 iMouse;
-                    uniform sampler2D iChannel0;
-                    uniform sampler2D iChannel1;
-
-                    out vec4 fragColor;
-
-                    void mainImage(out vec4 O, vec2 U);
-
-                    void main() {
-                        vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
-                        mainImage(color, gl_FragCoord.xy);
-                        fragColor = color;
-                    }
-
-                    // just debugging keyboard texture and scan codes!
-                    const float GLYPHS_PER_UV = 16.;
-                    const float FONT_TEX_BIAS = 127./255.;
-
-                    vec2 font_from_screen(vec2 tpos, float font_size, vec2 char_pos) {    
-                        return (tpos/font_size + char_pos + 0.5)/GLYPHS_PER_UV;
-                    }
-
-                    vec3 sample_grad_dist(vec2 uv, float font_size) {
-                        vec3 grad_dist = (textureLod(iChannel0, uv, 0.).yzw - FONT_TEX_BIAS) * font_size;
-
-                        grad_dist.y = -grad_dist.y;
-                        grad_dist.xy = normalize(grad_dist.xy + 1e-5);
-                        
-                        return grad_dist;
-                        
-                    }
-
-                    const vec2 TABLE_RES = vec2(16, 16);
-                    const vec2 CELL_DIMS = vec2(1.5, 1);
-                    const vec2 TABLE_DIMS = TABLE_RES * CELL_DIMS;
-
-                    float MARGIN = 2.0;
-
-                    void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
-                        vec3 color = vec3(1);
-                        
-                        float scl = 1.0 / floor( iResolution.y / (TABLE_RES.y + MARGIN) );    
-                        
-                        vec2 p = (fragCoord - 0.5 - 0.5*iResolution.xy)*scl + 0.5*TABLE_DIMS;
-                        
-                        vec2 b = abs(p - 0.5*TABLE_DIMS) - 0.5*TABLE_DIMS;
-                        float dbox = max(b.x, b.y);
-                        
-                        if (dbox < 0.) {
-                            vec2 cell = floor(p/CELL_DIMS);
-                            
-                            int keycode = int(cell.x) + int((15.-cell.y)*16.);
-                            
-                            bool hit = false;
-                            
-                            bvec3 ktex;
-                            for (int i=0; i<3; ++i) {
-                                ktex[i] = texelFetch(iChannel1, ivec2(keycode, i), 0).x > 0.;
-                            }
-                            
-                            color = ktex[0] ? vec3(1, 0.25, 0.25) : vec3(0.8);
-                                        
-                            float dtext = 1e5;
-
-                            const int place[3] = int[3]( 100, 10, 1 );
-                            bool nonzero = false;
-                            
-                            float i0 = (keycode >= 100 ? 1.0 : keycode >= 10 ? 1.5 : 2.0);
-
-                            for (int i=0; i<3; ++i) {
-                                int digit = keycode / place[i];
-                                keycode -= digit * place[i];
-                                
-                                if (digit > 0 || nonzero || i == 2) {
-                                    vec2 p0 = (cell + vec2(0.5 + (float(i)-i0)*0.3, 0.5))*CELL_DIMS;
-                                    vec2 uv = font_from_screen((p - p0), 1.0, vec2(digit, 12));
-                                    vec2 dbox = abs(p - p0) - 0.5;
-                                    dtext = min(dtext, max(max(dbox.x, dbox.y), sample_grad_dist(uv, 1.0).z));
-                                    nonzero = true;
-                                }
-
-                            }
-                            
-                            vec3 textcolor = ktex[2] ? vec3(0) : (ktex[1] || ktex[0]) ? vec3(1) : vec3(0.9);
-                            
-                            if (ktex[1]) {
-                                vec2 q = (p/CELL_DIMS - cell);
-                                float b = pow( 24.0*q.x*q.y*(1.0-q.x)*(1.0-q.y), 0.5 );
-                                color = mix(color, vec3(1.0, 1.0, 0.25), 1.0-b);
-                            }
-                            
-                            color = mix(color, textcolor, smoothstep(0.5*scl, -0.5*scl, dtext));        
-                                        
-                            vec2 p0 = floor(p/CELL_DIMS + 0.5)*CELL_DIMS;
-                            vec2 dp0 = abs(p - p0);
-                            dbox = min(abs(dbox), min(abs(dp0.x), abs(dp0.y)));
-                            
-                        }
-                        
-                        color *= smoothstep(0., scl, abs(dbox));
-                    
-                        fragColor = vec4(color, 1);
-                    }
-                    "#.to_string()
+                    source: include_str!("keyboard.frag").to_string(),
                 },
                 ..Default::default()
-            })?;
+            },
+        )?;
 
-            let keyboard_texture = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::Texture2D(Texture2D {
-                        base: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::R8,
-                                    datatype: TextureDataType::UnsignedByte,
-                                    width: Some(Box::new(256)),
-                                    height: Some(Box::new(3)),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
-                    }),
-                    ..Default::default()
-                },
-            )?;
-
-            let example_dir = Path::new(file!())
-                .parent()
-                .ok_or("Could not find example dir")?;
-
-            let img = ImageReader::open(example_dir.join("font.png"))?
-                .decode()?
-                .flipv();
-
-            let texture = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::Texture2D(Texture2D {
-                        base: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba,
-                                    datatype: TextureDataType::UnsignedByte,
-                                    width: Some(Box::new(img.width())),
-                                    height: Some(Box::new(img.height())),
-                                    source: Some(TextureSource::TypedArray(img.into_bytes())),
-                                    unpack: Some(Unpack {
-                                        alignment: Some(UnpackAlignment::One),
-                                        ..Default::default()
-                                    }),
-                                },
-                            }],
-                        },
-                    }),
-                    generate_mipmap: Some(MipmapHint::Nicest),
-                    ..Default::default()
-                },
-            )?;
-
-            // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(vec![
-                Command::Copy(Copy::TexSubImage(TexSubImage::new(CreateTexSubImage {
-                    texture: Some(Box::new(keyboard_texture.clone())),
-                    width: 256,
-                    height: 3,
-                    src_data: Some(Box::new(keyboard_data.clone())),
-                    ..Default::default()
-                }))),
-                Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(shader)),
-                        uniforms: HashMap::from([
-                            (
-                                "iResolution".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_resolution.clone())),
-                                }),
-                            ),
-                            (
-                                "iMouse".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_mouse.clone())),
-                                }),
-                            ),
-                            (
-                                "iChannel0".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(texture)),
-                                    sampler: CreateSampler {
-                                        min_filter: SamplerMinFilter::Linear,
-                                        mag_filter: SamplerMagFilter::Linear,
-                                        ..Default::default()
-                                    },
-                                }),
-                            ),
-                            (
-                                "iChannel1".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(keyboard_texture)),
-                                    sampler: CreateSampler {
-                                        min_filter: SamplerMinFilter::Nearest,
-                                        mag_filter: SamplerMagFilter::Nearest,
-                                        wrap_r: SamplerWrap::ClampToEdge,
-                                        wrap_s: SamplerWrap::ClampToEdge,
-                                        wrap_t: SamplerWrap::ClampToEdge,
-                                        ..Default::default()
-                                    },
-                                }),
-                            ),
-                        ]),
-                        rasterize: Some(DrawRasterize {
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: true,
-                                ..Default::default()
-                            }]),
+        let bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&shader),
+                uniform_samplers: HashMap::from([
+                    (
+                        "iChannel0".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Linear,
+                            mag_filter: SamplerMagFilter::Linear,
                             ..Default::default()
-                        }),
-                        ..Default::default()
+                        },
+                    ),
+                    (
+                        "iChannel1".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Nearest,
+                            mag_filter: SamplerMagFilter::Nearest,
+                            wrap_r: SamplerWrap::ClampToEdge,
+                            wrap_s: SamplerWrap::ClampToEdge,
+                            wrap_t: SamplerWrap::ClampToEdge,
+                            ..Default::default()
+                        },
+                    ),
+                ]),
+                ..Default::default()
+            },
+        )?;
+
+        let keyboard_texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::Texture2D(Texture2D {
+                    base: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::R8,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: Some(256),
+                                height: Some(3),
+                                ..Default::default()
+                            },
+                        }],
                     },
-                )?)),
-            ]);
+                }),
+                ..Default::default()
+            },
+        )?;
 
-            Ok((rendering_loop, resources))
-        },
-        |ExampleContext {
-             window_size,
-             mouse_pos,
-             mouse_down,
-             keys_down,
-             keys_toggle,
-             ..
-         }| {
-            *window_width_update.lock() = window_size.0;
-            *window_height_update.lock() = window_size.1;
+        let example_dir = Path::new(file!())
+            .parent()
+            .ok_or("Could not find example dir")?;
 
-            let mut i_resolution_raw = i_resolution_update.lock();
-            let i_resolution_value = i_resolution_raw
-                .as_mut_float32()
-                .ok_or("iResolution should be a float")?;
-            i_resolution_value[0] = window_size.0 as f32;
-            i_resolution_value[1] = window_size.1 as f32;
+        let mut img = ImageReader::open(example_dir.join("../shared/assets/font.png"))?.decode()?;
+        img.apply_orientation(image::metadata::Orientation::FlipVertical);
 
-            // update the iResolution and iMouse based on the latest values
-            if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse_update.lock();
-                let i_mouse_pos_value = i_mouse_pos_raw
-                    .as_mut_float32()
-                    .ok_or("iMouse should be a float")?;
-                i_mouse_pos_value[0] = mouse_pos.0 as f32;
-                i_mouse_pos_value[1] = mouse_pos.1 as f32;
+        let texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::Texture2D(Texture2D {
+                    base: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: Some(img.width()),
+                                height: Some(img.height()),
+                                source: Some(TextureSource::TypedArray(img.into_bytes())),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                }),
+                generate_mipmap: Some(MipmapHint::Nicest),
+                ..Default::default()
+            },
+        )?;
 
-                if !*mouse_previously_down.lock() {
-                    i_mouse_pos_value[2] = mouse_pos.0 as f32;
-                    i_mouse_pos_value[3] = mouse_pos.1 as f32;
-                }
+        self.resources = Some(Resources {
+            shader,
+            bindings,
+            keyboard_texture,
+            texture,
+        });
 
-                *mouse_previously_down.lock() = true;
-            } else {
-                *mouse_previously_down.lock() = false;
-            }
+        Ok(())
+    }
 
-            // update the keys pressed by cloning the window_keys
-            let mut keyboard_data_raw = keyboard_data_update.lock();
-            let keyboard_data_value = keyboard_data_raw
+    fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_ref() else {
+            return Ok(());
+        };
+
+        // the keyboard texture is pretty custom so build it from the keys down and keys toggle when a key is pressed
+        // only need to do this once a key is changed so this is tracked too
+        if ctx.keys_changed {
+            let keyboard_data_value = self
+                .keyboard_data
                 .as_mut_uint8()
-                .ok_or("keyboard data should be a float")?;
+                .ok_or("keyboard data should be a uint")?;
 
+            // don't bother implementing keys pressed since it is not useful being based on frames - could base on time instead but the time would need to be controlled
             let mut keyboard_values = [
-                as_u8_slice(keys_down),
+                as_u8_slice(ctx.keys_down),
                 &zeros::<u8>(256),
-                as_u8_slice(keys_toggle),
+                as_u8_slice(ctx.keys_toggle),
             ]
             .concat();
 
             keyboard_data_value.swap_with_slice(keyboard_values.as_mut_slice());
+        }
 
-            Ok(())
-        },
-    )?;
+        TexSubImage {
+            src_data: Some(&self.keyboard_data),
+            texture: Some(&resources.keyboard_texture),
+            width: 256,
+            height: 3,
+            ..Default::default()
+        }
+        .run(gl)?;
 
-    Ok(())
+        Draw {
+            mode: DrawMode::Triangles,
+            count: 3,
+            shader: Some(&resources.shader),
+            bindings: Some(&resources.bindings),
+            uniforms: HashMap::from([
+                (
+                    "iResolution".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &LocalArray::Float32(vec![
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
+                    }),
+                ),
+                (
+                    "iMouse".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &ctx.mouse_pos,
+                    }),
+                ),
+                (
+                    "iChannel0".to_string(),
+                    UniformBinding::Sampler(UniformSampler {
+                        value: &resources.texture,
+                    }),
+                ),
+                (
+                    "iChannel1".to_string(),
+                    UniformBinding::Sampler(UniformSampler {
+                        value: &resources.keyboard_texture,
+                    }),
+                ),
+            ]),
+            rasterize: Some(DrawRasterize {
+                viewport: Viewport {
+                    x: Some(ctx.viewport.x),
+                    y: Some(ctx.viewport.y),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
+                },
+                draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw: true,
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
+
+        Ok(())
+    }
+
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    shared::init(Demo::default());
 }

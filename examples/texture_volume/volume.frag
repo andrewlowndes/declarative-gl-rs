@@ -16,6 +16,8 @@ void main() {
     fragColor = color;
 }
 
+// source: https://www.shadertoy.com/view/4llcR4
+
 float noiseNew( in vec3 x )
 {
     return texture( iChannel0, x/32.0 ).x;    // <---------- Sample a 3D texture!

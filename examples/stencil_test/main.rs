@@ -200,7 +200,7 @@ impl shared::Example for Demo {
             framebuffer: Some(&resources.framebuffer),
             color_attachments: Some(vec![ClearColor {
                 draw_buffer: 0,
-                color: vec![0.0, 0.0, 0.0, 0.0],
+                color: Vec::from([0.0, 0.0, 0.0, 0.0]),
             }]),
             clear_depth_stencil: Some((0.0, 128)),
             ..Default::default()
@@ -296,7 +296,7 @@ impl shared::Example for Demo {
         BlitFramebuffer {
             read_framebuffer: Some(&resources.framebuffer),
             read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: vec![DrawBuffer::Back],
+            draw_buffers: Vec::from([DrawBuffer::Back]),
             src_x0: Some(0),
             src_y0: Some(0),
             src_x1: Some(ctx.viewport.width as i32),

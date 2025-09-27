@@ -1,6 +1,6 @@
 precision highp float;
 
-in vec2 uv;
+uniform vec2 iResolution;
 
 void mainCubemap( out vec4 Q, in vec2 U, in vec3 _, in vec3 d );
 
@@ -31,6 +31,8 @@ void main() {
     vec4 negativeZColor = vec4(0.0, 0.0, 0.0, 1.0);
 
     vec3 ro = vec3(0.0);
+
+    vec2 uv = gl_FragCoord.xy / iResolution;
     
     vec3 positiveXDir = normalize(mix(mix(_RIGHT_TOP_BACK, _RIGHT_TOP_FRONT, uv.x ), mix(_RIGHT_BOTTOM_BACK, _RIGHT_BOTTOM_FRONT, uv.x), uv.y));
     mainCubemap(positiveXColor, gl_FragCoord.xy, ro, positiveXDir);

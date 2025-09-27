@@ -7,7 +7,7 @@ use crate::{
     },
     local_array::LocalArray,
     resource::{Bindings, Buffer, Framebuffer, Shader, Texture},
-    utils::{BoxedError, DisposableStack, zeros},
+    utils::{BoxedError, DisposableStack},
 };
 use glow::{self as GL, HasContext};
 use std::collections::HashMap;
@@ -114,24 +114,21 @@ pub struct FramebufferDrawBuffer {
     //pub invalidate: Option<bool>, // attachment will be invalidated after rendering
 }
 
-#[derive(Default)]
 pub struct UniformLocalArray<'a> {
-    pub value: Option<&'a LocalArray>,
+    pub value: &'a LocalArray,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
 }
 
-#[derive(Default)]
 pub struct UniformMatrix<'a> {
-    pub value: Option<&'a LocalArray>,
+    pub value: &'a LocalArray,
     pub transpose: bool,
     //pub srcOffset: Option<u32>,
     //pub srcLength: Option<u32>,
 }
 
-#[derive(Default)]
 pub struct UniformSampler<'a> {
-    pub value: Option<&'a Texture>,
+    pub value: &'a Texture,
 }
 
 pub enum UniformBinding<'a> {
@@ -542,206 +539,136 @@ impl<'a> Draw<'a> {
                 (ActiveUniformType::Float, UniformBinding::LocalArray(local_array)) => {
                     let expected_size = active_uniform.size;
 
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Float32(value) = &local_array else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &local_array.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_1_f32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_1_f32_slice(
-                                Some(uniform_location),
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_1_f32_slice(Some(uniform_location), value);
                     }
                 }
                 (ActiveUniformType::FloatVec2, UniformBinding::LocalArray(local_array)) => {
                     let expected_size = active_uniform.size * 2;
 
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Float32(value) = &local_array else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &local_array.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_2_f32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_2_f32_slice(
-                                Some(uniform_location),
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_2_f32_slice(Some(uniform_location), value);
                     }
                 }
                 (ActiveUniformType::FloatVec3, UniformBinding::LocalArray(local_array)) => {
                     let expected_size = active_uniform.size * 3;
 
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Float32(value) = &local_array else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &local_array.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_3_f32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_3_f32_slice(
-                                Some(uniform_location),
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_3_f32_slice(Some(uniform_location), value);
                     }
                 }
                 (ActiveUniformType::FloatVec4, UniformBinding::LocalArray(local_array)) => {
                     let expected_size = active_uniform.size * 4;
 
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Float32(value) = &local_array else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &local_array.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_4_f32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_4_f32_slice(
-                                Some(uniform_location),
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_4_f32_slice(Some(uniform_location), value);
                     }
                 }
                 (ActiveUniformType::Int, UniformBinding::LocalArray(local_array)) => {
                     let expected_size = active_uniform.size;
 
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Int32(value) = &local_array else {
-                            Err(format!("Expected a int array for uniform {name}"))?
-                        };
+                    let LocalArray::Int32(value) = &local_array.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_1_i32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_1_i32_slice(
-                                Some(uniform_location),
-                                &zeros::<i32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_1_i32_slice(Some(uniform_location), value);
                     }
                 }
                 (ActiveUniformType::IntVec2, UniformBinding::LocalArray(local_array)) => {
                     let expected_size = active_uniform.size * 2;
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Int32(value) = &local_array else {
-                            Err(format!("Expected a int array for uniform {name}"))?
-                        };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Int array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    let LocalArray::Int32(value) = &local_array.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                        unsafe {
-                            gl.uniform_2_i32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_2_i32_slice(
-                                Some(uniform_location),
-                                &zeros::<i32>(expected_size),
-                            );
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Int array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
+
+                    unsafe {
+                        gl.uniform_2_i32_slice(Some(uniform_location), value);
                     }
                 }
                 (ActiveUniformType::IntVec3, UniformBinding::LocalArray(local_array)) => {
                     let expected_size = active_uniform.size * 3;
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Int32(value) = &local_array else {
-                            Err(format!("Expected a int array for uniform {name}"))?
-                        };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Int array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    let LocalArray::Int32(value) = &local_array.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                        unsafe {
-                            gl.uniform_3_i32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_3_i32_slice(
-                                Some(uniform_location),
-                                &zeros::<i32>(expected_size),
-                            );
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Int array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
+
+                    unsafe {
+                        gl.uniform_3_i32_slice(Some(uniform_location), value);
                     }
                 }
                 (ActiveUniformType::IntVec4, UniformBinding::LocalArray(local_array)) => {
                     let expected_size = active_uniform.size * 4;
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Int32(value) = &local_array else {
-                            Err(format!("Expected a int array for uniform {name}"))?
-                        };
+                    let LocalArray::Int32(value) = &local_array.value else {
+                        Err(format!("Expected a int array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Int array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Int array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_4_i32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_4_i32_slice(
-                                Some(uniform_location),
-                                &zeros::<i32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_4_i32_slice(Some(uniform_location), value);
                     }
                 }
                 (
@@ -749,27 +676,18 @@ impl<'a> Draw<'a> {
                     UniformBinding::LocalArray(local_array),
                 ) => {
                     let expected_size = active_uniform.size;
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Uint32(value) = &local_array else {
-                            Err(format!("Expected a uint array for uniform {name}"))?
-                        };
+                    let LocalArray::Uint32(value) = &local_array.value else {
+                        Err(format!("Expected a uint array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Uint array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Uint array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_1_u32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_1_u32_slice(
-                                Some(uniform_location),
-                                &zeros::<u32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_1_u32_slice(Some(uniform_location), value);
                     }
                 }
                 (
@@ -777,27 +695,18 @@ impl<'a> Draw<'a> {
                     UniformBinding::LocalArray(local_array),
                 ) => {
                     let expected_size = active_uniform.size * 2;
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Uint32(value) = &local_array else {
-                            Err(format!("Expected a uint array for uniform {name}"))?
-                        };
+                    let LocalArray::Uint32(value) = &local_array.value else {
+                        Err(format!("Expected a uint array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Uint array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Uint array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_2_u32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_2_u32_slice(
-                                Some(uniform_location),
-                                &zeros::<u32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_2_u32_slice(Some(uniform_location), value);
                     }
                 }
                 (
@@ -805,27 +714,18 @@ impl<'a> Draw<'a> {
                     UniformBinding::LocalArray(local_array),
                 ) => {
                     let expected_size = active_uniform.size * 3;
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Uint32(value) = &local_array else {
-                            Err(format!("Expected a uint array for uniform {name}"))?
-                        };
+                    let LocalArray::Uint32(value) = &local_array.value else {
+                        Err(format!("Expected a uint array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Uint array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Uint array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_3_u32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_3_u32_slice(
-                                Some(uniform_location),
-                                &zeros::<u32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_3_u32_slice(Some(uniform_location), value);
                     }
                 }
                 (
@@ -833,297 +733,198 @@ impl<'a> Draw<'a> {
                     UniformBinding::LocalArray(local_array),
                 ) => {
                     let expected_size = active_uniform.size * 4;
-                    if let Some(local_array) = local_array.value.as_ref() {
-                        let LocalArray::Uint32(value) = &local_array else {
-                            Err(format!("Expected a uint array for uniform {name}"))?
-                        };
+                    let LocalArray::Uint32(value) = &local_array.value else {
+                        Err(format!("Expected a uint array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Uint array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Uint array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_4_u32_slice(Some(uniform_location), value);
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_4_u32_slice(
-                                Some(uniform_location),
-                                &zeros::<u32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_4_u32_slice(Some(uniform_location), value);
                     }
                 }
                 (ActiveUniformType::FloatMat2, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 4;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_2_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_2_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_2_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (ActiveUniformType::FloatMat3, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 9;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_3_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_3_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_3_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (ActiveUniformType::FloatMat4, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 16;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_4_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_4_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_4_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (ActiveUniformType::FloatMat2x3, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 6;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_2x3_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_2x3_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_2x3_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (ActiveUniformType::FloatMat2x4, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 8;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_2x4_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_2x4_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_2x4_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (ActiveUniformType::FloatMat3x2, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 6;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_3x2_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_3x2_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_3x2_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (ActiveUniformType::FloatMat3x4, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 12;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_3x4_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_3x4_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_3x4_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (ActiveUniformType::FloatMat4x2, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 8;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_4x2_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_4x2_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_4x2_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (ActiveUniformType::FloatMat4x3, UniformBinding::Matrix(matrix)) => {
                     let expected_size = active_uniform.size * 12;
-                    if let Some(value) = matrix.value.as_ref() {
-                        let LocalArray::Float32(value) = &value else {
-                            Err(format!("Expected a float array for uniform {name}"))?
-                        };
+                    let LocalArray::Float32(value) = &matrix.value else {
+                        Err(format!("Expected a float array for uniform {name}"))?
+                    };
 
-                        if value.len() as u32 != expected_size {
-                            Err(format!(
-                                "Float array should be of size {expected_size} for uniform {name}"
-                            ))?
-                        }
+                    if value.len() as u32 != expected_size {
+                        Err(format!(
+                            "Float array should be of size {expected_size} for uniform {name}"
+                        ))?
+                    }
 
-                        unsafe {
-                            gl.uniform_matrix_4x3_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                value,
-                            );
-                        }
-                    } else {
-                        unsafe {
-                            gl.uniform_matrix_4x3_f32_slice(
-                                Some(uniform_location),
-                                matrix.transpose,
-                                &zeros::<f32>(expected_size),
-                            );
-                        }
+                    unsafe {
+                        gl.uniform_matrix_4x3_f32_slice(
+                            Some(uniform_location),
+                            matrix.transpose,
+                            value,
+                        );
                     }
                 }
                 (
@@ -1149,9 +950,7 @@ impl<'a> Draw<'a> {
                         .ok_or_else(|| format!("Invalid texture unit: {texture_number}"))?;
 
                     // if there is no associated texture then we don't need to do anything with the sampler
-                    let Some(texture) = sampler.value else {
-                        break;
-                    };
+                    let texture = sampler.value;
 
                     unsafe {
                         gl.active_texture(texture_unit);

@@ -29,7 +29,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fullscreen_triangle.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: include_str!("volume.frag").to_string(),
@@ -68,7 +68,8 @@ impl shared::Example for Demo {
             .parent()
             .ok_or("Could not find example dir")?;
 
-        let img = ImageReader::open(example_dir.join("texture.png"))?.decode()?;
+        let img = ImageReader::open(example_dir.join("../shared/assets/rgba_noise_medium.png"))?
+            .decode()?;
 
         let texture = Texture::new(
             gl,
@@ -108,7 +109,7 @@ impl shared::Example for Demo {
                                 width: Some(32),
                                 height: Some(32),
                                 source: Some(TextureSource::TypedArray(Vec::from(
-                                    &include_bytes!("volume.bin")[20..],
+                                    &include_bytes!("../shared/assets/volume.bin")[20..],
                                 ))),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
@@ -148,34 +149,32 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&LocalArray::Float32(vec![
+                        value: &LocalArray::Float32(vec![
                             ctx.viewport.width as f32,
                             ctx.viewport.height as f32,
-                        ])),
+                        ]),
                     }),
                 ),
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.mouse_pos),
+                        value: &ctx.mouse_pos,
                     }),
                 ),
                 (
                     "iTime".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.time),
-                    }),
+                    UniformBinding::LocalArray(UniformLocalArray { value: &ctx.time }),
                 ),
                 (
                     "iChannel0".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&resources.volume),
+                        value: &resources.volume,
                     }),
                 ),
                 (
                     "iChannel1".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&resources.texture),
+                        value: &resources.texture,
                     }),
                 ),
             ]),

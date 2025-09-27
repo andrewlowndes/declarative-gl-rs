@@ -81,7 +81,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fullscreen_triangle.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: [common_code, include_str!("buffer_a.frag")]
@@ -96,7 +96,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fullscreen_triangle.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: [common_code, include_str!("buffer_b.frag")]
@@ -111,7 +111,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fullscreen_triangle.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: [common_code, include_str!("image.frag")]
@@ -204,9 +204,9 @@ impl shared::Example for Demo {
             .parent()
             .ok_or("Could not find example dir")?;
 
-        let img = ImageReader::open(example_dir.join("texture.png"))?
-            .decode()?
-            .flipv();
+        let mut img =
+            ImageReader::open(example_dir.join("../shared/assets/pebbles.png"))?.decode()?;
+        img.apply_orientation(image::metadata::Orientation::FlipVertical);
 
         let texture = Texture::new(
             gl,
@@ -314,8 +314,10 @@ impl shared::Example for Demo {
             )
         };
 
-        let i_resolution =
-            LocalArray::Float32(vec![ctx.viewport.width as f32, ctx.viewport.height as f32]);
+        let i_resolution = LocalArray::Float32(Vec::from([
+            ctx.viewport.width as f32,
+            ctx.viewport.height as f32,
+        ]));
 
         Draw {
             mode: DrawMode::Triangles,
@@ -326,31 +328,31 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&i_resolution),
+                        value: &i_resolution,
                     }),
                 ),
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.mouse_pos),
+                        value: &ctx.mouse_pos,
                     }),
                 ),
                 (
                     "iFrame".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.frame_number),
+                        value: &ctx.frame_number,
                     }),
                 ),
                 (
                     "iChannel0".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&resources.texture),
+                        value: &resources.texture,
                     }),
                 ),
                 (
                     "iChannel1".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&buffer_a_read.texture),
+                        value: &buffer_a_read.texture,
                     }),
                 ),
             ]),
@@ -381,31 +383,31 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&i_resolution),
+                        value: &i_resolution,
                     }),
                 ),
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.mouse_pos),
+                        value: &ctx.mouse_pos,
                     }),
                 ),
                 (
                     "iFrame".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.frame_number),
+                        value: &ctx.frame_number,
                     }),
                 ),
                 (
                     "iChannel0".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&buffer_a_write.texture), // use the write here as the buffer a has just been written to
+                        value: &buffer_a_write.texture, // use the write here as the buffer a has just been written to
                     }),
                 ),
                 (
                     "iChannel1".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&buffer_b_read.texture),
+                        value: &buffer_b_read.texture,
                     }),
                 ),
             ]),
@@ -436,31 +438,29 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&i_resolution),
+                        value: &i_resolution,
                     }),
                 ),
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.mouse_pos),
+                        value: &ctx.mouse_pos,
                     }),
                 ),
                 (
                     "iTime".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.time),
-                    }),
+                    UniformBinding::LocalArray(UniformLocalArray { value: &ctx.time }),
                 ),
                 (
                     "iChannel0".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&resources.texture),
+                        value: &resources.texture,
                     }),
                 ),
                 (
                     "iChannel1".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&buffer_b_write.texture),
+                        value: &buffer_b_write.texture,
                     }),
                 ),
             ]),

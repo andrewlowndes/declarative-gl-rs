@@ -74,14 +74,17 @@ impl shared::Example for Demo {
             .ok_or("Could not find example dir")?;
 
         let library = freetype::Library::init()?;
-        let face = library.new_face(example_dir.join("./open-sans.regular.ttf"), 0)?;
+        let face = library.new_face(
+            example_dir.join("../shared/assets/open-sans.regular.ttf"),
+            0,
+        )?;
 
         let em_size = face.em_size() as f32;
 
         let chars = "This is an example of rendering text with subpixel precision by computing the analytical coverage :D";
         let mut x_start = 0.0;
 
-        let mut lines = vec![];
+        let mut lines = Vec::new();
 
         for char in chars.chars() {
             face.load_char(
@@ -319,7 +322,7 @@ impl shared::Example for Demo {
             framebuffer: Some(&resources.framebuffer),
             color_attachments: Some(vec![ClearColor {
                 draw_buffer: 0,
-                color: vec![0.0, 0.0, 0.0, 1.0],
+                color: Vec::from([0.0, 0.0, 0.0, 1.0]),
             }]),
             ..Default::default()
         }
@@ -336,16 +339,16 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&LocalArray::Float32(vec![
+                        value: &LocalArray::Float32(vec![
                             ctx.viewport.width as f32,
                             ctx.viewport.height as f32,
-                        ])),
+                        ]),
                     }),
                 ),
                 (
                     "cipher_end".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&LocalArray::Float32(vec![ctx.viewport.width as f32])),
+                        value: &LocalArray::Float32(Vec::from([ctx.viewport.width as f32])),
                     }),
                 ),
             ]),
@@ -385,7 +388,7 @@ impl shared::Example for Demo {
         BlitFramebuffer {
             read_framebuffer: Some(&resources.framebuffer),
             read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: vec![DrawBuffer::Back],
+            draw_buffers: Vec::from([DrawBuffer::Back]),
             src_x0: Some(0),
             src_y0: Some(0),
             src_x1: Some(ctx.viewport.width as i32),

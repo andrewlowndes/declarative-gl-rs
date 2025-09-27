@@ -371,7 +371,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::LuminanceAlpha,
                 ValidFormatMapping {
                     format: TextureFormat::LuminanceAlpha,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -380,7 +380,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Luminance,
                 ValidFormatMapping {
                     format: TextureFormat::Luminance,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -389,7 +389,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Alpha,
                 ValidFormatMapping {
                     format: TextureFormat::Alpha,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -398,7 +398,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R8,
                 ValidFormatMapping {
                     format: TextureFormat::Red,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -407,7 +407,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R8Snorm,
                 ValidFormatMapping {
                     format: TextureFormat::Red,
-                    types: vec![TextureDataType::Byte],
+                    types: Vec::from([TextureDataType::Byte]),
                     color_renderable: false,
                     texture_filterable: true,
                 },
@@ -416,7 +416,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg8,
                 ValidFormatMapping {
                     format: TextureFormat::Rg,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -425,7 +425,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg8Snorm,
                 ValidFormatMapping {
                     format: TextureFormat::Rg,
-                    types: vec![TextureDataType::Byte],
+                    types: Vec::from([TextureDataType::Byte]),
                     color_renderable: false,
                     texture_filterable: true,
                 },
@@ -434,7 +434,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb8,
                 ValidFormatMapping {
                     format: TextureFormat::Rgb,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -443,7 +443,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb8Snorm,
                 ValidFormatMapping {
                     format: TextureFormat::Rgb,
-                    types: vec![TextureDataType::Byte],
+                    types: Vec::from([TextureDataType::Byte]),
                     color_renderable: false,
                     texture_filterable: true,
                 },
@@ -489,7 +489,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba8,
                 ValidFormatMapping {
                     format: TextureFormat::Rgba,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -498,7 +498,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba8Snorm,
                 ValidFormatMapping {
                     format: TextureFormat::Rgba,
-                    types: vec![TextureDataType::Byte],
+                    types: Vec::from([TextureDataType::Byte]),
                     color_renderable: false,
                     texture_filterable: true,
                 },
@@ -507,7 +507,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb10A2,
                 ValidFormatMapping {
                     format: TextureFormat::Rgba,
-                    types: vec![TextureDataType::UnsignedInt2101010Rev],
+                    types: Vec::from([TextureDataType::UnsignedInt2101010Rev]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -516,7 +516,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb10A2ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgbaInteger,
-                    types: vec![TextureDataType::UnsignedInt2101010Rev],
+                    types: Vec::from([TextureDataType::UnsignedInt2101010Rev]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -525,7 +525,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Srgb8,
                 ValidFormatMapping {
                     format: TextureFormat::Rgb,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: false,
                     texture_filterable: true,
                 },
@@ -534,7 +534,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Srgb8Alpha8,
                 ValidFormatMapping {
                     format: TextureFormat::Rgba,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -543,7 +543,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R16f,
                 ValidFormatMapping {
                     format: TextureFormat::Red,
-                    types: vec![TextureDataType::HalfFloat, TextureDataType::Float],
+                    types: Vec::from([TextureDataType::HalfFloat, TextureDataType::Float]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -552,7 +552,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg16f,
                 ValidFormatMapping {
                     format: TextureFormat::Rg,
-                    types: vec![TextureDataType::HalfFloat, TextureDataType::Float],
+                    types: Vec::from([TextureDataType::HalfFloat, TextureDataType::Float]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -561,7 +561,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb16f,
                 ValidFormatMapping {
                     format: TextureFormat::Rgb,
-                    types: vec![TextureDataType::HalfFloat, TextureDataType::Float],
+                    types: Vec::from([TextureDataType::HalfFloat, TextureDataType::Float]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -570,7 +570,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba16f,
                 ValidFormatMapping {
                     format: TextureFormat::Rgba,
-                    types: vec![TextureDataType::HalfFloat, TextureDataType::Float],
+                    types: Vec::from([TextureDataType::HalfFloat, TextureDataType::Float]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -579,7 +579,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R32f,
                 ValidFormatMapping {
                     format: TextureFormat::Red,
-                    types: vec![TextureDataType::Float],
+                    types: Vec::from([TextureDataType::Float]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -588,7 +588,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg32f,
                 ValidFormatMapping {
                     format: TextureFormat::Rg,
-                    types: vec![TextureDataType::Float],
+                    types: Vec::from([TextureDataType::Float]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -597,7 +597,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb32f,
                 ValidFormatMapping {
                     format: TextureFormat::Rgb,
-                    types: vec![TextureDataType::Float],
+                    types: Vec::from([TextureDataType::Float]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -606,7 +606,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba32f,
                 ValidFormatMapping {
                     format: TextureFormat::Rgba,
-                    types: vec![TextureDataType::Float],
+                    types: Vec::from([TextureDataType::Float]),
                     color_renderable: true,
                     texture_filterable: true,
                 },
@@ -641,7 +641,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R8i,
                 ValidFormatMapping {
                     format: TextureFormat::RedInteger,
-                    types: vec![TextureDataType::Byte],
+                    types: Vec::from([TextureDataType::Byte]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -650,7 +650,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R8ui,
                 ValidFormatMapping {
                     format: TextureFormat::RedInteger,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -659,7 +659,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R16i,
                 ValidFormatMapping {
                     format: TextureFormat::RedInteger,
-                    types: vec![TextureDataType::Short],
+                    types: Vec::from([TextureDataType::Short]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -668,7 +668,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R16ui,
                 ValidFormatMapping {
                     format: TextureFormat::RedInteger,
-                    types: vec![TextureDataType::UnsignedShort],
+                    types: Vec::from([TextureDataType::UnsignedShort]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -677,7 +677,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R32i,
                 ValidFormatMapping {
                     format: TextureFormat::RedInteger,
-                    types: vec![TextureDataType::Int],
+                    types: Vec::from([TextureDataType::Int]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -686,7 +686,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::R32ui,
                 ValidFormatMapping {
                     format: TextureFormat::RedInteger,
-                    types: vec![TextureDataType::UnsignedInt],
+                    types: Vec::from([TextureDataType::UnsignedInt]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -695,7 +695,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg8i,
                 ValidFormatMapping {
                     format: TextureFormat::RgInteger,
-                    types: vec![TextureDataType::Byte],
+                    types: Vec::from([TextureDataType::Byte]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -704,7 +704,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg8ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgInteger,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -713,7 +713,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg16i,
                 ValidFormatMapping {
                     format: TextureFormat::RgInteger,
-                    types: vec![TextureDataType::Short],
+                    types: Vec::from([TextureDataType::Short]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -722,7 +722,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg16ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgInteger,
-                    types: vec![TextureDataType::UnsignedShort],
+                    types: Vec::from([TextureDataType::UnsignedShort]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -731,7 +731,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg32i,
                 ValidFormatMapping {
                     format: TextureFormat::RgInteger,
-                    types: vec![TextureDataType::Int],
+                    types: Vec::from([TextureDataType::Int]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -740,7 +740,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rg32ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgInteger,
-                    types: vec![TextureDataType::UnsignedInt],
+                    types: Vec::from([TextureDataType::UnsignedInt]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -749,7 +749,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb8i,
                 ValidFormatMapping {
                     format: TextureFormat::RgbInteger,
-                    types: vec![TextureDataType::Byte],
+                    types: Vec::from([TextureDataType::Byte]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -758,7 +758,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb8ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgbInteger,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -767,7 +767,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb16i,
                 ValidFormatMapping {
                     format: TextureFormat::RgbInteger,
-                    types: vec![TextureDataType::Short],
+                    types: Vec::from([TextureDataType::Short]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -776,7 +776,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb16ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgbInteger,
-                    types: vec![TextureDataType::UnsignedShort],
+                    types: Vec::from([TextureDataType::UnsignedShort]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -785,7 +785,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb32i,
                 ValidFormatMapping {
                     format: TextureFormat::RgbInteger,
-                    types: vec![TextureDataType::Int],
+                    types: Vec::from([TextureDataType::Int]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -794,7 +794,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgb32ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgbInteger,
-                    types: vec![TextureDataType::UnsignedInt],
+                    types: Vec::from([TextureDataType::UnsignedInt]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -803,7 +803,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba8i,
                 ValidFormatMapping {
                     format: TextureFormat::RgbaInteger,
-                    types: vec![TextureDataType::Byte],
+                    types: Vec::from([TextureDataType::Byte]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -812,7 +812,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba8ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgbaInteger,
-                    types: vec![TextureDataType::UnsignedByte],
+                    types: Vec::from([TextureDataType::UnsignedByte]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -821,7 +821,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba16i,
                 ValidFormatMapping {
                     format: TextureFormat::RgbaInteger,
-                    types: vec![TextureDataType::Short],
+                    types: Vec::from([TextureDataType::Short]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -830,7 +830,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba16ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgbaInteger,
-                    types: vec![TextureDataType::UnsignedShort],
+                    types: Vec::from([TextureDataType::UnsignedShort]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -839,7 +839,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba32i,
                 ValidFormatMapping {
                     format: TextureFormat::RgbaInteger,
-                    types: vec![TextureDataType::Int],
+                    types: Vec::from([TextureDataType::Int]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -848,7 +848,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Rgba32ui,
                 ValidFormatMapping {
                     format: TextureFormat::RgbaInteger,
-                    types: vec![TextureDataType::UnsignedInt],
+                    types: Vec::from([TextureDataType::UnsignedInt]),
                     color_renderable: true,
                     texture_filterable: false,
                 },
@@ -857,7 +857,10 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::DepthComponent16,
                 ValidFormatMapping {
                     format: TextureFormat::DepthComponent,
-                    types: vec![TextureDataType::UnsignedShort, TextureDataType::UnsignedInt],
+                    types: Vec::from([
+                        TextureDataType::UnsignedShort,
+                        TextureDataType::UnsignedInt,
+                    ]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -866,7 +869,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::DepthComponent24,
                 ValidFormatMapping {
                     format: TextureFormat::DepthComponent,
-                    types: vec![TextureDataType::UnsignedInt],
+                    types: Vec::from([TextureDataType::UnsignedInt]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -875,7 +878,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::DepthComponent32f,
                 ValidFormatMapping {
                     format: TextureFormat::DepthComponent,
-                    types: vec![TextureDataType::Float],
+                    types: Vec::from([TextureDataType::Float]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -884,7 +887,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Depth24Stencil8,
                 ValidFormatMapping {
                     format: TextureFormat::DepthStencil,
-                    types: vec![TextureDataType::UnsignedInt248],
+                    types: Vec::from([TextureDataType::UnsignedInt248]),
                     color_renderable: false,
                     texture_filterable: false,
                 },
@@ -893,7 +896,7 @@ pub static TEXTURE_FORMAT_MAPPING: LazyLock<HashMap<TextureInternalFormat, Valid
                 TextureInternalFormat::Depth32fStencil8,
                 ValidFormatMapping {
                     format: TextureFormat::DepthStencil,
-                    types: vec![TextureDataType::Float32UnsignedInt248Rev],
+                    types: Vec::from([TextureDataType::Float32UnsignedInt248Rev]),
                     color_renderable: false,
                     texture_filterable: false,
                 },

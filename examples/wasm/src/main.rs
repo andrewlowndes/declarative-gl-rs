@@ -76,7 +76,7 @@ impl Example {
     fn new(
         gl: &glow::Context,
     ) -> Result<Self, BoxedError> {
-        let angle = LocalArray::Float32(vec![0.0]);
+        let angle = LocalArray::Float32(Vec::from([0.0]));
 
         let shader = Shader::new(
             gl,

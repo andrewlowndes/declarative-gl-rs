@@ -48,13 +48,13 @@ impl shared::Example for Demo {
                 },
                 transform_feedback: Some(ShaderTransformFeedback {
                     buffer_mode: ShaderTransformFeedbackBufferMode::SeparateAttribs,
-                    varyings: vec!["samples".to_string()],
+                    varyings: Vec::from(["samples".to_string()]),
                 }),
                 ..Default::default()
             },
         )?;
 
-        let mut frame_start_uniform = LocalArray::Int32(vec![0]);
+        let mut frame_start_uniform = LocalArray::Int32(Vec::from([0]));
 
         let mut samples_data = LocalArray::Float32(zeros::<f32>(RESULT_ITEMS as u32));
 
@@ -191,13 +191,13 @@ impl shared::Example for Demo {
                     (
                         "frame_start".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&frame_start_uniform),
+                            value: &frame_start_uniform,
                         }),
                     ),
                     (
                         "sample_rate".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&LocalArray::Float32(vec![SAMPLE_RATE.0 as f32])),
+                            value: &LocalArray::Float32(Vec::from([SAMPLE_RATE.0 as f32])),
                         }),
                     ),
                 ]),

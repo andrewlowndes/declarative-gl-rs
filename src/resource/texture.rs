@@ -325,7 +325,7 @@ impl Texture {
 
         match resource.ty {
             TextureType::Texture2D(tex) => {
-                let mut level_details = vec![];
+                let mut level_details = Vec::new();
 
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());
@@ -377,7 +377,7 @@ impl Texture {
                     ($(($target:expr, $base:expr, $face_details:ident),)*) => {
                         $(
                             {
-                                let mut level_details = vec![];
+                                let mut level_details = Vec::new();
 
                                 for (index, level) in $base.levels.into_iter().enumerate() {
                                     set_unpack(gl, level.base.unpack.as_ref());
@@ -466,7 +466,7 @@ impl Texture {
                 });
             }
             TextureType::Texture3D(tex) => {
-                let mut level_details = vec![];
+                let mut level_details = Vec::new();
 
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());
@@ -512,7 +512,7 @@ impl Texture {
                 });
             }
             TextureType::Texture2DArray(tex) => {
-                let mut level_details = vec![];
+                let mut level_details = Vec::new();
 
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());

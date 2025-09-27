@@ -3,9 +3,9 @@
 use chrono::Utc;
 use declarative_gl::{ LocalArray, BoxedError };
 use eframe::{egui, egui_glow, glow::{self, HasContext}};
-use egui::Frame;
+use egui::{Frame, Modifiers};
 use parking_lot::Mutex;
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 #[derive(Debug, Clone)]
 pub struct Viewport {
@@ -15,12 +15,14 @@ pub struct Viewport {
     pub height: u32,
 }
 
-pub struct PaintContext {
+pub struct PaintContext<'a> {
     pub viewport: Viewport, 
-    pub response: egui::Response,
-    pub mouse_pos: LocalArray,
-    pub frame_number: LocalArray,
-    pub time: LocalArray,
+    pub mouse_pos: &'a LocalArray,
+    pub frame_number: &'a LocalArray,
+    pub time: &'a LocalArray,
+    pub keys_down: &'a [bool; 256],
+    pub keys_toggle: &'a [bool; 256],
+    pub keys_changed: bool,
 }
 
 pub trait Example {
@@ -35,6 +37,11 @@ struct App {
     mouse_pos: Arc<Mutex<LocalArray>>,
     frame_number: Arc<Mutex<LocalArray>>,
     start_time: Arc<Mutex<i64>>,
+    last_keys_down: HashSet<egui::Key>,
+    last_modifiers: Modifiers,
+    keys_down: Arc<Mutex<[bool; 256]>>,
+    keys_toggle: Arc<Mutex<[bool; 256]>>,
+    keys_changed: Arc<Mutex<bool>>,
 }
 
 impl App {
@@ -59,15 +66,88 @@ impl App {
         Ok(Self {
             example: Arc::new(Mutex::new(example)),
             mouse_previously_down: Arc::new(Mutex::new(false)),
-            mouse_pos: Arc::new(Mutex::new(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]))),
-            frame_number: Arc::new(Mutex::new(LocalArray::Int32(vec![0]))),
+            mouse_pos: Arc::new(Mutex::new(LocalArray::Float32(Vec::from([0.0, 0.0, 0.0, 0.0])))),
+            frame_number: Arc::new(Mutex::new(LocalArray::Int32(Vec::from([0])))),
             start_time: Arc::new(Mutex::new(Utc::now().timestamp_millis())),
+            last_keys_down: Default::default(),
+            last_modifiers: Default::default(),
+            keys_down: Arc::new(Mutex::new([false; 256])),
+            keys_toggle: Arc::new(Mutex::new([false; 256])),
+            keys_changed: Arc::new(Mutex::new(false)),
         })
     }
 }
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // update the keyboard state on the app
+        ctx.input(|input| {
+            // check the keys down
+            let keys_changed = input.keys_down != self.last_keys_down;
+            let modifiers_changed = !input.modifiers.matches_exact(self.last_modifiers);
+            let key_or_modifier_changed = keys_changed || modifiers_changed;
+
+            if key_or_modifier_changed {
+                let mut keys_added = Vec::new();
+                let mut keys_removed = Vec::new();
+
+                if keys_changed {
+                    // added
+                    for key in input.keys_down.difference(&self.last_keys_down) {
+                        if let Some(code) = key_code(*key) {
+                            keys_added.push(code as usize);
+                        }
+                    }
+
+                    // removed
+                    for key in self.last_keys_down.difference(&input.keys_down) {
+                        if let Some(code) = key_code(*key) {
+                            keys_removed.push(code as usize);
+                        }
+                    }
+
+                    self.last_keys_down = input.keys_down.clone();
+                }
+
+                // check the modifiers
+                if modifiers_changed {
+                    match (input.modifiers.alt, self.last_modifiers.alt) {
+                        (true, false) => keys_added.push(18),
+                        (false, true) => keys_removed.push(18),
+                        _ => {}
+                    }
+
+                    match (input.modifiers.command, self.last_modifiers.command) {
+                        (true, false) => keys_added.push(17),
+                        (false, true) => keys_removed.push(17),
+                        _ => {}
+                    }
+
+                    match (input.modifiers.shift, self.last_modifiers.shift) {
+                        (true, false) => keys_added.push(16),
+                        (false, true) => keys_removed.push(16),
+                        _ => {}
+                    }
+
+                    self.last_modifiers = input.modifiers;
+                }
+
+                let mut keys_down = self.keys_down.lock();
+                let mut keys_toggle = self.keys_toggle.lock();
+
+                for code in keys_added {
+                    keys_down[code] = true;
+                    keys_toggle[code] = !keys_toggle[code];
+                }
+
+                for code in keys_removed {
+                    keys_down[code as usize] = false;
+                }
+            }
+
+            *self.keys_changed.lock() = key_or_modifier_changed;
+        });
+
         egui::CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
             let (rect, response) =
                 ui.allocate_exact_size(ui.available_size(), egui::Sense::drag());
@@ -78,6 +158,9 @@ impl eframe::App for App {
             let mouse_previously_down = self.mouse_previously_down.clone();
             let frame_number = self.frame_number.clone();
             let start_time = self.start_time.clone();
+            let keys_down = self.keys_down.clone();
+            let keys_toggle = self.keys_toggle.clone();
+            let keys_changed = self.keys_changed.clone();
 
             // using callbacks is not something we can do really since in wasm the gl structures are not Send!
             let callback = egui::PaintCallback {
@@ -105,6 +188,9 @@ impl eframe::App for App {
                     let mut mouse_previously_down = mouse_previously_down.lock();
                     let mut mouse_pos = mouse_pos.lock();
                     let mut frame_number = frame_number.lock();
+                    let keys_down = keys_down.lock();
+                    let keys_toggle = keys_toggle.lock();
+                    let keys_changed = keys_changed.lock();
 
                     if response.is_pointer_button_down_on() {
                         let cursor_pos = response.interact_pointer_pos().unwrap_or_default() * info.pixels_per_point;
@@ -124,10 +210,20 @@ impl eframe::App for App {
                         *mouse_previously_down = false;
                     }
 
-                    let time = LocalArray::Float32(vec![(Utc::now().timestamp_millis() - *start_time.lock()) as f32 / 1000.0]);
+                    let time = LocalArray::Float32(Vec::from([(Utc::now().timestamp_millis() - *start_time.lock()) as f32 / 1000.0]));
+
+                    let ctx = PaintContext {
+                        viewport, 
+                        mouse_pos: &mouse_pos, 
+                        frame_number: &frame_number, 
+                        time: &time, 
+                        keys_down: &keys_down,
+                        keys_toggle: &keys_toggle,
+                        keys_changed: *keys_changed,
+                    };
 
                     let mut example = example.lock();
-                    example.paint(&gl, PaintContext { viewport, response: response.clone(), mouse_pos: mouse_pos.clone(), frame_number: frame_number.clone(), time, }).unwrap();
+                    example.paint(&gl, ctx).unwrap();
 
                     frame_number.as_mut_int32().map(|frame_number| frame_number[0] += 1);
                 })),
@@ -146,6 +242,131 @@ impl eframe::App for App {
 
         self.example.lock().delete(gl);
     }
+}
+
+/**
+* Code on par with web keycode 'which' for keyboard characters
+* Modifiers are excluded, keys requiring modifiers output the same keycode without the modifier
+* Notes:
+*  - some keys are excluded as egui does not output keys for pause/caps lock/windows keys/select/num lock/scroll lock
+*  - numpad and numeric keys are the same (uses the code for numerics)
+*  - function keys only go from 1-12
+*/
+fn key_code(key: egui::Key) -> Option<u8> {
+    Some(match key {
+        egui::Key::Backspace => 8,
+        egui::Key::Tab => 9,
+        egui::Key::Enter => 13,
+        egui::Key::Escape => 27,
+        egui::Key::Space => 32,
+        egui::Key::PageUp => 33,
+        egui::Key::PageDown => 34,
+        egui::Key::End => 35,
+        egui::Key::Home => 36,
+        egui::Key::ArrowLeft => 37,
+        egui::Key::ArrowUp => 38,
+        egui::Key::ArrowRight => 39,
+        egui::Key::ArrowDown => 40,
+        egui::Key::Insert => 45,
+        egui::Key::Delete => 46,
+        egui::Key::Num0 => 48,
+        egui::Key::Num1 => 49,
+        egui::Key::Num2 => 50,
+        egui::Key::Num3 => 51,
+        egui::Key::Num4 => 52,
+        egui::Key::Num5 => 53,
+        egui::Key::Num6 => 54,
+        egui::Key::Num7 => 55,
+        egui::Key::Num8 => 56,
+        egui::Key::Num9 => 57,
+        egui::Key::Semicolon => 59,
+        egui::Key::Equals => 61,
+        egui::Key::A => 65,
+        egui::Key::B => 66,
+        egui::Key::C => 67,
+        egui::Key::D => 68,
+        egui::Key::E => 69,
+        egui::Key::F => 70,
+        egui::Key::G => 71,
+        egui::Key::H => 72,
+        egui::Key::I => 73,
+        egui::Key::J => 74,
+        egui::Key::K => 75,
+        egui::Key::L => 76,
+        egui::Key::M => 77,
+        egui::Key::N => 78,
+        egui::Key::O => 79,
+        egui::Key::P => 80,
+        egui::Key::Q => 81,
+        egui::Key::R => 82,
+        egui::Key::S => 83,
+        egui::Key::T => 84,
+        egui::Key::U => 85,
+        egui::Key::V => 86,
+        egui::Key::W => 87,
+        egui::Key::X => 88,
+        egui::Key::Y => 89,
+        egui::Key::Z => 90,
+        egui::Key::Plus => 107,
+        egui::Key::F1 => 112,
+        egui::Key::F2 => 113,
+        egui::Key::F3 => 114,
+        egui::Key::F4 => 115,
+        egui::Key::F5 => 116,
+        egui::Key::F6 => 117,
+        egui::Key::F7 => 118,
+        egui::Key::F8 => 119,
+        egui::Key::F9 => 120,
+        egui::Key::F10 => 121,
+        egui::Key::F11 => 122,
+        egui::Key::F12 => 123,
+        egui::Key::Comma => 188,
+        egui::Key::Minus => 189,
+        egui::Key::Period => 190,
+        egui::Key::Slash => 191,
+        egui::Key::Backtick => 192,
+        egui::Key::OpenBracket => 219,
+        egui::Key::Backslash => 220,
+        egui::Key::CloseBracket => 221,
+        egui::Key::Quote => 222,
+
+        // these keys require modifiers so just return the key they reside under
+        egui::Key::Questionmark => 191,
+        egui::Key::Colon => 59,
+        egui::Key::Pipe => 220,
+        egui::Key::Exclamationmark => 49,
+        egui::Key::OpenCurlyBracket => 219,
+        egui::Key::CloseCurlyBracket => 221,
+        egui::Key::Copy => 67,
+        egui::Key::Cut => 88,
+        egui::Key::Paste => 86,
+        egui::Key::BrowserBack |
+        egui::Key::F13 |
+        egui::Key::F14 |
+        egui::Key::F15 |
+        egui::Key::F16 |
+        egui::Key::F17 |
+        egui::Key::F18 |
+        egui::Key::F19 |
+        egui::Key::F20 |
+        egui::Key::F21 |
+        egui::Key::F22 |
+        egui::Key::F23 |
+        egui::Key::F24 |
+        egui::Key::F25 |
+        egui::Key::F26 |
+        egui::Key::F27 |
+        egui::Key::F28 |
+        egui::Key::F29 |
+        egui::Key::F30 |
+        egui::Key::F31 |
+        egui::Key::F32 |
+        egui::Key::F33 |
+        egui::Key::F34 |
+        egui::Key::F35 => {
+            return None;
+        }
+    })
 }
 
 #[cfg(not(target_arch = "wasm32"))]

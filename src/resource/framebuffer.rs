@@ -90,6 +90,8 @@ pub enum DepthStencilAttachments<'a> {
 pub struct CreateFramebuffer<'a> {
     pub color_attachments: Vec<ColorAttachment<'a>>,
     pub depth_stencil_attachments: Option<DepthStencilAttachments<'a>>,
+
+    // size and samples relate to renderbuffer attachments only
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub samples: Option<u32>,

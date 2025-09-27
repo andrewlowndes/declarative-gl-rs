@@ -2,713 +2,468 @@ use declarative_gl::*;
 use std::collections::HashMap;
 use usvg::tiny_skia_path::{PathSegment, Point};
 
-fn main() -> Result<(), BoxedError> {
-    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
+#[inline]
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    (b * t) + (a * (1.0 - t))
+}
 
-    let window_width = dynamic(0);
-    let window_height = dynamic(0);
+#[inline]
+fn lerp2(a: (f32, f32), b: (f32, f32), t: f32) -> (f32, f32) {
+    (lerp(a.0, b.0, t), lerp(a.1, b.1, t))
+}
 
-    let i_resolution_update = i_resolution.clone();
-    let window_width_update = window_width.clone();
-    let window_height_update = window_height.clone();
+#[inline]
+fn quadratic_curve(curve: &[f32], t: f32) -> (f32, f32) {
+    lerp2(
+        lerp2((curve[0], curve[1]), (curve[2], curve[3]), t),
+        lerp2((curve[2], curve[3]), (curve[4], curve[5]), t),
+        t,
+    )
+}
 
-    example(
-        move |gl| {
-            let gl = gl.as_ref();
+#[inline]
+fn cubic_curve(curve: &[f32], t: f32) -> (f32, f32) {
+    lerp2(
+        quadratic_curve(&curve[0..6], t),
+        quadratic_curve(&curve[2..8], t),
+        t,
+    )
+}
 
-            let mut resources = Resources::new();
+struct PathResource {
+    lines_buffer: Buffer,
+    num_lines: u32,
+    bindings: Bindings,
+    fill: LocalArray,
+    aabb_right: LocalArray,
+    winding: LocalArray,
+}
 
-            let framebuffer = resources.new_framebuffer(
-                gl,
-                CreateFramebuffer {
-                    color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
-                        internal_format: RenderbufferColorInternalFormat::Rgba8,
-                    })],
-                    depth_stencil_attachments: Some(DepthStencilAttachments::Combined(
-                        DepthStencilAttachmentsCombined {
-                            attachment: DepthStencilAttachment::Renderbuffer(
-                                RenderbufferDepthStencil {
-                                    internal_format:
-                                        RenderbufferDepthStencilInternalFormat::Depth24Stencil8,
-                                },
-                            ),
-                        },
-                    )),
-                    width: Some(Box::new(window_width.clone())),
-                    height: Some(Box::new(window_height.clone())),
-                    ..Default::default()
-                },
-            )?;
+impl PathResource {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.lines_buffer.delete(gl);
+        self.bindings.delete(gl);
+    }
+}
 
-            let fill_shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
+struct Resources {
+    framebuffer: Framebuffer,
+    shader: Shader,
+    paths: Vec<PathResource>,
+}
 
-                        const vec2 vertices[3] = vec2[3](
-                            vec2(-1.0, -1.0),
-                            vec2(3.0, -1.0),
-                            vec2(-1.0, 3.0)
-                        );
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.framebuffer.delete(gl);
+        self.shader.delete(gl);
 
-                        void main() {
-                            gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                        }
-                        "#
-                        .to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                        precision highp float;
+        for path in &mut self.paths {
+            path.delete(gl);
+        }
+    }
+}
 
-                        uniform vec3 color;
-                        
-                        out vec4 fragColor;
+#[derive(Default)]
+struct Demo {
+    resources: Option<Resources>,
+}
 
-                        void main() {
-                            fragColor = vec4(color, 1.0);
-                        }
-                        "#
-                        .to_string(),
-                    },
-                    ..Default::default()
-                },
-            )?;
+impl Demo {
+    fn create_path_resource(
+        gl: &glow::Context,
+        shader: &Shader,
+        path: &usvg::Path,
+    ) -> Result<Option<PathResource>, BoxedError> {
+        // skip drawing if not visible
+        if !path.is_visible() {
+            return Ok(None);
+        }
 
-            let line_shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
+        // just handle fill for now
+        let Some(fill) = path.fill() else {
+            return Ok(None);
+        };
 
-                        uniform vec2 iResolution;
-                        in vec4 line;
+        // only support solid fill color for now
+        let usvg::Paint::Color(fill_color) = fill.paint() else {
+            return Ok(None);
+        };
 
-                        vec2 linearToScreen(in vec2 pos) {
-                            return (pos * 2.0) - 1.0;
-                        }
+        // formulate lines from the segments
+        let mut first_point: Option<Point> = None;
+        let mut last_point: Option<Point> = None;
 
-                        void main() {
-                            vec2 pos;
+        let mut lines = Vec::new();
 
-                            switch (gl_VertexID) {
-                                case 0:
-                                    pos = line.xy / iResolution;
-                                    pos.x = 1.0;
-                                    break;
-                                case 1:
-                                    pos = line.xy / iResolution;
-                                    break;
-                                case 2:
-                                    pos = line.zw / iResolution;
-                                    pos.x = 1.0;
-                                    break;
-                                case 3:
-                                    pos = line.zw / iResolution;
-                                    break;
-                            }
+        for segment in path.data().segments() {
+            match segment {
+                PathSegment::MoveTo(point) => {
+                    if first_point.is_none() {
+                        first_point = Some(point.clone());
+                    }
 
-                            gl_Position = vec4(linearToScreen(pos), 0.0, 1.0);
-                            gl_Position.y = -gl_Position.y;
-                        }
-                        "#
-                        .to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                        precision highp float;
-                        
-                        out vec4 fragColor;
+                    last_point = Some(point);
+                }
+                PathSegment::LineTo(point) => {
+                    let Some(from_point) = last_point.as_mut() else {
+                        break;
+                    };
 
-                        void main() {
-                            fragColor = vec4(1.0, 0.0, 0.0, 1.0);
-                        }
-                        "#
-                        .to_string(),
-                    },
-                    ..Default::default()
-                },
-            )?;
+                    lines.push([from_point.x, from_point.y, point.x, point.y]);
+                    last_point = Some(point);
+                }
+                PathSegment::QuadTo(point, point1) => {
+                    let Some(from_point) = last_point.as_mut() else {
+                        break;
+                    };
 
-            let quadratic_shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
+                    let curve = [
+                        from_point.x,
+                        from_point.y,
+                        point.x,
+                        point.y,
+                        point1.x,
+                        point1.y,
+                    ];
 
-                        // the curve is passed through as a uniform
-                        uniform vec2 curve[3];
-                        uniform vec2 iResolution;
-                        uniform int numPoints;
+                    // TOOD: project into screen space coords, approximate the curve length
+                    //let num_points = 10;
+                    // use the height of the curve for now to determine the number of splits to form lines
+                    let curve_height = from_point.y.max(point.y).max(point1.y)
+                        - from_point.y.min(point.y).min(point1.y);
+                    let num_points = ((curve_height).ceil() as u32).max(2);
 
-                        vec2 linearToScreen(in vec2 pos) {
-                            return (pos * 2.0) - 1.0;
-                        }
+                    // need to be inclusive in the points so
+                    let increment = 1.0 / num_points as f32;
 
-                        vec2 quadratic_bezier(vec2 a, vec2 b, vec2 c, float t) {
-                            return mix(mix(a, b, t), mix(b, c, t), t);
-                        }
+                    let mut t = increment;
+                    let mut curve_last_point = (curve[0], curve[1]);
+                    for _ in 0..num_points {
+                        let next_curve_point = quadratic_curve(&curve, t);
+                        lines.push([
+                            curve_last_point.0,
+                            curve_last_point.1,
+                            next_curve_point.0,
+                            next_curve_point.1,
+                        ]);
+                        curve_last_point = next_curve_point;
+                        t += increment;
+                    }
 
-                        void main() {            
-                            // if odd just lookup the curve position and use it directly
-                            vec2 pos;
-                            
-                            if (gl_VertexID % 2 == 1) {
-                                pos = quadratic_bezier(curve[0], curve[1], curve[2], (float(gl_VertexID - 1) / 2.0) / float(numPoints - 1));
-                            } else {
-                                pos = quadratic_bezier(curve[0], curve[1], curve[2], (float(gl_VertexID) / 2.0) / float(numPoints - 1));
-                                
-                                // TODO: pass in aabb for the current shape so we can trim the right side as we don't need to render outside the shape
-                                pos.x = 1.0;
-                            }
+                    last_point = Some(point1);
+                }
+                PathSegment::CubicTo(point, point1, point2) => {
+                    let Some(from_point) = last_point.as_mut() else {
+                        break;
+                    };
 
-                            gl_Position = vec4(linearToScreen((pos / iResolution)), 0.0, 1.0);
-                            gl_Position.y = -gl_Position.y;
-                        }
-                        "#.to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                        precision highp float;
-                        
-                        out vec4 fragColor;
+                    let curve = [
+                        from_point.x,
+                        from_point.y,
+                        point.x,
+                        point.y,
+                        point1.x,
+                        point1.y,
+                        point2.x,
+                        point2.y,
+                    ];
 
-                        void main() {
-                            fragColor = vec4(1.0, 0.0, 0.0, 1.0);
-                        }
-                        "#
-                        .to_string(),
-                    },
-                    ..Default::default()
-                },
-            )?;
+                    // TOOD: project into screen space coords, approximate the curve length
+                    //let num_points = 10;
+                    // use the height of the curve for now to determine the number of splits to form lines
+                    let curve_height = from_point.y.max(point.y).max(point1.y).max(point2.y)
+                        - from_point.y.min(point.y).min(point1.y).min(point2.y);
 
-            let cubic_shader = resources.new_shader(
-                gl,
-                CreateShader {
-                    vertex_shader: ShaderStage {
-                        source: r#"
+                    let num_points = ((curve_height).ceil() as u32).max(2);
 
-                        // the curve is passed through as a uniform
-                        uniform vec2 curve[4];
-                        uniform vec2 iResolution;
-                        uniform int numPoints;
+                    // need to be inclusive in the points so
+                    let increment = 1.0 / num_points as f32;
 
-                        vec2 linearToScreen(in vec2 pos) {
-                            return (pos * 2.0) - 1.0;
-                        }
+                    let mut t = increment;
+                    let mut curve_last_point = (curve[0], curve[1]);
+                    for _ in 0..num_points {
+                        let next_curve_point = cubic_curve(&curve, t);
+                        lines.push([
+                            curve_last_point.0,
+                            curve_last_point.1,
+                            next_curve_point.0,
+                            next_curve_point.1,
+                        ]);
+                        curve_last_point = next_curve_point;
+                        t += increment;
+                    }
 
-                        vec2 quadratic_bezier(vec2 a, vec2 b, vec2 c, float t) {
-                            return mix(mix(a, b, t), mix(b, c, t), t);
-                        }
+                    last_point = Some(point2);
+                }
+                PathSegment::Close => {
+                    let Some(from_point) = last_point.as_mut() else {
+                        break;
+                    };
 
-                        vec2 cubic_bezier(vec2 a, vec2 b, vec2 c, vec2 d, float t) {
-                            return mix(quadratic_bezier(a, b, c, t), quadratic_bezier(b, c, d, t), t);
-                        }
+                    let Some(to_point) = first_point.as_mut() else {
+                        break;
+                    };
 
-                        void main() {            
-                            // if odd just lookup the curve position and use it directly
-                            vec2 pos;
-                            
-                            if (gl_VertexID % 2 == 1) {
-                                pos = cubic_bezier(curve[0], curve[1], curve[2], curve[3], (float(gl_VertexID - 1) / 2.0) / float(numPoints - 1));
-                            } else {
-                                pos = cubic_bezier(curve[0], curve[1], curve[2], curve[3], (float(gl_VertexID) / 2.0) / float(numPoints - 1));
-                                
-                                // TODO: pass in aabb for the current shape so we can trim the right side as we don't need to render outside the shape
-                                pos.x = 1.0;
-                            }
+                    lines.push([from_point.x, from_point.y, to_point.x, to_point.y]);
+                }
+            }
+        }
 
-                            gl_Position = vec4(linearToScreen((pos / iResolution)), 0.0, 1.0);
-                            gl_Position.y = -gl_Position.y;
-                        }
-                        "#.to_string(),
-                    },
-                    fragment_shader: ShaderStage {
-                        source: r#"
-                        precision highp float;
-                        
-                        out vec4 fragColor;
+        let num_lines = lines.len() as u32;
 
-                        void main() {
-                            fragColor = vec4(1.0, 0.0, 0.0, 1.0);
-                        }
-                        "#
-                        .to_string(),
-                    },
-                    ..Default::default()
-                },
-            )?;
+        let line_aabb = path.abs_bounding_box();
 
-            let mut commands = vec![];
+        let aabb_left = line_aabb.left();
+        let aabb_right = line_aabb.right();
 
-            // to fill the shape we create triangle mesh for each line and curve to the edge of the shape
-            // and use the stencil buffer to accumulate the winding value for each fragment
-            // this will be limited to 128 layers tho I doubt this is applicable to any vectors in practice
-            // using the stencil buffer means all of the shapes can be drawn at the same time (to the depth buffer)
-            commands.push(Command::Clear(Clear::new(CreateClear {
-                framebuffer: Some(Box::new(framebuffer.clone())),
-                color_attachments: Some(vec![ClearColor {
-                    draw_buffer: 0,
-                    color: Some(Box::new(vec![0.0, 0.0, 0.0, 1.0])),
-                }]),
-                clear_depth_stencil: Some(Box::new((0.0, 128))),
+        // we need to know the winding of the shape atm since we write the whole shape directly to the framebuffer in one draw call during blending
+        // so find an 'outer' vertical line (non-zero height) and then check the orientation (is it going up or down)
+        let Some(outside_line) = lines
+            .iter()
+            .find(|line| line[0] == aabb_left || line[2] == aabb_left && line[1] != line[3])
+        else {
+            Err("Unable to determine SVG shape winding")?
+        };
+
+        let winding = if outside_line[3] > outside_line[1] {
+            1
+        } else {
+            -1
+        };
+
+        let lines_buffer = Buffer::new(
+            gl,
+            CreateBuffer {
+                source: BufferSource::LocalArray(&LocalArray::Float32(
+                    lines.into_iter().flatten().collect::<Vec<_>>(),
+                )),
+                usage: BufferUsage::StaticDraw,
                 ..Default::default()
-            })));
+            },
+        )?;
 
-            let svg_str = include_str!("./example.svg");
-            let svg = usvg::Tree::from_str(svg_str, &usvg::Options::default())?;
-
-            let mut draw_path = |path: &usvg::Path| -> Result<(), BoxedError> {
-                // skip drawing if not visible
-                if !path.is_visible() {
-                    return Ok(());
-                }
-
-                // just handle fill for now
-                let Some(fill) = path.fill() else {
-                    return Ok(());
-                };
-
-                // only support solid fill color for now
-                let usvg::Paint::Color(fill_color) = fill.paint() else {
-                    return Ok(());
-                };
-
-                // formulate lines and quadratics from the segments
-                let mut lines = vec![];
-                let mut quadratic_curves = vec![];
-                let mut cubic_curves = vec![];
-
-                let mut first_point: Option<Point> = None;
-                let mut last_point: Option<Point> = None;
-
-                for segment in path.data().segments() {
-                    match segment {
-                        PathSegment::MoveTo(point) => {
-                            if first_point.is_none() {
-                                first_point = Some(point.clone());
-                            }
-
-                            last_point = Some(point);
-                        }
-                        PathSegment::LineTo(point) => {
-                            let Some(from_point) = last_point.as_mut() else {
-                                break;
-                            };
-
-                            lines.push([from_point.x, from_point.y, point.x, point.y]);
-                            last_point = Some(point);
-                        }
-                        PathSegment::QuadTo(point, point1) => {
-                            let Some(from_point) = last_point.as_mut() else {
-                                break;
-                            };
-
-                            quadratic_curves.push([
-                                from_point.x,
-                                from_point.y,
-                                point.x,
-                                point.y,
-                                point1.x,
-                                point1.y,
-                            ]);
-                            last_point = Some(point1);
-                        }
-                        PathSegment::CubicTo(point, point1, point2) => {
-                            let Some(from_point) = last_point.as_mut() else {
-                                break;
-                            };
-
-                            cubic_curves.push([
-                                from_point.x,
-                                from_point.y,
-                                point.x,
-                                point.y,
-                                point1.x,
-                                point1.y,
-                                point2.x,
-                                point2.y,
-                            ]);
-                            last_point = Some(point2);
-                        }
-                        PathSegment::Close => {
-                            let Some(from_point) = last_point.as_mut() else {
-                                break;
-                            };
-
-                            let Some(to_point) = first_point.as_mut() else {
-                                break;
-                            };
-
-                            lines.push([from_point.x, from_point.y, to_point.x, to_point.y]);
-                        }
-                    }
-                }
-
-                let num_lines = lines.len() as u32;
-
-                let lines_array =
-                    LocalArray::Float32(lines.iter().flatten().cloned().collect::<Vec<_>>());
-
-                let lines_buffer = resources.new_buffer(
-                    gl,
-                    CreateBuffer {
-                        source: Some(Box::new(lines_array)),
-                        usage: BufferUsage::DynamicDraw,
-                        ..Default::default()
-                    },
-                )?;
-
-                commands.push(Command::Clear(Clear::new(CreateClear {
-                    framebuffer: Some(Box::new(framebuffer.clone())),
-                    clear_depth_stencil: Some(Box::new((0.0, 128))),
-                    ..Default::default()
-                })));
-
-                // draw all of the lines in one command since the number of vertices is fixed for each line
-                commands.push(Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::TriangleStrip,
-                        count: 4,
-                        program: Some(Box::new(line_shader.clone())),
-                        instance_count: Some(num_lines),
-                        uniforms: HashMap::from([(
-                            "iResolution".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(i_resolution.clone())),
-                            }),
-                        )]),
-                        attributes: HashMap::from([(
-                            "line".to_string(),
-                            AttributeBinding {
-                                buffer: Some(Box::new(lines_buffer.clone())),
-                                size: 4,
-                                data: AttributeBindingData::Float(AttributeBindingDataFloat {
-                                    datatype: AttributeBindingFloatType::Float,
-                                    ..Default::default()
-                                }),
-                                stride: 0,
-                                offset: 0,
-                                divisor: 1,
-                                enabled: true,
-                            },
-                        )]),
-                        rasterize: Some(DrawRasterize {
-                            framebuffer: Some(Box::new(framebuffer.clone())),
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: false,
-                                ..Default::default()
-                            }]),
-                            depth_test: Some(DepthTest {
-                                func: DepthFunc::Always,
-                                z_near: 0.0,
-                                z_far: 1.0,
-                                mask: true,
-                            }),
-                            stencil_test: Some(StencilTest {
-                                front: StencilFace {
-                                    func: StencilFunc::Always,
-                                    r#ref: 0,
-                                    mask: 0xFF,
-                                    fail: StencilOp::Keep,
-                                    zfail: StencilOp::Keep,
-                                    zpass: StencilOp::Increment,
-                                },
-                                back: StencilFace {
-                                    func: StencilFunc::Always,
-                                    r#ref: 0,
-                                    mask: 0xFF,
-                                    fail: StencilOp::Keep,
-                                    zfail: StencilOp::Keep,
-                                    zpass: StencilOp::Decrement,
-                                },
-                            }),
+        let bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&shader),
+                attributes: HashMap::from([(
+                    "line".to_string(),
+                    AttributeBinding {
+                        buffer: Some(&lines_buffer),
+                        size: 4,
+                        data: AttributeBindingData::Float(AttributeBindingDataFloat {
+                            datatype: AttributeBindingFloatType::Float,
                             ..Default::default()
                         }),
-                        ..Default::default()
+                        stride: 0,
+                        offset: 0,
+                        divisor: 1,
+                        enabled: true,
                     },
-                )?)));
+                )]),
+                ..Default::default()
+            },
+        )?;
 
-                for curve in &quadratic_curves {
-                    // guestimate the number of points just based on the height of the bounding box of the quadratic curve after transformation into screen-space (not even tight aabb)
-                    //let point_heights = [curve[1], curve[3], curve[5]];
-                    //let curve_height = point_heights.iter().max() - point_heights.iter().min();
-                    let num_points = 10;
+        let fill = LocalArray::Float32(Vec::from([
+            fill_color.red as f32 / 255.0,
+            fill_color.green as f32 / 255.0,
+            fill_color.blue as f32 / 255.0,
+            1.0,
+        ]));
 
-                    commands.push(Command::Draw(Box::new(Draw::new(
-                        gl,
-                        CreateDraw {
-                            mode: DrawMode::TriangleStrip,
-                            count: num_points * 2,
-                            program: Some(Box::new(quadratic_shader.clone())),
-                            uniforms: HashMap::from([
-                                (
-                                    "iResolution".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(i_resolution.clone())),
-                                    }),
-                                ),
-                                (
-                                    "numPoints".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(LocalArray::Int32(vec![
-                                            num_points as i32,
-                                        ]))),
-                                    }),
-                                ),
-                                (
-                                    "curve".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(LocalArray::Float32(Vec::from(
-                                            curve,
-                                        )))),
-                                    }),
-                                ),
-                            ]),
-                            rasterize: Some(DrawRasterize {
-                                framebuffer: Some(Box::new(framebuffer.clone())),
-                                viewport: Viewport {
-                                    x: Some(Box::new(0)),
-                                    y: Some(Box::new(0)),
-                                    width: Some(Box::new(window_width.clone())),
-                                    height: Some(Box::new(window_height.clone())),
-                                },
-                                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                    //draw: false,
-                                    ..Default::default()
-                                }]),
-                                depth_test: Some(DepthTest {
-                                    func: DepthFunc::Always,
-                                    z_near: 0.0,
-                                    z_far: 1.0,
-                                    mask: true,
-                                }),
-                                stencil_test: Some(StencilTest {
-                                    front: StencilFace {
-                                        func: StencilFunc::Always,
-                                        r#ref: 0,
-                                        mask: 0xFF,
-                                        fail: StencilOp::Keep,
-                                        zfail: StencilOp::Keep,
-                                        zpass: StencilOp::Increment,
-                                    },
-                                    back: StencilFace {
-                                        func: StencilFunc::Always,
-                                        r#ref: 0,
-                                        mask: 0xFF,
-                                        fail: StencilOp::Keep,
-                                        zfail: StencilOp::Keep,
-                                        zpass: StencilOp::Decrement,
-                                    },
-                                }),
-                                ..Default::default()
-                            }),
-                            ..Default::default()
-                        },
-                    )?)));
+        Ok(Some(PathResource {
+            lines_buffer,
+            num_lines,
+            fill,
+            bindings,
+            aabb_right: LocalArray::Float32(Vec::from([aabb_right])),
+            winding: LocalArray::Int32(Vec::from([winding])),
+        }))
+    }
+
+    fn create_group_resources(
+        gl: &glow::Context,
+        shader: &Shader,
+        group: &usvg::Group,
+    ) -> Result<Vec<PathResource>, BoxedError> {
+        let mut path_resources = Vec::new();
+
+        for child_node in group.children() {
+            match child_node {
+                usvg::Node::Group(group) => {
+                    // need a recursive structure (requires a struct with access to the props)
+                    let mut new_path_resources = Self::create_group_resources(gl, shader, group)?;
+                    path_resources.append(&mut new_path_resources);
                 }
-
-                for curve in &cubic_curves {
-                    // TODO: guess the number of points by estimating the curve length in screen space
-                    let num_points = 10;
-
-                    commands.push(Command::Draw(Box::new(Draw::new(
-                        gl,
-                        CreateDraw {
-                            mode: DrawMode::TriangleStrip,
-                            count: num_points * 2,
-                            program: Some(Box::new(cubic_shader.clone())),
-                            uniforms: HashMap::from([
-                                (
-                                    "iResolution".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(i_resolution.clone())),
-                                    }),
-                                ),
-                                (
-                                    "numPoints".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(LocalArray::Int32(vec![
-                                            num_points as i32,
-                                        ]))),
-                                    }),
-                                ),
-                                (
-                                    "curve".to_string(),
-                                    UniformBinding::LocalArray(UniformLocalArray {
-                                        value: Some(Box::new(LocalArray::Float32(Vec::from(
-                                            curve,
-                                        )))),
-                                    }),
-                                ),
-                            ]),
-                            rasterize: Some(DrawRasterize {
-                                framebuffer: Some(Box::new(framebuffer.clone())),
-                                viewport: Viewport {
-                                    x: Some(Box::new(0)),
-                                    y: Some(Box::new(0)),
-                                    width: Some(Box::new(window_width.clone())),
-                                    height: Some(Box::new(window_height.clone())),
-                                },
-                                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                    draw: false,
-                                    ..Default::default()
-                                }]),
-                                depth_test: Some(DepthTest {
-                                    func: DepthFunc::Always,
-                                    z_near: 0.0,
-                                    z_far: 1.0,
-                                    mask: true,
-                                }),
-                                stencil_test: Some(StencilTest {
-                                    front: StencilFace {
-                                        func: StencilFunc::Always,
-                                        r#ref: 0,
-                                        mask: 0xFF,
-                                        fail: StencilOp::Keep,
-                                        zfail: StencilOp::Keep,
-                                        zpass: StencilOp::Increment,
-                                    },
-                                    back: StencilFace {
-                                        func: StencilFunc::Always,
-                                        r#ref: 0,
-                                        mask: 0xFF,
-                                        fail: StencilOp::Keep,
-                                        zfail: StencilOp::Keep,
-                                        zpass: StencilOp::Decrement,
-                                    },
-                                }),
-                                ..Default::default()
-                            }),
-                            ..Default::default()
-                        },
-                    )?)));
-                }
-
-                // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
-                commands.push(Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(fill_shader.clone())),
-                        uniforms: HashMap::from([(
-                            "color".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: Some(Box::new(LocalArray::Float32(vec![
-                                    fill_color.red as f32 / 255.0,
-                                    fill_color.green as f32 / 255.0,
-                                    fill_color.blue as f32 / 255.0,
-                                ]))),
-                            }),
-                        )]),
-                        rasterize: Some(DrawRasterize {
-                            framebuffer: Some(Box::new(framebuffer.clone())),
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            stencil_test: Some(StencilTest {
-                                front: StencilFace {
-                                    r#ref: 128,
-                                    func: StencilFunc::Notequal,
-                                    mask: 0xFF,
-                                    fail: StencilOp::Zero,
-                                    zfail: StencilOp::Keep,
-                                    zpass: StencilOp::Keep,
-                                },
-                                back: StencilFace {
-                                    r#ref: 128,
-                                    func: StencilFunc::Notequal,
-                                    mask: 0xFF,
-                                    fail: StencilOp::Zero,
-                                    zfail: StencilOp::Keep,
-                                    zpass: StencilOp::Keep,
-                                },
-                            }),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    },
-                )?)));
-
-                Ok(())
-            };
-
-            // recursive closure so create a struct so it can call itself
-            let mut draw_group = |group: &usvg::Group| -> Result<(), BoxedError> {
-                for child_node in group.children() {
-                    match child_node {
-                        usvg::Node::Group(_) => {
-                            // need a recursive structure (requires a struct with access to the props)
-                            //(draw_group)(group)?;
-                            todo!()
-                        }
-                        usvg::Node::Path(path) => {
-                            (draw_path)(path)?;
-                        }
-                        usvg::Node::Image(_) => todo!(),
-                        usvg::Node::Text(_) => todo!(),
+                usvg::Node::Path(path) => {
+                    if let Some(path_resource) = Self::create_path_resource(gl, shader, path)? {
+                        path_resources.push(path_resource);
                     }
                 }
+                usvg::Node::Image(_) => todo!(),
+                usvg::Node::Text(_) => todo!(),
+            }
+        }
 
-                Ok(())
-            };
+        Ok(path_resources)
+    }
+}
 
-            (draw_group)(svg.root())?;
+impl shared::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let framebuffer = Framebuffer::new(gl, CreateFramebuffer::default())?;
 
-            // since we are using a frambuffer for demo purposes we can blit it straight to the default framebuffer
-            commands.push(Command::Copy(Copy::BlitFramebuffer(BlitFramebuffer::new(
-                CreateBlitFramebuffer {
-                    read_framebuffer: Some(Box::new(framebuffer.clone())),
-                    read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-                    draw_buffers: vec![DrawBuffer::Back],
-                    src_x0: Some(Box::new(0)),
-                    src_y0: Some(Box::new(0)),
-                    src_x1: Some(Box::new(window_width.clone())),
-                    src_y1: Some(Box::new(window_height.clone())),
-                    dst_x0: Some(Box::new(0)),
-                    dst_y0: Some(Box::new(0)),
-                    dst_x1: Some(Box::new(window_width.clone())),
-                    dst_y1: Some(Box::new(window_height.clone())),
-                    color: true,
-                    depth: false,
-                    stencil: false,
-                    filter: BlitFramebufferFilter::Nearest,
-                    ..Default::default()
+        let shader = Shader::new(
+            gl,
+            CreateShader {
+                vertex_shader: ShaderStage {
+                    source: include_str!("line.vert").to_string(),
                 },
-            ))));
+                fragment_shader: ShaderStage {
+                    source: include_str!("line.frag").to_string(),
+                },
+                ..Default::default()
+            },
+        )?;
 
-            // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(commands);
+        let svg_str = include_str!("./example.svg");
+        let svg = usvg::Tree::from_str(svg_str, &usvg::Options::default())?;
 
-            Ok((rendering_loop, resources))
-        },
-        move |ExampleContext { window_size, .. }| {
-            *window_width_update.lock() = window_size.0;
-            *window_height_update.lock() = window_size.1;
+        // go through all of the svg paths and create resources to render them
+        // note: to support clip paths / patterns and masks we should do more than this
+        let paths = Self::create_group_resources(gl, &shader, svg.root())?;
 
-            let mut i_resolution_raw = i_resolution_update.lock();
-            let i_resolution_value = i_resolution_raw
-                .as_mut_float32()
-                .ok_or("iResolution should be a float")?;
-            i_resolution_value[0] = window_size.0 as f32;
-            i_resolution_value[1] = window_size.1 as f32;
+        self.resources = Some(Resources {
+            shader,
+            framebuffer,
+            paths,
+        });
 
-            Ok(())
-        },
-    )?;
+        Ok(())
+    }
 
-    Ok(())
+    fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_mut() else {
+            return Ok(());
+        };
+
+        resources.framebuffer.update(
+            gl,
+            CreateFramebuffer {
+                color_attachments: vec![ColorAttachment::Renderbuffer(RenderbufferColor {
+                    internal_format: RenderbufferColorInternalFormat::Rgba32f,
+                })],
+                width: Some(ctx.viewport.width),
+                height: Some(ctx.viewport.height),
+                ..Default::default()
+            },
+        )?;
+
+        // to fill the shape we create triangle mesh for each line making up the edge of the shape
+        // and use the stencil buffer to accumulate the winding value for each fragment
+        Clear {
+            framebuffer: Some(&resources.framebuffer),
+            color_attachments: Some(vec![ClearColor {
+                draw_buffer: 0,
+                color: Vec::from([0.0, 0.0, 0.0, 1.0]),
+            }]),
+            ..Default::default()
+        }
+        .run(gl)?;
+
+        // draw all of the lines in one command since the number of vertices is fixed for each line
+        // TODO: alpha blending
+        for path in &resources.paths {
+            Draw {
+                mode: DrawMode::TriangleStrip,
+                count: 4,
+                shader: Some(&resources.shader),
+                bindings: Some(&path.bindings),
+                instance_count: Some(path.num_lines),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &LocalArray::Float32(vec![
+                                ctx.viewport.width as f32,
+                                ctx.viewport.height as f32,
+                            ]),
+                        }),
+                    ),
+                    (
+                        "max_width".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &path.aabb_right,
+                        }),
+                    ),
+                    (
+                        "winding".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &path.winding,
+                        }),
+                    ),
+                    (
+                        "fill_color".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray { value: &path.fill }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    framebuffer: Some(&resources.framebuffer),
+                    viewport: Viewport {
+                        x: Some(0),
+                        y: Some(0),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        blend: Some(Blend {
+                            equation: BlendEquation::FuncAdd,
+                            func: BlendFunction {
+                                src: BlendFactor::One,
+                                dst: BlendFactor::One,
+                            },
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+            .run(gl)?;
+        }
+
+        // blit upside down since the svg coords are from the top left
+        BlitFramebuffer {
+            read_framebuffer: Some(&resources.framebuffer),
+            read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+            draw_buffers: Vec::from([DrawBuffer::Back]),
+            src_x0: Some(0),
+            src_y0: Some(ctx.viewport.height as i32),
+            src_x1: Some(ctx.viewport.width as i32),
+            src_y1: Some(0),
+            dst_x0: Some(ctx.viewport.x),
+            dst_y0: Some(ctx.viewport.y),
+            dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
+            dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+            color: true,
+            filter: BlitFramebufferFilter::Nearest,
+            ..Default::default()
+        }
+        .run(gl)?;
+
+        Ok(())
+    }
+
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    shared::init(Demo::default());
 }

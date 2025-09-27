@@ -114,7 +114,7 @@ impl shared::Example for Demo {
         Clear {
             color_attachments: Some(vec![ClearColor {
                 draw_buffer: 0,
-                color: vec![0.0, 0.0, 0.0, 0.0],
+                color: Vec::from([0.0, 0.0, 0.0, 0.0]),
             }]),
             clear_depth: Some(1.0),
             ..Default::default()
@@ -130,16 +130,16 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&LocalArray::Float32(vec![
+                        value: &LocalArray::Float32(vec![
                             ctx.viewport.width as f32,
                             ctx.viewport.height as f32,
-                        ])),
+                        ]),
                     }),
                 ),
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.mouse_pos),
+                        value: &ctx.mouse_pos,
                     }),
                 ),
             ]),

@@ -1,470 +1,353 @@
 use declarative_gl::*;
 use image::ImageReader;
-use parking_lot::Mutex;
 use std::{collections::HashMap, path::Path};
 
-fn main() -> Result<(), BoxedError> {
-    let i_resolution = dynamic(LocalArray::Float32(vec![0.0, 0.0]));
-    let i_mouse = dynamic(LocalArray::Float32(vec![0.0, 0.0, 0.0, 0.0]));
-    let window_width = dynamic(0);
-    let window_height = dynamic(0);
+struct Resources {
+    framebuffer_texture1: Texture,
+    framebuffer_texture2: Texture,
+    framebuffer_texture3: Texture,
+    framebuffer: Framebuffer,
+    scene_shader: Shader,
+    scene_shader_bindings: Bindings,
+    render_shader: Shader,
+    render_shader_bindings: Bindings,
+    texture: Texture,
+}
 
-    let i_resolution_update = i_resolution.clone();
-    let i_mouse_update = i_mouse.clone();
-    let window_width_update = window_width.clone();
-    let window_height_update = window_height.clone();
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.framebuffer_texture1.delete(gl);
+        self.framebuffer_texture2.delete(gl);
+        self.framebuffer_texture3.delete(gl);
+        self.framebuffer.delete(gl);
+        self.scene_shader.delete(gl);
+        self.scene_shader_bindings.delete(gl);
+        self.render_shader.delete(gl);
+        self.render_shader_bindings.delete(gl);
+        self.texture.delete(gl);
+    }
+}
 
-    let mouse_previously_down = Mutex::new(false);
+#[derive(Default)]
+struct Demo {
+    viewport_width: u32,
+    viewport_height: u32,
+    resources: Option<Resources>,
+}
 
-    example(
-        move |gl| {
-            let gl = gl.as_ref();
-            let mut resources = Resources::new();
+impl shared::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let framebuffer_texture1 = Texture::new(gl, CreateTexture::default())?;
 
-            let framebuffer_texture1 = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::Texture2D(Texture2D {
-                        base: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba,
-                                    datatype: TextureDataType::UnsignedByte,
-                                    width: Some(Box::new(window_width.clone())),
-                                    height: Some(Box::new(window_height.clone())),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
+        let framebuffer_texture2 = Texture::new(gl, CreateTexture::default())?;
+
+        let framebuffer_texture3 = Texture::new(gl, CreateTexture::default())?;
+
+        let framebuffer = Framebuffer::new(
+            gl,
+            CreateFramebuffer {
+                color_attachments: vec![
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&framebuffer_texture1),
+                        ..Default::default()
                     }),
-                    ..Default::default()
-                },
-            )?;
-
-            let framebuffer_texture2 = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::Texture2D(Texture2D {
-                        base: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba,
-                                    datatype: TextureDataType::UnsignedByte,
-                                    width: Some(Box::new(window_width.clone())),
-                                    height: Some(Box::new(window_height.clone())),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&framebuffer_texture2),
+                        ..Default::default()
                     }),
-                    ..Default::default()
-                },
-            )?;
-
-            let framebuffer_texture3 = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::Texture2D(Texture2D {
-                        base: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgba,
-                                    datatype: TextureDataType::UnsignedByte,
-                                    width: Some(Box::new(window_width.clone())),
-                                    height: Some(Box::new(window_height.clone())),
-                                    ..Default::default()
-                                },
-                            }],
-                        },
+                    ColorAttachment::Texture(TextureAttachment {
+                        texture: Some(&framebuffer_texture3),
+                        ..Default::default()
                     }),
-                    ..Default::default()
-                },
-            )?;
+                ],
+                ..Default::default()
+            },
+        )?;
 
-            let framebuffer = resources.new_framebuffer(
-                gl,
-                CreateFramebuffer {
-                    color_attachments: vec![
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(framebuffer_texture1.clone())),
-                            ..Default::default()
-                        }),
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(framebuffer_texture2.clone())),
-                            ..Default::default()
-                        }),
-                        ColorAttachment::Texture(TextureAttachment {
-                            texture: Some(Box::new(framebuffer_texture3.clone())),
-                            ..Default::default()
-                        }),
-                    ],
-                    width: Some(Box::new(window_width.clone())),
-                    height: Some(Box::new(window_height.clone())),
-                    ..Default::default()
-                },
-            )?;
-
-            let shader = resources.new_shader(gl, CreateShader {
+        let scene_shader = Shader::new(
+            gl,
+            CreateShader {
                 vertex_shader: ShaderStage {
-                    source: r#"
-
-                    const vec2 vertices[3] = vec2[3](
-                        vec2(-1.0, -1.0),
-                        vec2(3.0, -1.0),
-                        vec2(-1.0, 3.0)
-                    );
-
-                    void main() {
-                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                    }
-                    "#.to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: r#"
-                    precision highp float;
-
-                    uniform vec2 iResolution;
-                    uniform vec4 iMouse;
-                    uniform sampler2D iChannel0;
-
-                    layout(location = 0) out vec4 fragColor;
-                    layout(location = 1) out vec4 FragColor1;
-                    layout(location = 2) out vec4 FragColor2;
-
-                    void mainImage(out vec4 O, vec2 U);
-
-                    void main() {
-                        vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
-                        mainImage(color, gl_FragCoord.xy);
-                        fragColor = color;
-                    }
-                    
-                    // Shaderoo supports multiple render targets - here's how to use them:
-                    // up to 3 additional rendertargts are available:
-                    // use FragColor1, FragColor2 and FragColor3 to store extra rendertargets
-                    // and reference them as textures by "Buff_A:1"..."Buff_A:3" (Buff_A:0 is equal to Buff_A)
-
-                    mat2 MROT(float ang) { return mat2(cos(ang),sin(ang),-sin(ang),cos(ang)); }
-
-                    float dist(vec3 pos)
-                    {
-                        pos+=textureLod(iChannel0,pos.xy*.35,0.).xyz*.01;
-                        pos+=textureLod(iChannel0,pos.yz*.35,0.).xyz*.01;
-                        pos+=textureLod(iChannel0,pos.zx*.35,0.).xyz*.01;
-                        float R=.5;
-                        float r=.2;
-                        float d=1000.,d2;
-                        pos.yz*=MROT(1.57*.5);
-                        pos.x-=R*.5;
-                        d2=length(pos-vec3(normalize(pos.xy)*R,0))-r;
-                        d=min(d,d2);
-                        pos.x+=R;
-                        pos.yz*=MROT(1.57);
-                        d2=length(pos-vec3(normalize(pos.xy)*R,0))-r;
-                        d=min(d,d2);
-                        return d;
-                    }
-
-                    float march(inout vec3 pos, vec3 dir)
-                    {
-                        float eps=0.001;
-                        for(int i=0;i<100;i++)
-                        {
-                            float d=dist(pos);
-                            pos+=dir*d*.7;
-                            if (d<eps) return 1.0;
-                        }
-                        return 0.0;
-                    }
-
-                    vec3 grad(vec3 pos)
-                    {
-                        vec3 delta=vec3(.01,0,0);
-                        return vec3(
-                            dist(pos+delta.xyz)-dist(pos-delta.xyz),
-                            dist(pos+delta.zxy)-dist(pos-delta.zxy),
-                            dist(pos+delta.yzx)-dist(pos-delta.yzx)
-                            )/(delta.x*2.);
-                    }
-
-                    void mainImage( out vec4 fragColor, in vec2 fragCoord )
-                    {
-                        vec2 sc=(fragCoord.xy-iResolution.xy*.5)/iResolution.x;
-                        vec3 pos=vec3(0,0,2.2);
-                        vec3 dir=normalize(vec3(sc,-1));
-                        pos+=dir*.001;
-                        pos.xy=MROT(iMouse.x/iResolution.x*6.)*pos.xy;
-                        pos.yz=MROT(iMouse.y/iResolution.x*6.)*pos.yz;
-                        dir.xy=MROT(iMouse.x/iResolution.x*6.)*dir.xy;
-                        dir.yz=MROT(iMouse.y/iResolution.x*6.)*dir.yz;
-                        float hit=march(pos,dir);
-                        vec3 n=normalize(grad(pos));
-                        float ao=1.; for(float sc=1.;sc>.01;sc*=.5) ao*=.7+.3*clamp(dist(pos+n*sc)/sc,0.,1.);
-                        fragColor=vec4(ao,ao,ao,1);
-                        FragColor1=vec4(n*.5+.5,1);
-                        FragColor2=vec4(pos,1);
-                    }
-                    "#.to_string()
+                    source: include_str!("scene.frag").to_string(),
                 },
                 ..Default::default()
-            })?;
+            },
+        )?;
 
-            let shader2 = resources.new_shader(gl, CreateShader {
+        let render_shader = Shader::new(
+            gl,
+            CreateShader {
                 vertex_shader: ShaderStage {
-                    source: r#"
-
-                    const vec2 vertices[3] = vec2[3](
-                        vec2(-1.0, -1.0),
-                        vec2(3.0, -1.0),
-                        vec2(-1.0, 3.0)
-                    );
-
-                    void main() {
-                        gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
-                    }
-                    "#.to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
-                    source: r#"
-                    precision highp float;
-
-                    uniform vec2 iResolution;
-                    uniform vec4 iMouse;
-                    uniform sampler2D iChannel0;
-                    uniform sampler2D iChannel1;
-                    uniform sampler2D iChannel2;
-
-                    out vec4 fragColor;
-
-                    void mainImage(out vec4 O, vec2 U);
-
-                    void main() {
-                        vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
-                        mainImage(color, gl_FragCoord.xy);
-                        fragColor = color;
-                    }
-
-                    // Shaderoo supports multiple render targets - here's how to use them:
-                    // up to 3 additional rendertargts are available:
-                    // use FragColor1, FragColor2 and FragColor3 to store extra rendertargets
-                    // and reference them as textures by "Buff_A:1"..."Buff_A:3" (Buff_A:0 is equal to Buff_A)
-
-                    void mainImage( out vec4 fragColor, in vec2 fragCoord )
-                    {
-                        vec2 uv=fragCoord.xy/iResolution.xy;
-                        fragColor=texture(iChannel0,uv);
-                        if(uv.x>.33) fragColor=texture(iChannel1,uv);
-                        if(uv.x>.66) fragColor=texture(iChannel2,uv);
-                        fragColor.w=1.;
-                    }
-                    "#.to_string()
+                    source: include_str!("render.frag").to_string(),
                 },
                 ..Default::default()
-            })?;
+            },
+        )?;
 
-            let example_dir = Path::new(file!())
-                .parent()
-                .ok_or("Could not find example dir")?;
+        let example_dir = Path::new(file!())
+            .parent()
+            .ok_or("Could not find example dir")?;
 
-            let img = ImageReader::open(example_dir.join("rand256.png"))?
-                .decode()?
-                .flipv();
+        let mut img =
+            ImageReader::open(example_dir.join("../shared/assets/rgba_noise_medium.png"))?
+                .decode()?;
+        img.apply_orientation(image::metadata::Orientation::FlipVertical);
 
-            let texture = resources.new_texture(
-                gl,
-                CreateTexture {
-                    ty: TextureType::Texture2D(Texture2D {
-                        base: Texture2DBase {
-                            levels: vec![Texture2DLevel {
-                                base: TextureLevelBase {
-                                    internalformat: TextureInternalFormat::Rgb,
-                                    datatype: TextureDataType::UnsignedByte,
-                                    width: Some(Box::new(img.width())),
-                                    height: Some(Box::new(img.height())),
-                                    source: Some(TextureSource::TypedArray(img.into_bytes())),
-                                    unpack: Some(Unpack {
-                                        alignment: Some(UnpackAlignment::One),
-                                        ..Default::default()
-                                    }),
-                                },
-                            }],
+        let texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::Texture2D(Texture2D {
+                    base: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgb,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: Some(img.width()),
+                                height: Some(img.height()),
+                                source: Some(TextureSource::TypedArray(img.into_bytes())),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                }),
+                ..Default::default()
+            },
+        )?;
+
+        let scene_shader_bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&scene_shader),
+                uniform_samplers: HashMap::from([(
+                    "iChannel0".to_string(),
+                    CreateSampler {
+                        min_filter: SamplerMinFilter::Linear,
+                        mag_filter: SamplerMagFilter::Linear,
+                        ..Default::default()
+                    },
+                )]),
+                ..Default::default()
+            },
+        )?;
+
+        let render_shader_bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&render_shader),
+                uniform_samplers: HashMap::from([
+                    (
+                        "iChannel0".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Nearest,
+                            mag_filter: SamplerMagFilter::Nearest,
+                            ..Default::default()
                         },
-                    }),
-                    ..Default::default()
-                },
-            )?;
+                    ),
+                    (
+                        "iChannel1".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Nearest,
+                            mag_filter: SamplerMagFilter::Nearest,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "iChannel2".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Nearest,
+                            mag_filter: SamplerMagFilter::Nearest,
+                            ..Default::default()
+                        },
+                    ),
+                ]),
+                ..Default::default()
+            },
+        )?;
 
-            // we can vary the number of points based on approximate curve length on the screen
-            let rendering_loop = RenderingLoop::new(vec![
-                Command::Draw(Box::new(Draw::new(
+        self.resources = Some(Resources {
+            framebuffer_texture1,
+            framebuffer_texture2,
+            framebuffer_texture3,
+            framebuffer,
+            scene_shader,
+            scene_shader_bindings,
+            render_shader,
+            render_shader_bindings,
+            texture,
+        });
+
+        Ok(())
+    }
+
+    fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_mut() else {
+            return Ok(());
+        };
+
+        // resize the framebuffer textures to fit the viewport
+        if self.viewport_width != ctx.viewport.width || self.viewport_height != ctx.viewport.height
+        {
+            self.viewport_width = ctx.viewport.width;
+            self.viewport_height = ctx.viewport.height;
+
+            for texture in [
+                &mut resources.framebuffer_texture1,
+                &mut resources.framebuffer_texture2,
+                &mut resources.framebuffer_texture3,
+            ] {
+                texture.update(
                     gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(shader)),
-                        uniforms: HashMap::from([
-                            (
-                                "iResolution".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_resolution.clone())),
-                                }),
-                            ),
-                            (
-                                "iMouse".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_mouse.clone())),
-                                }),
-                            ),
-                            (
-                                "iChannel0".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(texture)),
-                                    sampler: CreateSampler {
-                                        min_filter: SamplerMinFilter::Linear,
-                                        mag_filter: SamplerMagFilter::Linear,
+                    CreateTexture {
+                        ty: TextureType::Texture2D(Texture2D {
+                            base: Texture2DBase {
+                                levels: vec![Texture2DLevel {
+                                    base: TextureLevelBase {
+                                        internalformat: TextureInternalFormat::Rgba,
+                                        datatype: TextureDataType::UnsignedByte,
+                                        width: Some(ctx.viewport.width),
+                                        height: Some(ctx.viewport.height),
                                         ..Default::default()
                                     },
-                                }),
-                            ),
-                        ]),
-                        rasterize: Some(DrawRasterize {
-                            framebuffer: Some(Box::new(framebuffer.clone())),
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
+                                }],
                             },
-                            draw_buffers: Some(vec![
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                                FramebufferDrawBuffer {
-                                    draw: true,
-                                    ..Default::default()
-                                },
-                            ]),
-                            ..Default::default()
                         }),
                         ..Default::default()
                     },
-                )?)),
-                Command::Draw(Box::new(Draw::new(
-                    gl,
-                    CreateDraw {
-                        mode: DrawMode::Triangles,
-                        count: 3,
-                        program: Some(Box::new(shader2)),
-                        uniforms: HashMap::from([
-                            (
-                                "iResolution".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_resolution.clone())),
-                                }),
-                            ),
-                            (
-                                "iMouse".to_string(),
-                                UniformBinding::LocalArray(UniformLocalArray {
-                                    value: Some(Box::new(i_mouse.clone())),
-                                }),
-                            ),
-                            (
-                                "iChannel0".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(framebuffer_texture1)),
-                                    sampler: CreateSampler {
-                                        min_filter: SamplerMinFilter::Nearest,
-                                        mag_filter: SamplerMagFilter::Nearest,
-                                        ..Default::default()
-                                    },
-                                }),
-                            ),
-                            (
-                                "iChannel1".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(framebuffer_texture2)),
-                                    sampler: CreateSampler {
-                                        min_filter: SamplerMinFilter::Nearest,
-                                        mag_filter: SamplerMagFilter::Nearest,
-                                        ..Default::default()
-                                    },
-                                }),
-                            ),
-                            (
-                                "iChannel2".to_string(),
-                                UniformBinding::Sampler(UniformSampler {
-                                    value: Some(Box::new(framebuffer_texture3)),
-                                    sampler: CreateSampler {
-                                        min_filter: SamplerMinFilter::Nearest,
-                                        mag_filter: SamplerMagFilter::Nearest,
-                                        ..Default::default()
-                                    },
-                                }),
-                            ),
-                        ]),
-                        rasterize: Some(DrawRasterize {
-                            viewport: Viewport {
-                                x: Some(Box::new(0)),
-                                y: Some(Box::new(0)),
-                                width: Some(Box::new(window_width.clone())),
-                                height: Some(Box::new(window_height.clone())),
-                            },
-                            draw_buffers: Some(vec![FramebufferDrawBuffer {
-                                draw: true,
-                                ..Default::default()
-                            }]),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    },
-                )?)),
-            ]);
-
-            Ok((rendering_loop, resources))
-        },
-        |ExampleContext {
-             window_size,
-             mouse_pos,
-             mouse_down,
-             ..
-         }| {
-            *window_width_update.lock() = window_size.0;
-            *window_height_update.lock() = window_size.1;
-
-            let mut i_resolution_raw = i_resolution_update.lock();
-            let i_resolution_value = i_resolution_raw
-                .as_mut_float32()
-                .ok_or("iResolution should be a float")?;
-            i_resolution_value[0] = window_size.0 as f32;
-            i_resolution_value[1] = window_size.1 as f32;
-
-            // update the iResolution and iMouse based on the latest values
-            if mouse_down {
-                let mut i_mouse_pos_raw = i_mouse_update.lock();
-                let i_mouse_pos_value = i_mouse_pos_raw
-                    .as_mut_float32()
-                    .ok_or("iMouse should be a float")?;
-                i_mouse_pos_value[0] = mouse_pos.0 as f32;
-                i_mouse_pos_value[1] = mouse_pos.1 as f32;
-
-                if !*mouse_previously_down.lock() {
-                    i_mouse_pos_value[2] = mouse_pos.0 as f32;
-                    i_mouse_pos_value[3] = mouse_pos.1 as f32;
-                }
-
-                *mouse_previously_down.lock() = true;
-            } else {
-                *mouse_previously_down.lock() = false;
+                )?;
             }
+        }
 
-            Ok(())
-        },
-    )?;
+        let i_resolution = LocalArray::Float32(Vec::from([
+            ctx.viewport.width as f32,
+            ctx.viewport.height as f32,
+        ]));
 
-    Ok(())
+        Draw {
+            mode: DrawMode::Triangles,
+            count: 3,
+            shader: Some(&resources.scene_shader),
+            bindings: Some(&resources.scene_shader_bindings),
+            uniforms: HashMap::from([
+                (
+                    "iResolution".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &i_resolution,
+                    }),
+                ),
+                (
+                    "iMouse".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &ctx.mouse_pos,
+                    }),
+                ),
+                (
+                    "iChannel0".to_string(),
+                    UniformBinding::Sampler(UniformSampler {
+                        value: &resources.texture,
+                    }),
+                ),
+            ]),
+            rasterize: Some(DrawRasterize {
+                framebuffer: Some(&resources.framebuffer),
+                viewport: Viewport {
+                    x: Some(0),
+                    y: Some(0),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
+                },
+                draw_buffers: Some(vec![
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                    FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    },
+                ]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
+
+        Draw {
+            mode: DrawMode::Triangles,
+            count: 3,
+            shader: Some(&resources.render_shader),
+            bindings: Some(&resources.render_shader_bindings),
+            uniforms: HashMap::from([
+                (
+                    "iResolution".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &i_resolution,
+                    }),
+                ),
+                (
+                    "iMouse".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &ctx.mouse_pos,
+                    }),
+                ),
+                (
+                    "iChannel0".to_string(),
+                    UniformBinding::Sampler(UniformSampler {
+                        value: &resources.framebuffer_texture1,
+                    }),
+                ),
+                (
+                    "iChannel1".to_string(),
+                    UniformBinding::Sampler(UniformSampler {
+                        value: &resources.framebuffer_texture2,
+                    }),
+                ),
+                (
+                    "iChannel2".to_string(),
+                    UniformBinding::Sampler(UniformSampler {
+                        value: &resources.framebuffer_texture3,
+                    }),
+                ),
+            ]),
+            rasterize: Some(DrawRasterize {
+                viewport: Viewport {
+                    x: Some(ctx.viewport.x),
+                    y: Some(ctx.viewport.y),
+                    width: Some(ctx.viewport.width),
+                    height: Some(ctx.viewport.height),
+                },
+                draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw: true,
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .run(gl)?;
+
+        Ok(())
+    }
+
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    shared::init(Demo::default());
 }

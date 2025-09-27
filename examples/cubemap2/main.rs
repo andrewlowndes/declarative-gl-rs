@@ -154,7 +154,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fullscreen_triangle.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: include_str!("cubemap.frag").to_string(),
@@ -167,7 +167,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fullscreen_triangle.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: include_str!("image.frag").to_string(),
@@ -568,8 +568,10 @@ impl shared::Example for Demo {
             return Ok(());
         };
 
-        let tex_resolution =
-            LocalArray::Float32(vec![self.texture_width as f32, self.texture_height as f32]);
+        let tex_resolution = LocalArray::Float32(Vec::from([
+            self.texture_width as f32,
+            self.texture_height as f32,
+        ]));
 
         // resize the framebuffer to fit the viewport
         resources.framebuffer.update(
@@ -615,25 +617,23 @@ impl shared::Example for Demo {
                     (
                         "iResolution".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&tex_resolution),
+                            value: &tex_resolution,
                         }),
                     ),
                     (
                         "iFrame".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&ctx.frame_number),
+                            value: &ctx.frame_number,
                         }),
                     ),
                     (
                         "corners".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(corners),
-                        }),
+                        UniformBinding::LocalArray(UniformLocalArray { value: corners }),
                     ),
                     (
                         "iChannel0".to_string(),
                         UniformBinding::Sampler(UniformSampler {
-                            value: Some(&read_pass.cubemap_texture),
+                            value: &read_pass.cubemap_texture,
                         }),
                     ),
                 ]),
@@ -665,22 +665,22 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&LocalArray::Float32(vec![
+                        value: &LocalArray::Float32(vec![
                             ctx.viewport.width as f32,
                             ctx.viewport.height as f32,
-                        ])),
+                        ]),
                     }),
                 ),
                 (
                     "iFrame".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.frame_number),
+                        value: &ctx.frame_number,
                     }),
                 ),
                 (
                     "iChannel0".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&write_pass.cubemap_texture),
+                        value: &write_pass.cubemap_texture,
                     }),
                 ),
             ]),
@@ -705,7 +705,7 @@ impl shared::Example for Demo {
         BlitFramebuffer {
             read_framebuffer: Some(&resources.framebuffer),
             read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: vec![DrawBuffer::Back],
+            draw_buffers: Vec::from([DrawBuffer::Back]),
             src_x0: Some(0),
             src_y0: Some(0),
             src_x1: Some(ctx.viewport.width as i32),

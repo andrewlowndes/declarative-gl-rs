@@ -30,7 +30,7 @@ struct Demo {
 
 impl Demo {
     fn new() -> Self {
-        let lines = vec![vec![0.3, 0.3, 0.5, 0.7]];
+        let lines = Vec::from([Vec::from([0.3, 0.3, 0.5, 0.7])]);
         let num_lines = lines.len() as u32;
         let scale = 0.01;
 
@@ -151,8 +151,10 @@ impl shared::Example for Demo {
         let framebuffer_width = (ctx.viewport.width as f32 * self.scale) as u32;
         let framebuffer_height = (ctx.viewport.height as f32 * self.scale) as u32;
 
-        let i_resolution =
-            LocalArray::Float32(vec![ctx.viewport.width as f32, ctx.viewport.height as f32]);
+        let i_resolution = LocalArray::Float32(Vec::from([
+            ctx.viewport.width as f32,
+            ctx.viewport.height as f32,
+        ]));
 
         // resize the framebuffer if the size is different
         resources.framebuffer.update(
@@ -181,7 +183,7 @@ impl shared::Example for Demo {
             framebuffer: Some(&resources.framebuffer),
             color_attachments: Some(vec![ClearColor {
                 draw_buffer: 0,
-                color: vec![0.0, 0.0, 0.0, 1.0],
+                color: Vec::from([0.0, 0.0, 0.0, 1.0]),
             }]),
             ..Default::default()
         }
@@ -197,22 +199,22 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&i_resolution),
+                        value: &i_resolution,
                     }),
                 ),
                 (
                     "iFrameRes".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&LocalArray::Float32(vec![
+                        value: &LocalArray::Float32(vec![
                             framebuffer_width as f32,
                             framebuffer_height as f32,
-                        ])),
+                        ]),
                     }),
                 ),
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.mouse_pos),
+                        value: &ctx.mouse_pos,
                     }),
                 ),
             ]),
@@ -234,7 +236,7 @@ impl shared::Example for Demo {
         BlitFramebuffer {
             read_framebuffer: Some(&resources.framebuffer),
             read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: vec![DrawBuffer::Back],
+            draw_buffers: Vec::from([DrawBuffer::Back]),
             src_x0: Some(0),
             src_y0: Some(0),
             src_x1: Some(framebuffer_width as i32),
@@ -262,13 +264,13 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&i_resolution),
+                        value: &i_resolution,
                     }),
                 ),
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.mouse_pos),
+                        value: &ctx.mouse_pos,
                     }),
                 ),
             ]),

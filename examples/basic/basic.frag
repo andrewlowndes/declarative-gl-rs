@@ -1,9 +1,9 @@
 precision mediump float;
 
-in vec2 vert;
+in vec3 varying_color;
 
 out vec4 color;
 
 void main() {
-    color = vec4(vert, 0.5, 1.0);
+    color = vec4(varying_color, 1.0);
 }

@@ -46,7 +46,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fill.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: include_str!("fill.frag").to_string(),
@@ -99,15 +99,18 @@ impl shared::Example for Demo {
             .ok_or("Could not find example dir")?;
 
         let library = freetype::Library::init()?;
-        let face = library.new_face(example_dir.join("./open-sans.regular.ttf"), 0)?;
+        let face = library.new_face(
+            example_dir.join("../shared/assets/open-sans.regular.ttf"),
+            0,
+        )?;
         let em_size = face.em_size() as f32;
 
         let chars = "This is an example. More text can just go here...";
         let mut x_start = 0.0;
 
-        let mut lines = vec![];
-        let mut quadratic_curves = vec![];
-        let mut cubic_curves = vec![];
+        let mut lines = Vec::new();
+        let mut quadratic_curves = Vec::new();
+        let mut cubic_curves = Vec::new();
 
         for char in chars.chars() {
             face.load_char(
@@ -267,8 +270,10 @@ impl shared::Example for Demo {
             return Ok(());
         };
 
-        let i_resolution =
-            LocalArray::Float32(vec![ctx.viewport.width as f32, ctx.viewport.height as f32]);
+        let i_resolution = LocalArray::Float32(Vec::from([
+            ctx.viewport.width as f32,
+            ctx.viewport.height as f32,
+        ]));
 
         // resize the framebuffer to fit the window
         resources.framebuffer.update(
@@ -302,7 +307,7 @@ impl shared::Example for Demo {
             framebuffer: Some(&resources.framebuffer),
             color_attachments: Some(vec![ClearColor {
                 draw_buffer: 0,
-                color: vec![0.0, 0.0, 0.0, 1.0],
+                color: Vec::from([0.0, 0.0, 0.0, 1.0]),
             }]),
             clear_depth_stencil: Some((0.0, 128)),
             ..Default::default()
@@ -319,7 +324,7 @@ impl shared::Example for Demo {
             uniforms: HashMap::from([(
                 "iResolution".to_string(),
                 UniformBinding::LocalArray(UniformLocalArray {
-                    value: Some(&i_resolution),
+                    value: &i_resolution,
                 }),
             )]),
             rasterize: Some(DrawRasterize {
@@ -379,19 +384,19 @@ impl shared::Example for Demo {
                     (
                         "iResolution".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&i_resolution),
+                            value: &i_resolution,
                         }),
                     ),
                     (
                         "numPoints".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&LocalArray::Int32(vec![num_points as i32])),
+                            value: &LocalArray::Int32(Vec::from([num_points as i32])),
                         }),
                     ),
                     (
                         "curve".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&LocalArray::Float32(Vec::from(curve))),
+                            value: &LocalArray::Float32(Vec::from(curve)),
                         }),
                     ),
                 ]),
@@ -451,19 +456,19 @@ impl shared::Example for Demo {
                     (
                         "iResolution".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&i_resolution),
+                            value: &i_resolution,
                         }),
                     ),
                     (
                         "numPoints".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&LocalArray::Int32(vec![num_points as i32])),
+                            value: &LocalArray::Int32(Vec::from([num_points as i32])),
                         }),
                     ),
                     (
                         "curve".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: Some(&LocalArray::Float32(Vec::from(curve))),
+                            value: &LocalArray::Float32(Vec::from(curve)),
                         }),
                     ),
                 ]),
@@ -518,7 +523,7 @@ impl shared::Example for Demo {
             uniforms: HashMap::from([(
                 "color".to_string(),
                 UniformBinding::LocalArray(UniformLocalArray {
-                    value: Some(&LocalArray::Float32(vec![1.0, 1.0, 1.0])),
+                    value: &LocalArray::Float32(Vec::from([1.0, 1.0, 1.0])),
                 }),
             )]),
             rasterize: Some(DrawRasterize {
@@ -557,7 +562,7 @@ impl shared::Example for Demo {
         BlitFramebuffer {
             read_framebuffer: Some(&resources.framebuffer),
             read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: vec![DrawBuffer::Back],
+            draw_buffers: Vec::from([DrawBuffer::Back]),
             src_x0: Some(0),
             src_y0: Some(0),
             src_x1: Some(ctx.viewport.width as i32),

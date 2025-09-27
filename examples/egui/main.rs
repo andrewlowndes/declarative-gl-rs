@@ -74,7 +74,7 @@ struct Example {
 
 impl Example {
     fn new(gl: &glow::Context) -> Result<Self, BoxedError> {
-        let angle = LocalArray::Float32(vec![0.0]);
+        let angle = LocalArray::Float32(Vec::from([0.0]));
 
         let shader = Shader::new(
             gl,
@@ -172,9 +172,7 @@ impl Example {
             bindings: Some(&self.bindings),
             uniforms: HashMap::from([(
                 "u_angle".to_string(),
-                UniformBinding::LocalArray(UniformLocalArray {
-                    value: Some(&self.angle),
-                }),
+                UniformBinding::LocalArray(UniformLocalArray { value: &self.angle }),
             )]),
             rasterize: Some(DrawRasterize {
                 viewport: Viewport {

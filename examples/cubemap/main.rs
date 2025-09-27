@@ -43,7 +43,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fullscreen_triangle.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: include_str!("cubemap.frag").to_string(),
@@ -56,7 +56,7 @@ impl shared::Example for Demo {
             gl,
             CreateShader {
                 vertex_shader: ShaderStage {
-                    source: include_str!("fullscreen_triangle.vert").to_string(),
+                    source: include_str!("../shared/assets/fullscreen_triangle.vert").to_string(),
                 },
                 fragment_shader: ShaderStage {
                     source: include_str!("image.frag").to_string(),
@@ -212,6 +212,15 @@ impl shared::Example for Demo {
             count: 3,
             shader: Some(&cubemap_shader),
             bindings: Some(&cubemap_shader_bindings),
+            uniforms: HashMap::from([(
+                "iResolution".to_string(),
+                UniformBinding::LocalArray(UniformLocalArray {
+                    value: &LocalArray::Float32(vec![
+                        self.texture_width as f32,
+                        self.texture_height as f32,
+                    ]),
+                }),
+            )]),
             rasterize: Some(DrawRasterize {
                 framebuffer: Some(&cubemap_framebuffer),
                 viewport: Viewport {
@@ -278,22 +287,22 @@ impl shared::Example for Demo {
                 (
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&LocalArray::Float32(vec![
+                        value: &LocalArray::Float32(vec![
                             ctx.viewport.width as f32,
                             ctx.viewport.height as f32,
-                        ])),
+                        ]),
                     }),
                 ),
                 (
                     "iMouse".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
-                        value: Some(&ctx.mouse_pos),
+                        value: &ctx.mouse_pos,
                     }),
                 ),
                 (
                     "iChannel0".to_string(),
                     UniformBinding::Sampler(UniformSampler {
-                        value: Some(&resources.cubemap_framebuffer_texture),
+                        value: &resources.cubemap_framebuffer_texture,
                     }),
                 ),
             ]),

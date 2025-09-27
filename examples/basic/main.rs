@@ -53,7 +53,7 @@ impl shared::Example for Demo {
         Clear {
             color_attachments: Some(vec![ClearColor {
                 draw_buffer: 0,
-                color: vec![0.1, 0.2, 0.3, 1.0],
+                color: Vec::from([0.1, 0.2, 0.3, 1.0]),
             }]),
             ..Default::default()
         }
