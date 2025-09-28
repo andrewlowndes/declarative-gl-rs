@@ -1,5 +1,4 @@
 use crate::{
-    LocalArray,
     constants::BufferUsage,
     resource::Resource,
     utils::{BoxedError, DisposableStack},
@@ -7,7 +6,7 @@ use crate::{
 use glow::{self as GL, HasContext};
 
 pub enum BufferSource<'a> {
-    LocalArray(&'a LocalArray),
+    LocalArray(&'a [u8]),
     Empty { size: u32 },
 }
 
@@ -25,7 +24,6 @@ pub struct CreateBuffer<'a> {
 
 pub struct Buffer {
     pub buffer: glow::Buffer,
-    pub size: u32,
     pub deleted: bool,
 }
 
@@ -71,22 +69,17 @@ impl Buffer {
 
         let usage = params.usage;
 
-        let buffer_size;
-
         match params.source {
             BufferSource::LocalArray(source) => unsafe {
-                buffer_size = source.len() as u32;
-                gl.buffer_data_u8_slice(GL::ARRAY_BUFFER, source.as_u8_slice(), usage.into());
+                gl.buffer_data_u8_slice(GL::ARRAY_BUFFER, source, usage.into());
             },
             BufferSource::Empty { size } => unsafe {
-                buffer_size = size;
                 gl.buffer_data_size(GL::ARRAY_BUFFER, size as i32, usage.into());
             },
         }
 
         Ok(Self {
             buffer,
-            size: buffer_size,
             deleted: false,
         })
     }
@@ -125,7 +118,7 @@ impl Buffer {
     pub fn get_buffer_sub_data(
         &self,
         gl: &glow::Context,
-        dst_data: &mut LocalArray,
+        dst_data: &mut [u8],
         params: GetBufferSubData,
     ) -> Result<(), BoxedError> {
         let mut cleanup: DisposableStack<'_> = DisposableStack::new();
@@ -144,11 +137,7 @@ impl Buffer {
         });
 
         unsafe {
-            gl.get_buffer_sub_data(
-                GL::ARRAY_BUFFER,
-                params.src_byte_offset,
-                dst_data.as_mut_u8_slice(),
-            );
+            gl.get_buffer_sub_data(GL::ARRAY_BUFFER, params.src_byte_offset, dst_data);
         }
 
         Ok(())
@@ -157,7 +146,7 @@ impl Buffer {
     pub fn buffer_sub_data(
         &self,
         gl: &glow::Context,
-        src_data: &LocalArray,
+        src_data: &[u8],
         params: BufferSubData,
     ) -> Result<(), BoxedError> {
         let mut cleanup = DisposableStack::new();
@@ -176,11 +165,7 @@ impl Buffer {
         });
 
         unsafe {
-            gl.buffer_sub_data_u8_slice(
-                GL::ARRAY_BUFFER,
-                params.dst_byte_offset,
-                src_data.as_u8_slice(),
-            );
+            gl.buffer_sub_data_u8_slice(GL::ARRAY_BUFFER, params.dst_byte_offset, src_data);
         }
 
         Ok(())

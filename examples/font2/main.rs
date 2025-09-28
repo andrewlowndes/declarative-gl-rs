@@ -255,12 +255,12 @@ impl shared::Example for Demo {
 
         self.num_lines = lines.len() as u32;
 
-        let lines_array = LocalArray::Float32(lines.into_iter().flatten().collect::<Vec<_>>());
+        let lines_array = lines.into_iter().flatten().collect::<Vec<_>>();
 
         let lines_buffer = Buffer::new(
             gl,
             CreateBuffer {
-                source: BufferSource::LocalArray(&lines_array),
+                source: BufferSource::LocalArray(as_u8_slice(&lines_array)),
                 usage: BufferUsage::StaticDraw,
                 ..Default::default()
             },
@@ -340,18 +340,14 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(vec![
-                                ctx.viewport.width as f32,
-                                ctx.viewport.height as f32,
-                            ]),
-                        }),
+                        UniformBinding::Float(&[
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
                     ),
                     (
                         "cipher_end".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(Vec::from([ctx.viewport.width as f32])),
-                        }),
+                        UniformBinding::Float(&[ctx.viewport.width as f32]),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {

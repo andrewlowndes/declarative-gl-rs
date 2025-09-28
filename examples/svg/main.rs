@@ -34,9 +34,9 @@ struct PathResource {
     lines_buffer: Buffer,
     num_lines: u32,
     bindings: Bindings,
-    fill: LocalArray,
-    aabb_right: LocalArray,
-    winding: LocalArray,
+    fill: [f32; 4],
+    aabb_right: f32,
+    winding: i32,
 }
 
 impl PathResource {
@@ -231,12 +231,12 @@ impl Demo {
             -1
         };
 
+        let lines_array = lines.into_iter().flatten().collect::<Vec<_>>();
+
         let lines_buffer = Buffer::new(
             gl,
             CreateBuffer {
-                source: BufferSource::LocalArray(&LocalArray::Float32(
-                    lines.into_iter().flatten().collect::<Vec<_>>(),
-                )),
+                source: BufferSource::LocalArray(as_u8_slice(&lines_array)),
                 usage: BufferUsage::StaticDraw,
                 ..Default::default()
             },
@@ -265,20 +265,20 @@ impl Demo {
             },
         )?;
 
-        let fill = LocalArray::Float32(Vec::from([
+        let fill = [
             fill_color.red as f32 / 255.0,
             fill_color.green as f32 / 255.0,
             fill_color.blue as f32 / 255.0,
             1.0,
-        ]));
+        ];
 
         Ok(Some(PathResource {
             lines_buffer,
             num_lines,
             fill,
             bindings,
-            aabb_right: LocalArray::Float32(Vec::from([aabb_right])),
-            winding: LocalArray::Int32(Vec::from([winding])),
+            aabb_right,
+            winding,
         }))
     }
 
@@ -386,29 +386,17 @@ impl shared::Example for Demo {
                     uniforms: HashMap::from([
                         (
                             "iResolution".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &LocalArray::Float32(vec![
-                                    ctx.viewport.width as f32,
-                                    ctx.viewport.height as f32,
-                                ]),
-                            }),
+                            UniformBinding::Float(&[
+                                ctx.viewport.width as f32,
+                                ctx.viewport.height as f32,
+                            ]),
                         ),
                         (
                             "max_width".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &path.aabb_right,
-                            }),
+                            UniformBinding::Float(&[path.aabb_right]),
                         ),
-                        (
-                            "winding".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &path.winding,
-                            }),
-                        ),
-                        (
-                            "fill_color".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray { value: &path.fill }),
-                        ),
+                        ("winding".to_string(), UniformBinding::Int(&[path.winding])),
+                        ("fill_color".to_string(), UniformBinding::Float(&path.fill)),
                     ]),
                     rasterize: Some(DrawRasterize {
                         framebuffer: &resources.framebuffer,

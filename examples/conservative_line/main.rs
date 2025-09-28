@@ -47,13 +47,12 @@ impl shared::Example for Demo {
     fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
         let framebuffer = Framebuffer::new(gl, CreateFramebuffer::default())?;
 
-        let lines_array =
-            LocalArray::Float32(self.lines.iter().flatten().cloned().collect::<Vec<_>>());
+        let lines_array = self.lines.iter().flatten().cloned().collect::<Vec<_>>();
 
         let lines_buffer = Buffer::new(
             gl,
             CreateBuffer {
-                source: BufferSource::LocalArray(&lines_array),
+                source: BufferSource::LocalArray(as_u8_slice(&lines_array)),
                 usage: BufferUsage::DynamicDraw,
                 ..Default::default()
             },
@@ -151,10 +150,7 @@ impl shared::Example for Demo {
         let framebuffer_width = (ctx.viewport.width as f32 * self.scale) as u32;
         let framebuffer_height = (ctx.viewport.height as f32 * self.scale) as u32;
 
-        let i_resolution = LocalArray::Float32(Vec::from([
-            ctx.viewport.width as f32,
-            ctx.viewport.height as f32,
-        ]));
+        let i_resolution = [ctx.viewport.width as f32, ctx.viewport.height as f32];
 
         // resize the framebuffer if the size is different
         resources.framebuffer.update(
@@ -200,25 +196,16 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
-                        }),
+                        UniformBinding::Float(&i_resolution),
                     ),
                     (
                         "iFrameRes".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(vec![
-                                framebuffer_width as f32,
-                                framebuffer_height as f32,
-                            ]),
-                        }),
+                        UniformBinding::Float(&[
+                            framebuffer_width as f32,
+                            framebuffer_height as f32,
+                        ]),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                 ]),
                 rasterize: Some(DrawRasterize {
                     framebuffer: &resources.framebuffer,
@@ -264,16 +251,9 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
-                        }),
+                        UniformBinding::Float(&i_resolution),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                 ]),
                 rasterize: Some(DrawRasterize {
                     viewport: Viewport {

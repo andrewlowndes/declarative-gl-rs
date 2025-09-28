@@ -67,14 +67,14 @@ impl eframe::App for App {
 }
 
 struct Example {
-    angle: LocalArray,
+    angle: f32,
     shader: Shader,
     bindings: Bindings,
 }
 
 impl Example {
     fn new(gl: &glow::Context) -> Result<Self, BoxedError> {
-        let angle = LocalArray::Float32(Vec::from([0.0]));
+        let angle = 0.0;
 
         let shader = Shader::new(
             gl,
@@ -142,9 +142,7 @@ impl Example {
         info: PaintCallbackInfo,
         response: Response,
     ) -> Result<(), BoxedError> {
-        if let Some(angle) = self.angle.as_mut_float32() {
-            angle[0] += response.drag_motion().x * 0.01;
-        }
+        self.angle += response.drag_motion().x * 0.01;
 
         //let viewport_size = info.viewport_in_pixels();
         // need to bake own viewport settings so we get the clipping behaviour when resizing
@@ -176,7 +174,7 @@ impl Example {
                 count: 3,
                 uniforms: HashMap::from([(
                     "u_angle".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray { value: &self.angle }),
+                    UniformBinding::Float(&[self.angle]),
                 )]),
                 rasterize: Some(DrawRasterize {
                     viewport: Viewport {

@@ -54,9 +54,7 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let mut frame_start_uniform = LocalArray::Int32(Vec::from([0]));
-
-        let mut samples_data = LocalArray::Float32(zeros::<f32>(RESULT_ITEMS as u32));
+        let mut samples_data = [0.0; RESULT_ITEMS];
 
         let samples_buffer = Buffer::new(
             gl,
@@ -179,8 +177,6 @@ impl shared::Example for Demo {
         //let mut samples_local = [0u8; RESULT_BUFFER_SIZE];
 
         while let Ok(new_frame_number) = render_receiver.recv() {
-            frame_start_uniform.as_mut_int32().unwrap()[0] = new_frame_number;
-
             bindings.draw(
                 gl,
                 &shader,
@@ -191,27 +187,25 @@ impl shared::Example for Demo {
                     uniforms: HashMap::from([
                         (
                             "frame_start".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &frame_start_uniform,
-                            }),
+                            UniformBinding::Int(&[new_frame_number]),
                         ),
                         (
                             "sample_rate".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &LocalArray::Float32(Vec::from([SAMPLE_RATE.0 as f32])),
-                            }),
+                            UniformBinding::Float(&[SAMPLE_RATE.0 as f32]),
                         ),
                     ]),
                     ..Default::default()
                 },
             )?;
 
-            samples_buffer.get_buffer_sub_data(gl, &mut samples_data, Default::default())?;
+            samples_buffer.get_buffer_sub_data(
+                gl,
+                as_mut_u8_slice(&mut samples_data),
+                Default::default(),
+            )?;
 
             // transform and write the samples to the shared buffer
-            render_samples
-                .lock()
-                .copy_from_slice(samples_data.as_float32().unwrap());
+            render_samples.lock().copy_from_slice(&samples_data);
         }
 
         std::thread::spawn(move || {

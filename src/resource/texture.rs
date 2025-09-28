@@ -3,17 +3,10 @@ use crate::{
         MipmapHint, TEXTURE_FORMAT_MAPPING, TextureCubeMapFace, TextureDataType, TextureFormat,
         TextureInternalFormat,
     },
-    local_array::LocalArray,
     resource::{Buffer, Resource},
     utils::{BoxedError, DisposableStack, Unpack, set_unpack},
 };
 use glow::{self as GL, HasContext, PixelUnpackData};
-
-pub enum TextureSource<'a> {
-    LocalArray(&'a LocalArray),
-    //Image(TexImageSource),
-    TypedArray(Vec<u8>),
-}
 
 #[derive(Default)]
 pub struct TextureLevelBase<'a> {
@@ -22,7 +15,7 @@ pub struct TextureLevelBase<'a> {
     pub datatype: TextureDataType,
     pub width: u32,
     pub height: u32,
-    pub source: Option<TextureSource<'a>>,
+    pub source: Option<&'a [u8]>,
     pub unpack: Option<Unpack>,
 }
 
@@ -46,20 +39,10 @@ impl<'a> TextureLevelBase<'a> {
             Err("Datatype is not compatible with the format specified")?;
         }
         if let Some(source) = &self.source {
-            match source {
-                TextureSource::LocalArray(local_array) => {
-                    func(
-                        texture_format_info.format,
-                        PixelUnpackData::Slice(Some(local_array.as_u8_slice())),
-                    );
-                }
-                TextureSource::TypedArray(items) => {
-                    func(
-                        texture_format_info.format,
-                        PixelUnpackData::Slice(Some(items.as_slice())),
-                    );
-                }
-            }
+            func(
+                texture_format_info.format,
+                PixelUnpackData::Slice(Some(source)),
+            );
         } else {
             // intensive creating many large vectors so just lazy init them instead and take the warning
             /*
@@ -838,7 +821,7 @@ impl Texture {
     pub fn copy_from_array(
         &self,
         gl: &glow::Context,
-        src_data: &LocalArray,
+        src_data: &[u8],
         params: CopyFromArray,
     ) -> Result<(), BoxedError> {
         let mut cleanup = DisposableStack::new();
@@ -858,7 +841,7 @@ impl Texture {
 
         let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
 
-        let pixels = PixelUnpackData::Slice(Some(src_data.as_u8_slice()));
+        let pixels = PixelUnpackData::Slice(Some(src_data));
 
         match &self.details {
             TextureDetails::Texture2D(tex) => {

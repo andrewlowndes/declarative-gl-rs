@@ -210,12 +210,7 @@ impl shared::Example for Demo {
                 count: 3,
                 uniforms: HashMap::from([(
                     "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &LocalArray::Float32(vec![
-                            self.texture_width as f32,
-                            self.texture_height as f32,
-                        ]),
-                    }),
+                    UniformBinding::Float(&[self.texture_width as f32, self.texture_height as f32]),
                 )]),
                 rasterize: Some(DrawRasterize {
                     framebuffer: &cubemap_framebuffer,
@@ -283,24 +278,15 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(vec![
-                                ctx.viewport.width as f32,
-                                ctx.viewport.height as f32,
-                            ]),
-                        }),
+                        UniformBinding::Float(&[
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.cubemap_framebuffer_texture,
-                        }),
+                        UniformBinding::Sampler(&resources.cubemap_framebuffer_texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {

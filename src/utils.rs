@@ -857,6 +857,24 @@ impl<'a> Drop for DisposableStack<'a> {
     }
 }
 
+pub fn as_u8_slice<T>(buffer: &[T]) -> &[u8] {
+    unsafe {
+        core::slice::from_raw_parts::<u8>(
+            buffer.as_ptr() as *const u8,
+            std::mem::size_of_val(buffer),
+        )
+    }
+}
+
+pub fn as_mut_u8_slice<T>(buffer: &mut [T]) -> &mut [u8] {
+    unsafe {
+        core::slice::from_raw_parts_mut::<u8>(
+            buffer.as_ptr() as *mut u8,
+            std::mem::size_of_val(buffer),
+        )
+    }
+}
+
 pub type BoxedError = Box<dyn std::error::Error + Send + Sync>;
 
 // creates zeroed array from a dynamic size

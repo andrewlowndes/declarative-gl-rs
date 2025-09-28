@@ -82,7 +82,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: img.width(),
                                 height: img.height(),
-                                source: Some(TextureSource::TypedArray(img.into_bytes())),
+                                source: Some(img.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -108,9 +108,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: 32,
                                 height: 32,
-                                source: Some(TextureSource::TypedArray(Vec::from(
-                                    &include_bytes!("../shared/assets/volume.bin")[20..],
-                                ))),
+                                source: Some(&include_bytes!("../shared/assets/volume.bin")[20..]),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -149,34 +147,20 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(vec![
-                                ctx.viewport.width as f32,
-                                ctx.viewport.height as f32,
-                            ]),
-                        }),
+                        UniformBinding::Float(&[
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
-                    (
-                        "iTime".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray { value: &ctx.time }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
+                    ("iTime".to_string(), UniformBinding::Float(&[ctx.time])),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.volume,
-                        }),
+                        UniformBinding::Sampler(&resources.volume),
                     ),
                     (
                         "iChannel1".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.texture,
-                        }),
+                        UniformBinding::Sampler(&resources.texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {

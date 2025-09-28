@@ -219,7 +219,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: img.width(),
                                 height: img.height(),
-                                source: Some(TextureSource::TypedArray(img.into_bytes())),
+                                source: Some(img.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -291,33 +291,24 @@ impl shared::Example for Demo {
         }
 
         // toggle between front and back framebuffers for each buffer based on the frame index
-        let (buffer_a_write, buffer_a_read, buffer_b_write, buffer_b_read) = if ctx
-            .frame_number
-            .as_int32()
-            .map(|frame_number| frame_number[0])
-            .unwrap_or_default()
-            % 2
-            == 0
-        {
-            (
-                &resources.buffer_a_front,
-                &resources.buffer_a_back,
-                &resources.buffer_b_front,
-                &resources.buffer_b_back,
-            )
-        } else {
-            (
-                &resources.buffer_a_back,
-                &resources.buffer_a_front,
-                &resources.buffer_b_back,
-                &resources.buffer_b_front,
-            )
-        };
+        let (buffer_a_write, buffer_a_read, buffer_b_write, buffer_b_read) =
+            if ctx.frame_number.is_multiple_of(2) {
+                (
+                    &resources.buffer_a_front,
+                    &resources.buffer_a_back,
+                    &resources.buffer_b_front,
+                    &resources.buffer_b_back,
+                )
+            } else {
+                (
+                    &resources.buffer_a_back,
+                    &resources.buffer_a_front,
+                    &resources.buffer_b_back,
+                    &resources.buffer_b_front,
+                )
+            };
 
-        let i_resolution = LocalArray::Float32(Vec::from([
-            ctx.viewport.width as f32,
-            ctx.viewport.height as f32,
-        ]));
+        let i_resolution = [ctx.viewport.width as f32, ctx.viewport.height as f32];
 
         resources.buffer_a_bindings.draw(
             gl,
@@ -328,33 +319,20 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
-                        }),
+                        UniformBinding::Float(&i_resolution),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                     (
                         "iFrame".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.frame_number,
-                        }),
+                        UniformBinding::Int(&[ctx.frame_number as i32]),
                     ),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.texture,
-                        }),
+                        UniformBinding::Sampler(&resources.texture),
                     ),
                     (
                         "iChannel1".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &buffer_a_read.texture,
-                        }),
+                        UniformBinding::Sampler(&buffer_a_read.texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {
@@ -384,33 +362,20 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
-                        }),
+                        UniformBinding::Float(&i_resolution),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                     (
                         "iFrame".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.frame_number,
-                        }),
+                        UniformBinding::Int(&[ctx.frame_number as i32]),
                     ),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &buffer_a_write.texture, // use the write here as the buffer a has just been written to
-                        }),
+                        UniformBinding::Sampler(&buffer_a_write.texture), // use the write here as the buffer a has just been written to
                     ),
                     (
                         "iChannel1".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &buffer_b_read.texture,
-                        }),
+                        UniformBinding::Sampler(&buffer_b_read.texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {
@@ -440,31 +405,17 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
-                        }),
+                        UniformBinding::Float(&i_resolution),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
-                    (
-                        "iTime".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray { value: &ctx.time }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
+                    ("iTime".to_string(), UniformBinding::Float(&[ctx.time])),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.texture,
-                        }),
+                        UniformBinding::Sampler(&resources.texture),
                     ),
                     (
                         "iChannel1".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &buffer_b_write.texture,
-                        }),
+                        UniformBinding::Sampler(&buffer_b_write.texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {

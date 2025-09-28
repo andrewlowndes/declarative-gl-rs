@@ -19,13 +19,13 @@ impl Resources {
 }
 
 struct Demo {
-    keyboard_data: LocalArray,
+    keyboard_data: [u8; 256 * 3],
     resources: Option<Resources>,
 }
 
 impl Default for Demo {
     fn default() -> Self {
-        let keyboard_data = LocalArray::Uint8(zeros::<u8>(256 * 3));
+        let keyboard_data = [0; 256 * 3];
 
         Self {
             keyboard_data,
@@ -116,7 +116,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: img.width(),
                                 height: img.height(),
-                                source: Some(TextureSource::TypedArray(img.into_bytes())),
+                                source: Some(img.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -148,20 +148,16 @@ impl shared::Example for Demo {
         // the keyboard texture is pretty custom so build it from the keys down and keys toggle when a key is pressed
         // only need to do this once a key is changed so this is tracked too
         if ctx.keys_changed {
-            let keyboard_data_value = self
-                .keyboard_data
-                .as_mut_uint8()
-                .ok_or("keyboard data should be a uint")?;
-
             // don't bother implementing keys pressed since it is not useful being based on frames - could base on time instead but the time would need to be controlled
             let mut keyboard_values = [
                 as_u8_slice(ctx.keys_down),
-                &zeros::<u8>(256),
+                &[0; 256],
                 as_u8_slice(ctx.keys_toggle),
             ]
             .concat();
 
-            keyboard_data_value.swap_with_slice(keyboard_values.as_mut_slice());
+            self.keyboard_data
+                .swap_with_slice(keyboard_values.as_mut_slice());
         }
 
         resources.keyboard_texture.copy_from_array(
@@ -183,30 +179,19 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(vec![
-                                ctx.viewport.width as f32,
-                                ctx.viewport.height as f32,
-                            ]),
-                        }),
+                        UniformBinding::Float(&[
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.texture,
-                        }),
+                        UniformBinding::Sampler(&resources.texture),
                     ),
                     (
                         "iChannel1".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.keyboard_texture,
-                        }),
+                        UniformBinding::Sampler(&resources.keyboard_texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {

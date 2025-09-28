@@ -23,6 +23,7 @@ impl Resources {
 
 #[derive(Default)]
 struct Demo {
+    num_pos: u32,
     viewport_width: u32,
     viewport_height: u32,
     resources: Option<Resources>,
@@ -104,17 +105,19 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let pos = vec![
+        let pos: Vec<f32> = Vec::from([
             // outer triangle
             -0.5, -0.5, 0.5, -0.5, 0.0, 0.5, // cut out a smaller triangle inside
             -0.1, 0.1, 0.1, 0.1, 0.0, -0.1,
-        ];
+        ]);
+
+        self.num_pos = pos.len() as u32 / 2;
 
         let pos_buffer = Buffer::new(
             gl,
             CreateBuffer {
                 usage: BufferUsage::StaticDraw,
-                source: BufferSource::LocalArray(&LocalArray::Float32(pos)),
+                source: BufferSource::LocalArray(as_u8_slice(&pos)),
                 ..Default::default()
             },
         )?;
@@ -209,7 +212,7 @@ impl shared::Example for Demo {
             &resources.shape_shader,
             Draw {
                 mode: DrawMode::Triangles,
-                count: (resources.pos_buffer.size / 2) as u32,
+                count: self.num_pos,
                 rasterize: Some(DrawRasterize {
                     framebuffer: &resources.framebuffer,
                     viewport: Viewport {

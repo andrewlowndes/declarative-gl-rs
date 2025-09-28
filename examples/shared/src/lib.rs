@@ -1,7 +1,7 @@
 // #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // hide console window on Windows in release
 
 use chrono::Utc;
-use declarative_gl::{BoxedError, LocalArray};
+use declarative_gl::BoxedError;
 use eframe::{
     egui, egui_glow,
     glow::{self, HasContext},
@@ -20,9 +20,9 @@ pub struct Viewport {
 
 pub struct PaintContext<'a> {
     pub viewport: Viewport,
-    pub mouse_pos: &'a LocalArray,
-    pub frame_number: &'a LocalArray,
-    pub time: &'a LocalArray,
+    pub mouse_pos: &'a [f32; 4],
+    pub frame_number: u32,
+    pub time: f32,
     pub keys_down: &'a [bool; 256],
     pub keys_toggle: &'a [bool; 256],
     pub keys_changed: bool,
@@ -37,8 +37,8 @@ pub trait Example {
 struct App {
     example: Arc<Mutex<Box<dyn Example + Send + Sync>>>,
     mouse_previously_down: Arc<Mutex<bool>>,
-    mouse_pos: Arc<Mutex<LocalArray>>,
-    frame_number: Arc<Mutex<LocalArray>>,
+    mouse_pos: Arc<Mutex<[f32; 4]>>,
+    frame_number: Arc<Mutex<u32>>,
     start_time: Arc<Mutex<i64>>,
     last_keys_down: HashSet<egui::Key>,
     last_modifiers: Modifiers,
@@ -72,10 +72,8 @@ impl App {
         Ok(Self {
             example: Arc::new(Mutex::new(example)),
             mouse_previously_down: Arc::new(Mutex::new(false)),
-            mouse_pos: Arc::new(Mutex::new(LocalArray::Float32(Vec::from([
-                0.0, 0.0, 0.0, 0.0,
-            ])))),
-            frame_number: Arc::new(Mutex::new(LocalArray::Int32(Vec::from([0])))),
+            mouse_pos: Arc::new(Mutex::new([0.0, 0.0, 0.0, 0.0])),
+            frame_number: Arc::new(Mutex::new(0)),
             start_time: Arc::new(Mutex::new(Utc::now().timestamp_millis())),
             last_keys_down: Default::default(),
             last_modifiers: Default::default(),
@@ -214,14 +212,12 @@ impl eframe::App for App {
                             let cursor_pos = response.interact_pointer_pos().unwrap_or_default()
                                 * info.pixels_per_point;
 
-                            if let Some(mouse_pos) = mouse_pos.as_mut_float32() {
-                                mouse_pos[0] = cursor_pos.x;
-                                mouse_pos[1] = viewport.height as f32 - cursor_pos.y;
+                            mouse_pos[0] = cursor_pos.x;
+                            mouse_pos[1] = viewport.height as f32 - cursor_pos.y;
 
-                                if !*mouse_previously_down {
-                                    mouse_pos[2] = cursor_pos.x;
-                                    mouse_pos[3] = viewport.height as f32 - cursor_pos.y;
-                                }
+                            if !*mouse_previously_down {
+                                mouse_pos[2] = cursor_pos.x;
+                                mouse_pos[3] = viewport.height as f32 - cursor_pos.y;
                             }
 
                             *mouse_previously_down = true;
@@ -229,16 +225,14 @@ impl eframe::App for App {
                             *mouse_previously_down = false;
                         }
 
-                        let time = LocalArray::Float32(Vec::from([(Utc::now().timestamp_millis()
-                            - *start_time.lock())
-                            as f32
-                            / 1000.0]));
+                        let time =
+                            (Utc::now().timestamp_millis() - *start_time.lock()) as f32 / 1000.0;
 
                         let ctx = PaintContext {
                             viewport,
                             mouse_pos: &mouse_pos,
-                            frame_number: &frame_number,
-                            time: &time,
+                            frame_number: *frame_number,
+                            time,
                             keys_down: &keys_down,
                             keys_toggle: &keys_toggle,
                             keys_changed: *keys_changed,
@@ -247,9 +241,7 @@ impl eframe::App for App {
                         let mut example = example.lock();
                         example.paint(&gl, ctx).unwrap();
 
-                        frame_number
-                            .as_mut_int32()
-                            .map(|frame_number| frame_number[0] += 1);
+                        *frame_number += 1;
                     })),
                 };
 

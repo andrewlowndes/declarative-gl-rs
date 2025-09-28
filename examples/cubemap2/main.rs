@@ -1,3 +1,4 @@
+use concat_arrays::concat_arrays;
 use declarative_gl::*;
 use std::collections::HashMap;
 
@@ -47,88 +48,70 @@ impl Resources {
     }
 }
 
+const LEFT_TOP_FRONT: [f32; 3] = [-1.0, 1.0, -1.0];
+const LEFT_TOP_BACK: [f32; 3] = [-1.0, 1.0, 1.0];
+const RIGHT_TOP_FRONT: [f32; 3] = [1.0, 1.0, -1.0];
+const RIGHT_TOP_BACK: [f32; 3] = [1.0, 1.0, 1.0];
+const LEFT_BOTTOM_FRONT: [f32; 3] = [-1.0, -1.0, -1.0];
+const LEFT_BOTTOM_BACK: [f32; 3] = [-1.0, -1.0, 1.0];
+const RIGHT_BOTTOM_FRONT: [f32; 3] = [1.0, -1.0, -1.0];
+const RIGHT_BOTTOM_BACK: [f32; 3] = [1.0, -1.0, 1.0];
+
 struct Demo {
     texture_width: u32,
     texture_height: u32,
-    positive_x_points: LocalArray,
-    negative_x_points: LocalArray,
-    positive_y_points: LocalArray,
-    negative_y_points: LocalArray,
-    positive_z_points: LocalArray,
-    negative_z_points: LocalArray,
+    positive_x_points: [f32; 12],
+    negative_x_points: [f32; 12],
+    positive_y_points: [f32; 12],
+    negative_y_points: [f32; 12],
+    positive_z_points: [f32; 12],
+    negative_z_points: [f32; 12],
     resources: Option<Resources>,
 }
 
 impl Default for Demo {
     fn default() -> Self {
-        let left_top_front: &[f32] = &[-1.0, 1.0, -1.0];
-        let left_top_back: &[f32] = &[-1.0, 1.0, 1.0];
-        let right_top_front: &[f32] = &[1.0, 1.0, -1.0];
-        let right_top_back: &[f32] = &[1.0, 1.0, 1.0];
-        let left_bottom_front: &[f32] = &[-1.0, -1.0, -1.0];
-        let left_bottom_back: &[f32] = &[-1.0, -1.0, 1.0];
-        let right_bottom_front: &[f32] = &[1.0, -1.0, -1.0];
-        let right_bottom_back: &[f32] = &[1.0, -1.0, 1.0];
+        let positive_x_points = concat_arrays![
+            RIGHT_TOP_BACK,
+            RIGHT_TOP_FRONT,
+            RIGHT_BOTTOM_BACK,
+            RIGHT_BOTTOM_FRONT,
+        ];
 
-        let positive_x_points = LocalArray::Float32(
-            [
-                right_top_back,
-                right_top_front,
-                right_bottom_back,
-                right_bottom_front,
-            ]
-            .concat(),
-        );
+        let negative_x_points = concat_arrays![
+            LEFT_TOP_FRONT,
+            LEFT_TOP_BACK,
+            LEFT_BOTTOM_FRONT,
+            LEFT_BOTTOM_BACK,
+        ];
 
-        let negative_x_points = LocalArray::Float32(
-            [
-                left_top_front,
-                left_top_back,
-                left_bottom_front,
-                left_bottom_back,
-            ]
-            .concat(),
-        );
+        let positive_y_points = concat_arrays![
+            LEFT_TOP_FRONT,
+            RIGHT_TOP_FRONT,
+            LEFT_TOP_BACK,
+            RIGHT_TOP_BACK,
+        ];
 
-        let positive_y_points = LocalArray::Float32(
-            [
-                left_top_front,
-                right_top_front,
-                left_top_back,
-                right_top_back,
-            ]
-            .concat(),
-        );
+        let negative_y_points = concat_arrays![
+            LEFT_BOTTOM_BACK,
+            RIGHT_BOTTOM_BACK,
+            LEFT_BOTTOM_FRONT,
+            RIGHT_BOTTOM_FRONT,
+        ];
 
-        let negative_y_points = LocalArray::Float32(
-            [
-                left_bottom_back,
-                right_bottom_back,
-                left_bottom_front,
-                right_bottom_front,
-            ]
-            .concat(),
-        );
+        let positive_z_points = concat_arrays![
+            LEFT_TOP_BACK,
+            RIGHT_TOP_BACK,
+            LEFT_BOTTOM_BACK,
+            RIGHT_BOTTOM_BACK,
+        ];
 
-        let positive_z_points = LocalArray::Float32(
-            [
-                left_top_back,
-                right_top_back,
-                left_bottom_back,
-                right_bottom_back,
-            ]
-            .concat(),
-        );
-
-        let negative_z_points = LocalArray::Float32(
-            [
-                right_top_front,
-                left_top_front,
-                right_bottom_front,
-                left_bottom_front,
-            ]
-            .concat(),
-        );
+        let negative_z_points = concat_arrays![
+            RIGHT_TOP_FRONT,
+            LEFT_TOP_FRONT,
+            RIGHT_BOTTOM_FRONT,
+            LEFT_BOTTOM_FRONT,
+        ];
 
         Self {
             texture_width: 1024,
@@ -568,10 +551,7 @@ impl shared::Example for Demo {
             return Ok(());
         };
 
-        let tex_resolution = LocalArray::Float32(Vec::from([
-            self.texture_width as f32,
-            self.texture_height as f32,
-        ]));
+        let tex_resolution = [self.texture_width as f32, self.texture_height as f32];
 
         // resize the framebuffer to fit the viewport
         resources.framebuffer.update(
@@ -586,13 +566,7 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let frame = ctx
-            .frame_number
-            .as_int32()
-            .map(|frame| frame[0])
-            .unwrap_or_default();
-
-        let (read_pass, write_pass) = if frame % 2 == 0 {
+        let (read_pass, write_pass) = if ctx.frame_number.is_multiple_of(2) {
             (&resources.back, &resources.front)
         } else {
             (&resources.front, &resources.back)
@@ -617,25 +591,16 @@ impl shared::Example for Demo {
                     uniforms: HashMap::from([
                         (
                             "iResolution".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &tex_resolution,
-                            }),
+                            UniformBinding::Float(&tex_resolution),
                         ),
                         (
                             "iFrame".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &ctx.frame_number,
-                            }),
+                            UniformBinding::Int(&[ctx.frame_number as i32]),
                         ),
-                        (
-                            "corners".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray { value: corners }),
-                        ),
+                        ("corners".to_string(), UniformBinding::Float(corners)),
                         (
                             "iChannel0".to_string(),
-                            UniformBinding::Sampler(UniformSampler {
-                                value: &read_pass.cubemap_texture,
-                            }),
+                            UniformBinding::Sampler(&read_pass.cubemap_texture),
                         ),
                     ]),
                     rasterize: Some(DrawRasterize {
@@ -666,24 +631,18 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(vec![
-                                ctx.viewport.width as f32,
-                                ctx.viewport.height as f32,
-                            ]),
-                        }),
+                        UniformBinding::Float(&[
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
                     ),
                     (
                         "iFrame".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.frame_number,
-                        }),
+                        UniformBinding::Int(&[ctx.frame_number as i32]),
                     ),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &write_pass.cubemap_texture,
-                        }),
+                        UniformBinding::Sampler(&write_pass.cubemap_texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {

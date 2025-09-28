@@ -84,7 +84,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: right_image.width(),
                                 height: right_image.height(),
-                                source: Some(TextureSource::TypedArray(right_image.into_bytes())),
+                                source: Some(right_image.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -99,7 +99,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: left_image.width(),
                                 height: left_image.height(),
-                                source: Some(TextureSource::TypedArray(left_image.into_bytes())),
+                                source: Some(left_image.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -114,7 +114,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: top_image.width(),
                                 height: top_image.height(),
-                                source: Some(TextureSource::TypedArray(top_image.into_bytes())),
+                                source: Some(top_image.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -129,7 +129,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: bottom_image.width(),
                                 height: bottom_image.height(),
-                                source: Some(TextureSource::TypedArray(bottom_image.into_bytes())),
+                                source: Some(bottom_image.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -144,7 +144,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: back_image.width(),
                                 height: back_image.height(),
-                                source: Some(TextureSource::TypedArray(back_image.into_bytes())),
+                                source: Some(back_image.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -159,7 +159,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: front_image.width(),
                                 height: front_image.height(),
-                                source: Some(TextureSource::TypedArray(front_image.into_bytes())),
+                                source: Some(front_image.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -196,24 +196,15 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(vec![
-                                ctx.viewport.width as f32,
-                                ctx.viewport.height as f32,
-                            ]),
-                        }),
+                        UniformBinding::Float(&[
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.texture,
-                        }),
+                        UniformBinding::Sampler(&resources.texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {

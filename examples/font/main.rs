@@ -188,12 +188,12 @@ impl shared::Example for Demo {
             }
         }
 
-        let lines_array = LocalArray::Float32(lines.iter().flatten().cloned().collect::<Vec<_>>());
+        let lines_array = lines.iter().flatten().cloned().collect::<Vec<_>>();
 
         let lines_buffer = Buffer::new(
             gl,
             CreateBuffer {
-                source: BufferSource::LocalArray(&lines_array),
+                source: BufferSource::LocalArray(as_u8_slice(&lines_array)),
                 usage: BufferUsage::StaticDraw,
                 ..Default::default()
             },
@@ -253,10 +253,7 @@ impl shared::Example for Demo {
             return Ok(());
         };
 
-        let i_resolution = LocalArray::Float32(Vec::from([
-            ctx.viewport.width as f32,
-            ctx.viewport.height as f32,
-        ]));
+        let i_resolution = [ctx.viewport.width as f32, ctx.viewport.height as f32];
 
         // resize the framebuffer to fit the window
         resources.framebuffer.update(
@@ -308,9 +305,7 @@ impl shared::Example for Demo {
                 instance_count: resources.lines.len() as u32,
                 uniforms: HashMap::from([(
                     "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &i_resolution,
-                    }),
+                    UniformBinding::Float(&i_resolution),
                 )]),
                 rasterize: Some(DrawRasterize {
                     framebuffer: &resources.framebuffer,
@@ -369,22 +364,13 @@ impl shared::Example for Demo {
                     uniforms: HashMap::from([
                         (
                             "iResolution".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &i_resolution,
-                            }),
+                            UniformBinding::Float(&i_resolution),
                         ),
                         (
                             "numPoints".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &LocalArray::Int32(Vec::from([num_points as i32])),
-                            }),
+                            UniformBinding::Int(&[num_points as i32]),
                         ),
-                        (
-                            "curve".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &LocalArray::Float32(Vec::from(curve)),
-                            }),
-                        ),
+                        ("curve".to_string(), UniformBinding::Float(curve)),
                     ]),
                     rasterize: Some(DrawRasterize {
                         framebuffer: &resources.framebuffer,
@@ -442,22 +428,13 @@ impl shared::Example for Demo {
                     uniforms: HashMap::from([
                         (
                             "iResolution".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &i_resolution,
-                            }),
+                            UniformBinding::Float(&i_resolution),
                         ),
                         (
                             "numPoints".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &LocalArray::Int32(Vec::from([num_points as i32])),
-                            }),
+                            UniformBinding::Int(&[num_points as i32]),
                         ),
-                        (
-                            "curve".to_string(),
-                            UniformBinding::LocalArray(UniformLocalArray {
-                                value: &LocalArray::Float32(Vec::from(curve)),
-                            }),
-                        ),
+                        ("curve".to_string(), UniformBinding::Float(curve)),
                     ]),
                     rasterize: Some(DrawRasterize {
                         framebuffer: &resources.framebuffer,
@@ -511,9 +488,7 @@ impl shared::Example for Demo {
                 count: 3,
                 uniforms: HashMap::from([(
                     "color".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &LocalArray::Float32(Vec::from([1.0, 1.0, 1.0])),
-                    }),
+                    UniformBinding::Float(&[1.0, 0.0, 1.0]),
                 )]),
                 rasterize: Some(DrawRasterize {
                     framebuffer: &resources.framebuffer,

@@ -6,7 +6,6 @@ use crate::{
         RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat,
         RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace,
     },
-    local_array::LocalArray,
     resource::{
         Buffer, Resource,
         texture::{Texture, TextureDetails},
@@ -406,7 +405,7 @@ impl Framebuffer {
     pub fn read_pixels(
         &mut self,
         gl: &glow::Context,
-        pixels: &mut LocalArray,
+        pixels: &mut [u8],
         params: ReadPixels,
     ) -> Result<(), BoxedError> {
         let mut cleanup = DisposableStack::new();
@@ -446,7 +445,7 @@ impl Framebuffer {
                 params.height,
                 params.format.into(),
                 params.datatype.into(),
-                glow::PixelPackData::Slice(Some(pixels.as_mut_u8_slice())),
+                glow::PixelPackData::Slice(Some(pixels)),
             );
         }
 

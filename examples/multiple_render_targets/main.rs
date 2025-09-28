@@ -110,7 +110,7 @@ impl shared::Example for Demo {
                                 datatype: TextureDataType::UnsignedByte,
                                 width: img.width(),
                                 height: img.height(),
-                                source: Some(TextureSource::TypedArray(img.into_bytes())),
+                                source: Some(img.as_bytes()),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -226,10 +226,7 @@ impl shared::Example for Demo {
             }
         }
 
-        let i_resolution = LocalArray::Float32(Vec::from([
-            ctx.viewport.width as f32,
-            ctx.viewport.height as f32,
-        ]));
+        let i_resolution = [ctx.viewport.width as f32, ctx.viewport.height as f32];
 
         resources.scene_shader_bindings.draw(
             gl,
@@ -240,21 +237,12 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
-                        }),
+                        UniformBinding::Float(&i_resolution),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.texture,
-                        }),
+                        UniformBinding::Sampler(&resources.texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {
@@ -294,33 +282,20 @@ impl shared::Example for Demo {
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
-                        }),
+                        UniformBinding::Float(&i_resolution),
                     ),
-                    (
-                        "iMouse".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &ctx.mouse_pos,
-                        }),
-                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                     (
                         "iChannel0".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.framebuffer_texture1,
-                        }),
+                        UniformBinding::Sampler(&resources.framebuffer_texture1),
                     ),
                     (
                         "iChannel1".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.framebuffer_texture2,
-                        }),
+                        UniformBinding::Sampler(&resources.framebuffer_texture2),
                     ),
                     (
                         "iChannel2".to_string(),
-                        UniformBinding::Sampler(UniformSampler {
-                            value: &resources.framebuffer_texture3,
-                        }),
+                        UniformBinding::Sampler(&resources.framebuffer_texture3),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {
