@@ -50,35 +50,38 @@ impl shared::Example for Demo {
             return Ok(());
         };
 
-        Clear {
-            color_attachments: Some(vec![ClearColor {
-                draw_buffer: 0,
-                color: Vec::from([0.1, 0.2, 0.3, 1.0]),
-            }]),
-            ..Default::default()
-        }
-        .run(gl)?;
-
-        Draw {
-            count: 3,
-            shader: Some(&resources.shader),
-            bindings: Some(&resources.bindings),
-            rasterize: Some(DrawRasterize {
-                viewport: Viewport {
-                    x: Some(ctx.viewport.x),
-                    y: Some(ctx.viewport.y),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
-                    ..Default::default()
+        DEFAULT_FRAMEBUFFER.clear(
+            gl,
+            Clear {
+                color_attachments: Some(vec![ClearColor {
+                    draw_buffer: 0,
+                    color: Vec::from([0.1, 0.2, 0.3, 1.0]),
                 }]),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
+
+        resources.bindings.draw(
+            gl,
+            Draw {
+                count: 3,
+                shader: Some(&resources.shader),
+                rasterize: Some(DrawRasterize {
+                    viewport: Viewport {
+                        x: Some(ctx.viewport.x),
+                        y: Some(ctx.viewport.y),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )?;
 
         Ok(())
     }

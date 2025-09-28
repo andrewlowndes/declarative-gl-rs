@@ -179,113 +179,118 @@ impl shared::Example for Demo {
             },
         )?;
 
-        Clear {
-            framebuffer: Some(&resources.framebuffer),
-            color_attachments: Some(vec![ClearColor {
-                draw_buffer: 0,
-                color: Vec::from([0.0, 0.0, 0.0, 1.0]),
-            }]),
-            ..Default::default()
-        }
-        .run(&gl)?;
-
-        Draw {
-            mode: DrawMode::TriangleStrip,
-            count: 4,
-            instance_count: Some(self.num_lines),
-            shader: Some(&resources.line_edge_shader),
-            bindings: Some(&resources.line_edge_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &i_resolution,
-                    }),
-                ),
-                (
-                    "iFrameRes".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &LocalArray::Float32(vec![
-                            framebuffer_width as f32,
-                            framebuffer_height as f32,
-                        ]),
-                    }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                framebuffer: Some(&resources.framebuffer),
-                viewport: Viewport {
-                    x: Some(0),
-                    y: Some(0),
-                    width: Some(framebuffer_width),
-                    height: Some(framebuffer_height),
-                },
+        resources.framebuffer.clear(
+            gl,
+            Clear {
+                color_attachments: Some(vec![ClearColor {
+                    draw_buffer: 0,
+                    color: Vec::from([0.0, 0.0, 0.0, 1.0]),
+                }]),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(&gl)?;
+            },
+        )?;
+
+        resources.line_edge_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::TriangleStrip,
+                count: 4,
+                instance_count: Some(self.num_lines),
+                shader: Some(&resources.line_edge_shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &i_resolution,
+                        }),
+                    ),
+                    (
+                        "iFrameRes".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &LocalArray::Float32(vec![
+                                framebuffer_width as f32,
+                                framebuffer_height as f32,
+                            ]),
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    framebuffer: Some(&resources.framebuffer),
+                    viewport: Viewport {
+                        x: Some(0),
+                        y: Some(0),
+                        width: Some(framebuffer_width),
+                        height: Some(framebuffer_height),
+                    },
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )?;
 
         // since we are using a frambuffer for demo purposes we can blit it straight to the default framebuffer
-        BlitFramebuffer {
-            read_framebuffer: Some(&resources.framebuffer),
-            read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: Vec::from([DrawBuffer::Back]),
-            src_x0: Some(0),
-            src_y0: Some(0),
-            src_x1: Some(framebuffer_width as i32),
-            src_y1: Some(framebuffer_height as i32),
-            dst_x0: Some(ctx.viewport.x),
-            dst_y0: Some(ctx.viewport.y),
-            dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
-            dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
-            color: true,
-            depth: false,
-            stencil: false,
-            filter: BlitFramebufferFilter::Nearest,
-            ..Default::default()
-        }
-        .run(gl)?;
+        resources.framebuffer.blit(
+            gl,
+            &DEFAULT_FRAMEBUFFER,
+            Blit {
+                read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+                draw_buffers: Vec::from([DrawBuffer::Back]),
+                src_x0: Some(0),
+                src_y0: Some(0),
+                src_x1: Some(framebuffer_width as i32),
+                src_y1: Some(framebuffer_height as i32),
+                dst_x0: Some(ctx.viewport.x),
+                dst_y0: Some(ctx.viewport.y),
+                dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
+                dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+                color: true,
+                depth: false,
+                stencil: false,
+                filter: BlitFramebufferFilter::Nearest,
+                ..Default::default()
+            },
+        )?;
 
         // draw a line on top so we can see if what pixels go through
-        Draw {
-            mode: DrawMode::Lines,
-            count: 2,
-            instance_count: Some(self.num_lines),
-            shader: Some(&resources.line_shader),
-            bindings: Some(&resources.line_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &i_resolution,
-                    }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                viewport: Viewport {
-                    x: Some(ctx.viewport.x),
-                    y: Some(ctx.viewport.y),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
+        resources.line_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Lines,
+                count: 2,
+                instance_count: Some(self.num_lines),
+                shader: Some(&resources.line_shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &i_resolution,
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    viewport: Viewport {
+                        x: Some(ctx.viewport.x),
+                        y: Some(ctx.viewport.y),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    ..Default::default()
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
         Ok(())
     }

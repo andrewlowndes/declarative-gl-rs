@@ -1,8 +1,11 @@
 // #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // hide console window on Windows in release
 
 use chrono::Utc;
-use declarative_gl::{ LocalArray, BoxedError };
-use eframe::{egui, egui_glow, glow::{self, HasContext}};
+use declarative_gl::{BoxedError, LocalArray};
+use eframe::{
+    egui, egui_glow,
+    glow::{self, HasContext},
+};
 use egui::{Frame, Modifiers};
 use parking_lot::Mutex;
 use std::{collections::HashSet, sync::Arc};
@@ -16,7 +19,7 @@ pub struct Viewport {
 }
 
 pub struct PaintContext<'a> {
-    pub viewport: Viewport, 
+    pub viewport: Viewport,
     pub mouse_pos: &'a LocalArray,
     pub frame_number: &'a LocalArray,
     pub time: &'a LocalArray,
@@ -45,7 +48,10 @@ struct App {
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, mut example: Box<dyn Example + Send + Sync>) -> Result<Self, BoxedError> {
+    fn new(
+        cc: &eframe::CreationContext<'_>,
+        mut example: Box<dyn Example + Send + Sync>,
+    ) -> Result<Self, BoxedError> {
         let gl = cc
             .gl
             .as_ref()
@@ -66,7 +72,9 @@ impl App {
         Ok(Self {
             example: Arc::new(Mutex::new(example)),
             mouse_previously_down: Arc::new(Mutex::new(false)),
-            mouse_pos: Arc::new(Mutex::new(LocalArray::Float32(Vec::from([0.0, 0.0, 0.0, 0.0])))),
+            mouse_pos: Arc::new(Mutex::new(LocalArray::Float32(Vec::from([
+                0.0, 0.0, 0.0, 0.0,
+            ])))),
             frame_number: Arc::new(Mutex::new(LocalArray::Int32(Vec::from([0])))),
             start_time: Arc::new(Mutex::new(Utc::now().timestamp_millis())),
             last_keys_down: Default::default(),
@@ -148,89 +156,105 @@ impl eframe::App for App {
             *self.keys_changed.lock() = key_or_modifier_changed;
         });
 
-        egui::CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
-            let (rect, response) =
-                ui.allocate_exact_size(ui.available_size(), egui::Sense::drag());
+        egui::CentralPanel::default()
+            .frame(Frame::NONE)
+            .show(ctx, |ui| {
+                let (rect, response) =
+                    ui.allocate_exact_size(ui.available_size(), egui::Sense::drag());
 
-            // Clone locals so we can move them into the paint callback:
-            let example = self.example.clone();
-            let mouse_pos = self.mouse_pos.clone();
-            let mouse_previously_down = self.mouse_previously_down.clone();
-            let frame_number = self.frame_number.clone();
-            let start_time = self.start_time.clone();
-            let keys_down = self.keys_down.clone();
-            let keys_toggle = self.keys_toggle.clone();
-            let keys_changed = self.keys_changed.clone();
+                // Clone locals so we can move them into the paint callback:
+                let example = self.example.clone();
+                let mouse_pos = self.mouse_pos.clone();
+                let mouse_previously_down = self.mouse_previously_down.clone();
+                let frame_number = self.frame_number.clone();
+                let start_time = self.start_time.clone();
+                let keys_down = self.keys_down.clone();
+                let keys_toggle = self.keys_toggle.clone();
+                let keys_changed = self.keys_changed.clone();
 
-            // using callbacks is not something we can do really since in wasm the gl structures are not Send!
-            let callback = egui::PaintCallback {
-                rect,
-                callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
-                    let gl = painter.gl();
+                // using callbacks is not something we can do really since in wasm the gl structures are not Send!
+                let callback = egui::PaintCallback {
+                    rect,
+                    callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
+                        let gl = painter.gl();
 
-                    // undo egui glow state
-                    unsafe {
-                        gl.disable(glow::SCISSOR_TEST);
-                        gl.disable(glow::BLEND);
-                    }
-                    
-                    // need to bake own viewport settings so we get the clipping behaviour when resizing
-                    let viewport_x = (info.pixels_per_point * info.viewport.min.x).round() as i32;
-                    let top_px = (info.pixels_per_point * info.viewport.min.y).round() as i32;
-                    let right_px = (info.pixels_per_point * info.viewport.max.x).round() as i32;
-                    let bottom_px = (info.pixels_per_point * info.viewport.max.y).round() as i32;
-                    let viewport_width = (right_px - viewport_x) as u32;
-                    let viewport_height = (bottom_px - top_px) as u32;
-                    let viewport_y = (info.screen_size_px[1] as i32 - viewport_height as i32) - top_px;
-
-                    let viewport = Viewport { x: viewport_x, y: viewport_y, width: viewport_width, height: viewport_height };
-
-                    let mut mouse_previously_down = mouse_previously_down.lock();
-                    let mut mouse_pos = mouse_pos.lock();
-                    let mut frame_number = frame_number.lock();
-                    let keys_down = keys_down.lock();
-                    let keys_toggle = keys_toggle.lock();
-                    let keys_changed = keys_changed.lock();
-
-                    if response.is_pointer_button_down_on() {
-                        let cursor_pos = response.interact_pointer_pos().unwrap_or_default() * info.pixels_per_point;
-
-                        if let Some(mouse_pos) = mouse_pos.as_mut_float32() {
-                            mouse_pos[0] = cursor_pos.x;
-                            mouse_pos[1] = viewport.height as f32 - cursor_pos.y;
-
-                            if !*mouse_previously_down {
-                                mouse_pos[2] = cursor_pos.x;
-                                mouse_pos[3] = viewport.height as f32 - cursor_pos.y;
-                            }
+                        // undo egui glow state
+                        unsafe {
+                            gl.disable(glow::SCISSOR_TEST);
+                            gl.disable(glow::BLEND);
                         }
 
-                        *mouse_previously_down = true;
-                    } else {
-                        *mouse_previously_down = false;
-                    }
+                        // need to bake own viewport settings so we get the clipping behaviour when resizing
+                        let viewport_x =
+                            (info.pixels_per_point * info.viewport.min.x).round() as i32;
+                        let top_px = (info.pixels_per_point * info.viewport.min.y).round() as i32;
+                        let right_px = (info.pixels_per_point * info.viewport.max.x).round() as i32;
+                        let bottom_px =
+                            (info.pixels_per_point * info.viewport.max.y).round() as i32;
+                        let viewport_width = (right_px - viewport_x) as u32;
+                        let viewport_height = (bottom_px - top_px) as u32;
+                        let viewport_y =
+                            (info.screen_size_px[1] as i32 - viewport_height as i32) - top_px;
 
-                    let time = LocalArray::Float32(Vec::from([(Utc::now().timestamp_millis() - *start_time.lock()) as f32 / 1000.0]));
+                        let viewport = Viewport {
+                            x: viewport_x,
+                            y: viewport_y,
+                            width: viewport_width,
+                            height: viewport_height,
+                        };
 
-                    let ctx = PaintContext {
-                        viewport, 
-                        mouse_pos: &mouse_pos, 
-                        frame_number: &frame_number, 
-                        time: &time, 
-                        keys_down: &keys_down,
-                        keys_toggle: &keys_toggle,
-                        keys_changed: *keys_changed,
-                    };
+                        let mut mouse_previously_down = mouse_previously_down.lock();
+                        let mut mouse_pos = mouse_pos.lock();
+                        let mut frame_number = frame_number.lock();
+                        let keys_down = keys_down.lock();
+                        let keys_toggle = keys_toggle.lock();
+                        let keys_changed = keys_changed.lock();
 
-                    let mut example = example.lock();
-                    example.paint(&gl, ctx).unwrap();
+                        if response.is_pointer_button_down_on() {
+                            let cursor_pos = response.interact_pointer_pos().unwrap_or_default()
+                                * info.pixels_per_point;
 
-                    frame_number.as_mut_int32().map(|frame_number| frame_number[0] += 1);
-                })),
-            };
+                            if let Some(mouse_pos) = mouse_pos.as_mut_float32() {
+                                mouse_pos[0] = cursor_pos.x;
+                                mouse_pos[1] = viewport.height as f32 - cursor_pos.y;
 
-            ui.painter().add(callback);
-        });
+                                if !*mouse_previously_down {
+                                    mouse_pos[2] = cursor_pos.x;
+                                    mouse_pos[3] = viewport.height as f32 - cursor_pos.y;
+                                }
+                            }
+
+                            *mouse_previously_down = true;
+                        } else {
+                            *mouse_previously_down = false;
+                        }
+
+                        let time = LocalArray::Float32(Vec::from([(Utc::now().timestamp_millis()
+                            - *start_time.lock())
+                            as f32
+                            / 1000.0]));
+
+                        let ctx = PaintContext {
+                            viewport,
+                            mouse_pos: &mouse_pos,
+                            frame_number: &frame_number,
+                            time: &time,
+                            keys_down: &keys_down,
+                            keys_toggle: &keys_toggle,
+                            keys_changed: *keys_changed,
+                        };
+
+                        let mut example = example.lock();
+                        example.paint(&gl, ctx).unwrap();
+
+                        frame_number
+                            .as_mut_int32()
+                            .map(|frame_number| frame_number[0] += 1);
+                    })),
+                };
+
+                ui.painter().add(callback);
+            });
 
         ctx.request_repaint();
     }
@@ -340,30 +364,30 @@ fn key_code(key: egui::Key) -> Option<u8> {
         egui::Key::Copy => 67,
         egui::Key::Cut => 88,
         egui::Key::Paste => 86,
-        egui::Key::BrowserBack |
-        egui::Key::F13 |
-        egui::Key::F14 |
-        egui::Key::F15 |
-        egui::Key::F16 |
-        egui::Key::F17 |
-        egui::Key::F18 |
-        egui::Key::F19 |
-        egui::Key::F20 |
-        egui::Key::F21 |
-        egui::Key::F22 |
-        egui::Key::F23 |
-        egui::Key::F24 |
-        egui::Key::F25 |
-        egui::Key::F26 |
-        egui::Key::F27 |
-        egui::Key::F28 |
-        egui::Key::F29 |
-        egui::Key::F30 |
-        egui::Key::F31 |
-        egui::Key::F32 |
-        egui::Key::F33 |
-        egui::Key::F34 |
-        egui::Key::F35 => {
+        egui::Key::BrowserBack
+        | egui::Key::F13
+        | egui::Key::F14
+        | egui::Key::F15
+        | egui::Key::F16
+        | egui::Key::F17
+        | egui::Key::F18
+        | egui::Key::F19
+        | egui::Key::F20
+        | egui::Key::F21
+        | egui::Key::F22
+        | egui::Key::F23
+        | egui::Key::F24
+        | egui::Key::F25
+        | egui::Key::F26
+        | egui::Key::F27
+        | egui::Key::F28
+        | egui::Key::F29
+        | egui::Key::F30
+        | egui::Key::F31
+        | egui::Key::F32
+        | egui::Key::F33
+        | egui::Key::F34
+        | egui::Key::F35 => {
             return None;
         }
     })
@@ -390,5 +414,6 @@ pub fn init<E: Example + Send + Sync + 'static>(example: E) {
 
             Ok(Box::new(app))
         }),
-    ).unwrap();
+    )
+    .unwrap();
 }

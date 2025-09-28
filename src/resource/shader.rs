@@ -1,6 +1,6 @@
 use crate::{
-    Resource,
     constants::{ActiveUniformType, DerivativeHint, ShaderTransformFeedbackBufferMode},
+    resource::Resource,
     utils::BoxedError,
 };
 use glow::{self as GL, HasContext};
@@ -72,8 +72,8 @@ pub struct ShaderInfo {
 }
 
 impl Shader {
-    pub fn new(gl: &glow::Context, resource: CreateShader) -> Result<Self, BoxedError> {
-        if let Some(derivative_hint) = resource.derivative_hint {
+    pub fn new(gl: &glow::Context, params: CreateShader) -> Result<Self, BoxedError> {
+        if let Some(derivative_hint) = params.derivative_hint {
             unsafe { gl.hint(GL::FRAGMENT_SHADER_DERIVATIVE_HINT, derivative_hint.into()) };
         }
 
@@ -90,7 +90,7 @@ impl Shader {
         unsafe {
             gl.shader_source(
                 vertex_shader,
-                &[shader_version, &resource.vertex_shader.source].concat(),
+                &[shader_version, &params.vertex_shader.source].concat(),
             );
             gl.compile_shader(vertex_shader);
         }
@@ -105,7 +105,7 @@ impl Shader {
         unsafe {
             gl.shader_source(
                 fragment_shader,
-                &[shader_version, &resource.fragment_shader.source].concat(),
+                &[shader_version, &params.fragment_shader.source].concat(),
             );
             gl.compile_shader(fragment_shader);
         }
@@ -122,7 +122,7 @@ impl Shader {
             gl.attach_shader(program, fragment_shader);
         }
 
-        if let Some(transform_feedback) = &resource.transform_feedback {
+        if let Some(transform_feedback) = &params.transform_feedback {
             unsafe {
                 gl.transform_feedback_varyings(
                     program,
@@ -285,7 +285,7 @@ impl Shader {
             active_uniform_blocks,
             active_uniforms,
             active_transform_feedback,
-            transform_feedback: resource.transform_feedback,
+            transform_feedback: params.transform_feedback,
             deleted: false,
         })
     }

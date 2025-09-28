@@ -111,61 +111,64 @@ impl shared::Example for Demo {
             return Ok(());
         };
 
-        Clear {
-            color_attachments: Some(vec![ClearColor {
-                draw_buffer: 0,
-                color: Vec::from([0.0, 0.0, 0.0, 0.0]),
-            }]),
-            clear_depth: Some(1.0),
-            ..Default::default()
-        }
-        .run(gl)?;
+        DEFAULT_FRAMEBUFFER.clear(
+            gl,
+            Clear {
+                color_attachments: Some(vec![ClearColor {
+                    draw_buffer: 0,
+                    color: Vec::from([0.0, 0.0, 0.0, 0.0]),
+                }]),
+                clear_depth: Some(1.0),
+                ..Default::default()
+            },
+        )?;
 
-        Draw {
-            mode: DrawMode::Triangles,
-            count: self.triangle_count * 3,
-            shader: Some(&resources.shader),
-            bindings: Some(&resources.bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &LocalArray::Float32(vec![
-                            ctx.viewport.width as f32,
-                            ctx.viewport.height as f32,
-                        ]),
+        resources.bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: self.triangle_count * 3,
+                shader: Some(&resources.shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &LocalArray::Float32(vec![
+                                ctx.viewport.width as f32,
+                                ctx.viewport.height as f32,
+                            ]),
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    depth_test: Some(DepthTest {
+                        func: DepthFunc::Less,
+                        z_near: 0.0,
+                        z_far: 1.0,
+                        mask: true,
+                        ..Default::default()
                     }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                depth_test: Some(DepthTest {
-                    func: DepthFunc::Less,
-                    z_near: 0.0,
-                    z_far: 1.0,
-                    mask: true,
+                    viewport: Viewport {
+                        x: Some(ctx.viewport.x),
+                        y: Some(ctx.viewport.y),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
                     ..Default::default()
                 }),
-                viewport: Viewport {
-                    x: Some(ctx.viewport.x),
-                    y: Some(ctx.viewport.y),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
-                    ..Default::default()
-                }]),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
         Ok(())
     }

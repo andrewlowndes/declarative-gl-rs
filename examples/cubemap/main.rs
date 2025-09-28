@@ -207,59 +207,60 @@ impl shared::Example for Demo {
             },
         )?;
 
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&cubemap_shader),
-            bindings: Some(&cubemap_shader_bindings),
-            uniforms: HashMap::from([(
-                "iResolution".to_string(),
-                UniformBinding::LocalArray(UniformLocalArray {
-                    value: &LocalArray::Float32(vec![
-                        self.texture_width as f32,
-                        self.texture_height as f32,
+        cubemap_shader_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                shader: Some(&cubemap_shader),
+                uniforms: HashMap::from([(
+                    "iResolution".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &LocalArray::Float32(vec![
+                            self.texture_width as f32,
+                            self.texture_height as f32,
+                        ]),
+                    }),
+                )]),
+                rasterize: Some(DrawRasterize {
+                    framebuffer: Some(&cubemap_framebuffer),
+                    viewport: Viewport {
+                        x: Some(0),
+                        y: Some(0),
+                        width: Some(self.texture_width),
+                        height: Some(self.texture_height),
+                    },
+                    draw_buffers: Some(vec![
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
                     ]),
+                    ..Default::default()
                 }),
-            )]),
-            rasterize: Some(DrawRasterize {
-                framebuffer: Some(&cubemap_framebuffer),
-                viewport: Viewport {
-                    x: Some(0),
-                    y: Some(0),
-                    width: Some(self.texture_width),
-                    height: Some(self.texture_height),
-                },
-                draw_buffers: Some(vec![
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
-                ]),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
         self.resources = Some(Resources {
             cubemap_shader,
@@ -278,50 +279,51 @@ impl shared::Example for Demo {
             return Ok(());
         };
 
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&resources.image_shader),
-            bindings: Some(&resources.image_shader_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &LocalArray::Float32(vec![
-                            ctx.viewport.width as f32,
-                            ctx.viewport.height as f32,
-                        ]),
-                    }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-                (
-                    "iChannel0".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &resources.cubemap_framebuffer_texture,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                viewport: Viewport {
-                    x: Some(ctx.viewport.x),
-                    y: Some(ctx.viewport.y),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
+        resources.image_shader_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                shader: Some(&resources.image_shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &LocalArray::Float32(vec![
+                                ctx.viewport.width as f32,
+                                ctx.viewport.height as f32,
+                            ]),
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                    (
+                        "iChannel0".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &resources.cubemap_framebuffer_texture,
+                        }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    viewport: Viewport {
+                        x: Some(ctx.viewport.x),
+                        y: Some(ctx.viewport.y),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
                     ..Default::default()
-                }]),
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
         Ok(())
     }

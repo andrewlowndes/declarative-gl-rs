@@ -1,10 +1,10 @@
 use crate::{
-    LocalArray,
     constants::{
         MipmapHint, TEXTURE_FORMAT_MAPPING, TextureCubeMapFace, TextureDataType, TextureFormat,
         TextureInternalFormat,
     },
-    resource::Resource,
+    local_array::LocalArray,
+    resource::{Buffer, Resource},
     utils::{BoxedError, DisposableStack, Unpack, set_unpack},
 };
 use glow::{self as GL, HasContext, PixelUnpackData};
@@ -293,11 +293,44 @@ pub struct TextureInfo {
     pub max_levels: i32,
 }
 
+#[derive(Default)]
+pub struct CopyFromBuffer {
+    pub offset: u32,
+    pub level: i32,
+    pub xoffset: i32,
+    pub yoffset: i32,
+    pub width: i32,
+    pub height: i32,
+
+    // 3D/2DArray textures only
+    pub zoffset: Option<i32>,
+    pub depth: Option<i32>,
+
+    // Cubemap texture only
+    pub face: Option<TextureCubeMapFace>,
+}
+
+#[derive(Default)]
+pub struct CopyFromArray {
+    pub level: i32,
+    pub xoffset: i32,
+    pub yoffset: i32,
+    pub width: i32,
+    pub height: i32,
+
+    // 3D/2DArray textures only
+    pub zoffset: Option<i32>,
+    pub depth: Option<i32>,
+
+    // Cubemap texture only
+    pub face: Option<TextureCubeMapFace>,
+}
+
 impl Texture {
-    pub fn new(gl: &glow::Context, resource: CreateTexture<'_>) -> Result<Self, BoxedError> {
+    pub fn new(gl: &glow::Context, params: CreateTexture<'_>) -> Result<Self, BoxedError> {
         let texture = unsafe { gl.create_texture()? };
 
-        let details = Self::load_texture(gl, texture, resource)?;
+        let details = Self::load_texture(gl, texture, params)?;
 
         Ok(Self {
             texture,
@@ -306,12 +339,12 @@ impl Texture {
         })
     }
 
-    pub fn load_texture(
+    fn load_texture(
         gl: &glow::Context,
         texture: glow::Texture,
-        resource: CreateTexture<'_>,
+        params: CreateTexture<'_>,
     ) -> Result<TextureDetails, BoxedError> {
-        let target = resource.ty.target();
+        let target = params.ty.target();
 
         let mut cleanup = DisposableStack::new();
 
@@ -323,7 +356,7 @@ impl Texture {
 
         let details;
 
-        match resource.ty {
+        match params.ty {
             TextureType::Texture2D(tex) => {
                 let mut level_details = Vec::new();
 
@@ -559,7 +592,7 @@ impl Texture {
             }
         }
 
-        if let Some(mipmap_hint) = resource.generate_mipmap.as_ref() {
+        if let Some(mipmap_hint) = params.generate_mipmap.as_ref() {
             unsafe { gl.hint(GL::GENERATE_MIPMAP_HINT, (*mipmap_hint).into()) };
             unsafe { gl.generate_mipmap(target) };
         }
@@ -570,7 +603,7 @@ impl Texture {
     pub fn update(
         &mut self,
         gl: &glow::Context,
-        resource: CreateTexture<'_>,
+        params: CreateTexture<'_>,
     ) -> Result<(), BoxedError> {
         // if the dimensions of any of the texture levels has changed then resize the texture
         // only do this where the source is empty for now otherwise the source will also need updating
@@ -676,8 +709,277 @@ impl Texture {
             return Ok(());
         }*/
 
-        let new_details = Self::load_texture(gl, self.texture, resource)?;
+        let new_details = Self::load_texture(gl, self.texture, params)?;
         self.details = new_details;
+
+        Ok(())
+    }
+
+    pub fn copy_from_buffer(
+        &self,
+        gl: &glow::Context,
+        buffer: &Buffer,
+        params: CopyFromBuffer,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        unsafe {
+            gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, Some(buffer.buffer));
+            gl.bind_texture(GL::TEXTURE_2D, Some(self.texture));
+        }
+
+        cleanup.defer(|| unsafe {
+            gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, None);
+            gl.bind_texture(GL::TEXTURE_2D, None);
+        });
+
+        let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
+
+        match &self.details {
+            TextureDetails::Texture2D(tex) => {
+                let level =
+                    tex.base.levels.get(params.level as usize).ok_or_else(|| {
+                        format!("Texture level does not exist for {}", params.level)
+                    })?;
+
+                // read the format and datatype associated to the texture level for now
+                let format_mapping = texture_format_mapping
+                    .get(&level.base.internalformat)
+                    .ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(gl, level.base.unpack.as_ref());
+                unsafe {
+                    gl.tex_sub_image_2d(
+                        GL::TEXTURE_2D,
+                        params.level,
+                        params.xoffset,
+                        params.yoffset,
+                        params.width,
+                        params.height,
+                        format_mapping.format.into(),
+                        level.base.datatype.into(),
+                        PixelUnpackData::BufferOffset(params.offset),
+                    );
+                }
+            }
+            TextureDetails::TextureCubeMap(tex) => {
+                let face = params
+                    .face
+                    .ok_or("A face must be provided for a cubemap texture")?;
+                let level = tex
+                    .face(&face)
+                    .levels
+                    .get(params.level as usize)
+                    .ok_or("Could not find level for the cubemap face")?;
+                let format_mapping = texture_format_mapping
+                    .get(&level.base.internalformat)
+                    .ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(gl, level.base.unpack.as_ref());
+                unsafe {
+                    gl.tex_sub_image_2d(
+                        face.into(),
+                        params.level,
+                        params.xoffset,
+                        params.yoffset,
+                        params.width,
+                        params.height,
+                        format_mapping.format.into(),
+                        level.base.datatype.into(),
+                        PixelUnpackData::BufferOffset(params.offset),
+                    );
+                }
+            }
+            TextureDetails::Texture3D(tex) => {
+                let level =
+                    tex.base.levels.get(params.level as usize).ok_or_else(|| {
+                        format!("Texture level does not exist for {}", params.level)
+                    })?;
+                let format_mapping = texture_format_mapping
+                    .get(&level.base.internalformat)
+                    .ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(gl, level.base.unpack.as_ref());
+                unsafe {
+                    gl.tex_sub_image_3d(
+                        GL::TEXTURE_3D,
+                        params.level,
+                        params.xoffset,
+                        params.yoffset,
+                        params.zoffset.unwrap_or_default(),
+                        params.width,
+                        params.height,
+                        params.depth.unwrap_or_default(),
+                        format_mapping.format.into(),
+                        level.base.datatype.into(),
+                        PixelUnpackData::BufferOffset(params.offset),
+                    );
+                }
+            }
+            TextureDetails::Texture2DArray(tex) => {
+                let level =
+                    tex.base.levels.get(params.level as usize).ok_or_else(|| {
+                        format!("Texture level does not exist for {}", params.level)
+                    })?;
+                let format_mapping = texture_format_mapping
+                    .get(&level.base.internalformat)
+                    .ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(gl, level.base.unpack.as_ref());
+                unsafe {
+                    gl.tex_sub_image_3d(
+                        GL::TEXTURE_2D_ARRAY,
+                        params.level,
+                        params.xoffset,
+                        params.yoffset,
+                        params.zoffset.unwrap_or_default(),
+                        params.width,
+                        params.height,
+                        params.depth.unwrap_or_default(),
+                        format_mapping.format.into(),
+                        level.base.datatype.into(),
+                        PixelUnpackData::BufferOffset(params.offset),
+                    );
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn copy_from_array(
+        &self,
+        gl: &glow::Context,
+        src_data: &LocalArray,
+        params: CopyFromArray,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        unsafe {
+            gl.flush();
+            gl.finish();
+        }
+
+        unsafe {
+            gl.bind_texture(GL::TEXTURE_2D, Some(self.texture));
+        }
+
+        cleanup.defer(|| unsafe {
+            gl.bind_texture(GL::TEXTURE_2D, None);
+        });
+
+        let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
+
+        let pixels = PixelUnpackData::Slice(Some(src_data.as_u8_slice()));
+
+        match &self.details {
+            TextureDetails::Texture2D(tex) => {
+                let level =
+                    tex.base.levels.get(params.level as usize).ok_or_else(|| {
+                        format!("Texture level does not exist for {}", params.level)
+                    })?;
+
+                // read the format and datatype associated to the texture level for now
+                let format_mapping = texture_format_mapping
+                    .get(&level.base.internalformat)
+                    .ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(gl, level.base.unpack.as_ref());
+                unsafe {
+                    gl.tex_sub_image_2d(
+                        GL::TEXTURE_2D,
+                        params.level,
+                        params.xoffset,
+                        params.yoffset,
+                        params.width,
+                        params.height,
+                        format_mapping.format.into(),
+                        level.base.datatype.into(),
+                        pixels,
+                    );
+                }
+            }
+            TextureDetails::TextureCubeMap(tex) => {
+                let face = params
+                    .face
+                    .ok_or("A face must be provided for a cubemap texture")?;
+                let level = tex
+                    .face(&face)
+                    .levels
+                    .get(params.level as usize)
+                    .ok_or("Could not find level for the cubemap face")?;
+                let format_mapping = texture_format_mapping
+                    .get(&level.base.internalformat)
+                    .ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(gl, level.base.unpack.as_ref());
+                unsafe {
+                    gl.tex_sub_image_2d(
+                        face.into(),
+                        params.level,
+                        params.xoffset,
+                        params.yoffset,
+                        params.width,
+                        params.height,
+                        format_mapping.format.into(),
+                        level.base.datatype.into(),
+                        pixels,
+                    );
+                }
+            }
+            TextureDetails::Texture3D(tex) => {
+                let level =
+                    tex.base.levels.get(params.level as usize).ok_or_else(|| {
+                        format!("Texture level does not exist for {}", params.level)
+                    })?;
+                let format_mapping = texture_format_mapping
+                    .get(&level.base.internalformat)
+                    .ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(gl, level.base.unpack.as_ref());
+                unsafe {
+                    gl.tex_sub_image_3d(
+                        GL::TEXTURE_3D,
+                        params.level,
+                        params.xoffset,
+                        params.yoffset,
+                        params.zoffset.unwrap_or_default(),
+                        params.width,
+                        params.height,
+                        params.depth.unwrap_or_default(),
+                        format_mapping.format.into(),
+                        level.base.datatype.into(),
+                        pixels,
+                    );
+                }
+            }
+            TextureDetails::Texture2DArray(tex) => {
+                let level =
+                    tex.base.levels.get(params.level as usize).ok_or_else(|| {
+                        format!("Texture level does not exist for {}", params.level)
+                    })?;
+                let format_mapping = texture_format_mapping
+                    .get(&level.base.internalformat)
+                    .ok_or("Invalid texture level internal format, no mapping")?;
+
+                set_unpack(gl, level.base.unpack.as_ref());
+                unsafe {
+                    gl.tex_sub_image_3d(
+                        GL::TEXTURE_2D_ARRAY,
+                        params.level,
+                        params.xoffset,
+                        params.yoffset,
+                        params.zoffset.unwrap_or_default(),
+                        params.width,
+                        params.height,
+                        params.depth.unwrap_or_default(),
+                        format_mapping.format.into(),
+                        level.base.datatype.into(),
+                        pixels,
+                    );
+                }
+            }
+        }
 
         Ok(())
     }

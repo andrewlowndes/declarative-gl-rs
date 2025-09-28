@@ -47,7 +47,7 @@ impl eframe::App for App {
                     rect,
                     callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
                         let mut writer = example.lock();
-                        writer.paint(&painter.gl(), info, response.clone());
+                        writer.paint(painter.gl(), info, response.clone()).unwrap();
                     })),
                 };
 
@@ -73,9 +73,7 @@ struct Example {
 }
 
 impl Example {
-    fn new(
-        gl: &glow::Context,
-    ) -> Result<Self, BoxedError> {
+    fn new(gl: &glow::Context) -> Result<Self, BoxedError> {
         let angle = LocalArray::Float32(Vec::from([0.0]));
 
         let shader = Shader::new(
@@ -125,10 +123,13 @@ impl Example {
             },
         )?;
 
-        let bindings = Bindings::new(gl, CreateBindings {
-            shader: Some(&shader),
-            ..Default::default()
-        })?;
+        let bindings = Bindings::new(
+            gl,
+            CreateBindings {
+                shader: Some(&shader),
+                ..Default::default()
+            },
+        )?;
 
         Ok(Example {
             angle,
@@ -137,8 +138,15 @@ impl Example {
         })
     }
 
-    fn paint(&mut self, gl: &glow::Context, info: PaintCallbackInfo, response: Response) {
-        self.angle.as_mut_float32().map(|angle| angle[0] += response.drag_motion().x * 0.01);
+    fn paint(
+        &mut self,
+        gl: &glow::Context,
+        info: PaintCallbackInfo,
+        response: Response,
+    ) -> Result<(), BoxedError> {
+        if let Some(angle) = self.angle.as_mut_float32() {
+            angle[0] += response.drag_motion().x * 0.01;
+        }
 
         //let viewport_size = info.viewport_in_pixels();
         // need to bake own viewport settings so we get the clipping behaviour when resizing
@@ -163,37 +171,39 @@ impl Example {
         let clip_width = clip_size.width_px as u32;
         let clip_height = clip_size.height_px as u32;
 
-        Draw {
-            count: 3,
-            shader: Some(&self.shader),
-            bindings: Some(&self.bindings),
-            uniforms: HashMap::from([(
-                "u_angle".to_string(),
-                UniformBinding::LocalArray(UniformLocalArray {
-                    value: Some(&self.angle),
-                }),
-            )]),
-            rasterize: Some(DrawRasterize {
-                viewport: Viewport {
-                    x: Some(viewport_x),
-                    y: Some(viewport_y),
-                    width: Some(viewport_width),
-                    height: Some(viewport_height),
-                },
-                scissor_test: Some(ScissorTest {
-                    x: Some(clip_x),
-                    y: Some(clip_y),
-                    width: Some(clip_width),
-                    height: Some(clip_height),
-                }),
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
+        self.bindings.draw(
+            gl,
+            Draw {
+                count: 3,
+                shader: Some(&self.shader),
+                uniforms: HashMap::from([(
+                    "u_angle".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray { value: &self.angle }),
+                )]),
+                rasterize: Some(DrawRasterize {
+                    viewport: Viewport {
+                        x: Some(viewport_x),
+                        y: Some(viewport_y),
+                        width: Some(viewport_width),
+                        height: Some(viewport_height),
+                    },
+                    scissor_test: Some(ScissorTest {
+                        x: Some(clip_x),
+                        y: Some(clip_y),
+                        width: Some(clip_width),
+                        height: Some(clip_height),
+                    }),
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
                     ..Default::default()
-                }]),
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }.run(&gl).unwrap();
+            },
+        )?;
+
+        Ok(())
     }
 
     fn delete(&mut self, gl: &glow::Context) {

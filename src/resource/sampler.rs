@@ -1,8 +1,9 @@
 use crate::{
-    BoxedError, Resource,
     constants::{
         SamplerCompareFunc, SamplerCompareMode, SamplerMagFilter, SamplerMinFilter, SamplerWrap,
     },
+    resource::Resource,
+    utils::BoxedError,
 };
 use glow::{self as GL, HasContext};
 
@@ -39,24 +40,24 @@ pub struct Sampler {
 }
 
 impl Sampler {
-    pub fn new(gl: &glow::Context, resource: CreateSampler) -> Result<Self, BoxedError> {
+    pub fn new(gl: &glow::Context, params: CreateSampler) -> Result<Self, BoxedError> {
         let sampler = unsafe { gl.create_sampler()? };
 
         // TODO: only effective with multiple levels (mipmaps)
-        if let Some(max_lod) = &resource.max_lod {
+        if let Some(max_lod) = &params.max_lod {
             unsafe {
                 gl.sampler_parameter_f32(sampler, GL::TEXTURE_MAX_LOD, *max_lod);
             }
         }
 
-        if let Some(min_lod) = &resource.min_lod {
+        if let Some(min_lod) = &params.min_lod {
             unsafe {
                 gl.sampler_parameter_f32(sampler, GL::TEXTURE_MIN_LOD, *min_lod);
             }
         }
 
         // TODO: compare functions only have effect with depth textures
-        if let Some(compare_func) = resource.compare_func {
+        if let Some(compare_func) = params.compare_func {
             unsafe {
                 gl.sampler_parameter_i32(
                     sampler,
@@ -66,7 +67,7 @@ impl Sampler {
             }
         }
 
-        if let Some(compare_mode) = resource.compare_mode {
+        if let Some(compare_mode) = params.compare_mode {
             unsafe {
                 gl.sampler_parameter_i32(
                     sampler,
@@ -80,31 +81,19 @@ impl Sampler {
             gl.sampler_parameter_i32(
                 sampler,
                 GL::TEXTURE_MAG_FILTER,
-                u32::from(resource.mag_filter) as i32,
+                u32::from(params.mag_filter) as i32,
             );
             gl.sampler_parameter_i32(
                 sampler,
                 GL::TEXTURE_MIN_FILTER,
-                u32::from(resource.min_filter) as i32,
+                u32::from(params.min_filter) as i32,
             );
-            gl.sampler_parameter_i32(
-                sampler,
-                GL::TEXTURE_WRAP_R,
-                u32::from(resource.wrap_r) as i32,
-            );
-            gl.sampler_parameter_i32(
-                sampler,
-                GL::TEXTURE_WRAP_S,
-                u32::from(resource.wrap_s) as i32,
-            );
-            gl.sampler_parameter_i32(
-                sampler,
-                GL::TEXTURE_WRAP_T,
-                u32::from(resource.wrap_t) as i32,
-            );
+            gl.sampler_parameter_i32(sampler, GL::TEXTURE_WRAP_R, u32::from(params.wrap_r) as i32);
+            gl.sampler_parameter_i32(sampler, GL::TEXTURE_WRAP_S, u32::from(params.wrap_s) as i32);
+            gl.sampler_parameter_i32(sampler, GL::TEXTURE_WRAP_T, u32::from(params.wrap_t) as i32);
         }
 
-        if let Some(max_anisotropy) = resource.max_anisotropy {
+        if let Some(max_anisotropy) = params.max_anisotropy {
             unsafe {
                 gl.sampler_parameter_f32(sampler, GL::TEXTURE_MAX_ANISOTROPY_EXT, max_anisotropy);
             }

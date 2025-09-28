@@ -231,112 +231,114 @@ impl shared::Example for Demo {
             ctx.viewport.height as f32,
         ]));
 
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&resources.scene_shader),
-            bindings: Some(&resources.scene_shader_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &i_resolution,
-                    }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-                (
-                    "iChannel0".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &resources.texture,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                framebuffer: Some(&resources.framebuffer),
-                viewport: Viewport {
-                    x: Some(0),
-                    y: Some(0),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
-                    FramebufferDrawBuffer {
-                        draw: true,
-                        ..Default::default()
-                    },
+        resources.scene_shader_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                shader: Some(&resources.scene_shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &i_resolution,
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                    (
+                        "iChannel0".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &resources.texture,
+                        }),
+                    ),
                 ]),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
-
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&resources.render_shader),
-            bindings: Some(&resources.render_shader_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &i_resolution,
-                    }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-                (
-                    "iChannel0".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &resources.framebuffer_texture1,
-                    }),
-                ),
-                (
-                    "iChannel1".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &resources.framebuffer_texture2,
-                    }),
-                ),
-                (
-                    "iChannel2".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &resources.framebuffer_texture3,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                viewport: Viewport {
-                    x: Some(ctx.viewport.x),
-                    y: Some(ctx.viewport.y),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
+                rasterize: Some(DrawRasterize {
+                    framebuffer: Some(&resources.framebuffer),
+                    viewport: Viewport {
+                        x: Some(0),
+                        y: Some(0),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
+                        FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        },
+                    ]),
                     ..Default::default()
-                }]),
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
+
+        resources.render_shader_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                shader: Some(&resources.render_shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &i_resolution,
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                    (
+                        "iChannel0".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &resources.framebuffer_texture1,
+                        }),
+                    ),
+                    (
+                        "iChannel1".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &resources.framebuffer_texture2,
+                        }),
+                    ),
+                    (
+                        "iChannel2".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &resources.framebuffer_texture3,
+                        }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    viewport: Viewport {
+                        x: Some(ctx.viewport.x),
+                        y: Some(ctx.viewport.y),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )?;
 
         Ok(())
     }

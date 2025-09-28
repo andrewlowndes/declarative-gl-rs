@@ -36,8 +36,30 @@ pub struct BufferInfo {
     pub usage: BufferUsage,
 }
 
+// Copies a GPU buffer to another GPU buffer
+#[derive(Default)]
+pub struct CopyBuffer {
+    pub read_offset: i32,
+    pub write_offset: i32,
+    pub size: i32,
+}
+
+// Downloads a GPU buffer data to a CPU array
+#[derive(Default)]
+pub struct GetBufferSubData {
+    pub src_byte_offset: Option<i32>,
+}
+
+// Updates a portion of a GPU buffer with a CPU array
+#[derive(Default)]
+pub struct BufferSubData {
+    //pub src_offset: u32,
+    pub dst_byte_offset: i32,
+    //pub length: u32,
+}
+
 impl Buffer {
-    pub fn new(gl: &glow::Context, resource: CreateBuffer) -> Result<Buffer, BoxedError> {
+    pub fn new(gl: &glow::Context, params: CreateBuffer) -> Result<Buffer, BoxedError> {
         let mut cleanup = DisposableStack::new();
         let buffer = unsafe { gl.create_buffer()? };
 
@@ -47,11 +69,11 @@ impl Buffer {
             unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, None) };
         });
 
-        let usage = resource.usage;
+        let usage = params.usage;
 
         let buffer_size;
 
-        match resource.source {
+        match params.source {
             BufferSource::LocalArray(source) => unsafe {
                 buffer_size = source.len() as u32;
                 gl.buffer_data_u8_slice(GL::ARRAY_BUFFER, source.as_u8_slice(), usage.into());
@@ -67,6 +89,101 @@ impl Buffer {
             size: buffer_size,
             deleted: false,
         })
+    }
+
+    pub fn copy_buffer(
+        &self,
+        gl: &glow::Context,
+        write_buffer: &Buffer,
+        params: CopyBuffer,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        unsafe {
+            gl.bind_buffer(GL::COPY_READ_BUFFER, Some(self.buffer));
+            gl.bind_buffer(GL::COPY_WRITE_BUFFER, Some(write_buffer.buffer));
+        }
+
+        cleanup.defer(|| unsafe {
+            gl.bind_buffer(GL::COPY_READ_BUFFER, None);
+            gl.bind_buffer(GL::COPY_WRITE_BUFFER, None);
+        });
+
+        unsafe {
+            gl.copy_buffer_sub_data(
+                GL::COPY_READ_BUFFER,
+                GL::COPY_WRITE_BUFFER,
+                params.read_offset,
+                params.write_offset,
+                params.size,
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn get_buffer_sub_data(
+        &self,
+        gl: &glow::Context,
+        dst_data: &mut LocalArray,
+        params: GetBufferSubData,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup: DisposableStack<'_> = DisposableStack::new();
+
+        unsafe {
+            gl.flush();
+            gl.finish();
+        }
+
+        unsafe {
+            gl.bind_buffer(GL::ARRAY_BUFFER, Some(self.buffer));
+        }
+
+        cleanup.defer(|| unsafe {
+            gl.bind_buffer(GL::ARRAY_BUFFER, None);
+        });
+
+        unsafe {
+            gl.get_buffer_sub_data(
+                GL::ARRAY_BUFFER,
+                params.src_byte_offset.unwrap_or_default(),
+                dst_data.as_mut_u8_slice(),
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn buffer_sub_data(
+        &self,
+        gl: &glow::Context,
+        src_data: &LocalArray,
+        params: BufferSubData,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        unsafe {
+            gl.flush();
+            gl.finish();
+        }
+
+        unsafe {
+            gl.bind_buffer(GL::ARRAY_BUFFER, Some(self.buffer));
+        }
+
+        cleanup.defer(|| unsafe {
+            gl.bind_buffer(GL::ARRAY_BUFFER, None);
+        });
+
+        unsafe {
+            gl.buffer_sub_data_u8_slice(
+                GL::ARRAY_BUFFER,
+                params.dst_byte_offset,
+                src_data.as_u8_slice(),
+            );
+        }
+
+        Ok(())
     }
 
     pub fn info(&self, gl: &glow::Context) -> Result<BufferInfo, BoxedError> {

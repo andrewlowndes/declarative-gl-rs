@@ -1,4 +1,4 @@
-use crate::{BoxedError, Resource};
+use crate::{resource::Resource, utils::BoxedError};
 use glow::HasContext;
 
 pub struct TransformFeedback {

@@ -1,15 +1,19 @@
 use crate::{
-    Resource, TextureDetails,
     constants::{
         ATTACHMENT_NAMES, AttachmentColorEncoding, AttachmentComponentType, AttachmentName,
-        AttachmentObjectType, DRAW_BUFFERS, FramebufferStatus, RenderbufferColorInternalFormat,
+        AttachmentObjectType, BlitFramebufferFilter, DRAW_BUFFERS, DrawBuffer, FramebufferStatus,
+        ReadPixelsFormat, ReadPixelsType, RenderbufferColorInternalFormat,
         RenderbufferDepthInternalFormat, RenderbufferDepthStencilInternalFormat,
         RenderbufferInternalFormat, RenderbufferStencilInternalFormat, TextureCubeMapFace,
     },
-    resource::texture::Texture,
-    utils::{BoxedError, DisposableStack},
+    local_array::LocalArray,
+    resource::{
+        Buffer, Resource,
+        texture::{Texture, TextureDetails},
+    },
+    utils::{BoxedError, DisposableStack, Pack, set_pack},
 };
-use glow::{self as GL, HasContext};
+use glow::{self as GL, HasContext, PixelPackData};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -98,7 +102,7 @@ pub struct CreateFramebuffer<'a> {
 }
 
 pub struct Framebuffer {
-    pub framebuffer: glow::Framebuffer,
+    pub framebuffer: Option<glow::Framebuffer>,
     renderbuffers: Vec<Renderbuffer>,
     width: u32,
     height: u32,
@@ -130,21 +134,104 @@ pub struct FramebufferInfo {
     pub renderbuffers: Vec<RenderbufferInfo>,
 }
 
+#[derive(Default)]
+pub struct ClearColor {
+    pub draw_buffer: u32,
+    pub color: Vec<f32>, // varys based on the data type of the buffer
+}
+
+#[derive(Default)]
+pub struct Clear {
+    pub color_attachments: Option<Vec<ClearColor>>,
+    pub clear_depth: Option<f32>,
+    pub clear_stencil: Option<i32>,
+    pub clear_depth_stencil: Option<(f32, i32)>,
+}
+
+#[derive(Default)]
+pub struct Blit {
+    pub read_buffer: DrawBuffer,
+    pub draw_buffers: Vec<DrawBuffer>,
+    pub src_x0: Option<i32>,
+    pub src_y0: Option<i32>,
+    pub src_x1: Option<i32>,
+    pub src_y1: Option<i32>,
+    pub dst_x0: Option<i32>,
+    pub dst_y0: Option<i32>,
+    pub dst_x1: Option<i32>,
+    pub dst_y1: Option<i32>,
+    pub color: bool,
+    pub depth: bool,
+    pub stencil: bool,
+    pub filter: BlitFramebufferFilter,
+}
+
+#[derive(Default)]
+pub struct ReadPixels {
+    pub draw_buffer: DrawBuffer,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub format: ReadPixelsFormat,
+    pub datatype: ReadPixelsType,
+    pub pack: Option<Pack>,
+    pub dst_offset: u32,
+}
+
+#[derive(Default)]
+pub struct ReadPixelsToBuffer {
+    pub draw_buffer: DrawBuffer,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub format: ReadPixelsFormat,
+    pub datatype: ReadPixelsType,
+    pub pack: Option<Pack>,
+    pub offset: u32,
+}
+
+// Copies a GPU framebuffer contents into an existing GPU 2D texture
+#[derive(Default)]
+pub struct CopyTexSubImage {
+    pub buffer: DrawBuffer,
+    pub level: i32,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub xoffset: Option<i32>,
+    pub yoffset: Option<i32>,
+
+    // 3D/2DArray textures only
+    pub zoffset: Option<i32>,
+
+    // Cubemap only
+    pub face: Option<TextureCubeMapFace>,
+}
+
+// The default framebuffer is special and refers to the frambuffer that renders directly to the screen
+pub const DEFAULT_FRAMEBUFFER: Framebuffer = Framebuffer {
+    framebuffer: None,
+    renderbuffers: Vec::new(),
+    width: 0,
+    height: 0,
+    deleted: false,
+};
+
 impl Framebuffer {
-    pub fn new(
-        gl: &glow::Context,
-        mut resource: CreateFramebuffer<'_>,
-    ) -> Result<Self, BoxedError> {
+    pub fn new(gl: &glow::Context, mut params: CreateFramebuffer<'_>) -> Result<Self, BoxedError> {
         let framebuffer = unsafe { gl.create_framebuffer()? };
 
-        let width = resource.width.unwrap_or_default();
-        let height = resource.height.unwrap_or_default();
+        let width = params.width.unwrap_or_default();
+        let height = params.height.unwrap_or_default();
 
         let renderbuffers =
-            Self::create_renderbuffers(gl, framebuffer, &mut resource, width, height)?;
+            Self::create_renderbuffers(gl, framebuffer, &mut params, width, height)?;
 
         Ok(Self {
-            framebuffer,
+            framebuffer: Some(framebuffer),
             renderbuffers,
             width,
             height,
@@ -155,11 +242,16 @@ impl Framebuffer {
     pub fn update(
         &mut self,
         gl: &glow::Context,
-        mut resource: CreateFramebuffer<'_>,
+        mut params: CreateFramebuffer<'_>,
     ) -> Result<(), BoxedError> {
+        // updating the default framebuffer is a no-op
+        let Some(framebuffer) = self.framebuffer else {
+            return Ok(());
+        };
+
         // if the dynamic fields of the framebuffer have changed then update the resource
-        let width = resource.width.unwrap_or_default();
-        let height = resource.height.unwrap_or_default();
+        let width = params.width.unwrap_or_default();
+        let height = params.height.unwrap_or_default();
 
         if self.width == width && self.height == height {
             return Ok(());
@@ -172,7 +264,7 @@ impl Framebuffer {
 
         // regenerate the renderbuffers for the framebuffer
         let new_renderbuffers =
-            Self::create_renderbuffers(gl, self.framebuffer, &mut resource, width, height)?;
+            Self::create_renderbuffers(gl, framebuffer, &mut params, width, height)?;
 
         self.renderbuffers = new_renderbuffers;
         self.width = width;
@@ -181,24 +273,360 @@ impl Framebuffer {
         Ok(())
     }
 
+    pub fn clear(&self, gl: &glow::Context, params: Clear) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        if let Some(framebuffer) = self.framebuffer {
+            unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(framebuffer));
+            }
+
+            cleanup.defer(|| unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
+            });
+        } else {
+            unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
+            }
+        }
+
+        if let Some(attachments) = &params.color_attachments {
+            for clear_color in attachments {
+                unsafe {
+                    gl.clear_buffer_f32_slice(
+                        GL::COLOR,
+                        clear_color.draw_buffer,
+                        &clear_color.color,
+                    );
+                }
+            }
+        }
+
+        if let Some(clear_depth) = params.clear_depth {
+            unsafe {
+                gl.clear_buffer_f32_slice(GL::DEPTH, 0, &[clear_depth]);
+            }
+        }
+
+        if let Some(clear_stencil) = params.clear_stencil {
+            unsafe {
+                gl.clear_buffer_i32_slice(GL::STENCIL, 0, &[clear_stencil]);
+            }
+        }
+
+        if let Some(depth_stencil) = params.clear_depth_stencil {
+            let (depth, stencil) = depth_stencil;
+
+            unsafe {
+                gl.clear_buffer_depth_stencil(GL::DEPTH_STENCIL, 0, depth, stencil);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn blit(
+        &self,
+        gl: &glow::Context,
+        draw_framebuffer: &Framebuffer,
+        params: Blit,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        if let Some(read_framebuffer) = self.framebuffer {
+            unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(read_framebuffer));
+            }
+
+            cleanup.defer(|| unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
+            });
+        } else {
+            unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
+            }
+        }
+
+        if let Some(draw_framebuffer) = draw_framebuffer.framebuffer {
+            unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(draw_framebuffer));
+            }
+
+            cleanup.defer(|| unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
+            });
+        } else {
+            unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
+            }
+        }
+
+        unsafe {
+            gl.read_buffer(params.read_buffer.into());
+            gl.draw_buffers(
+                &params
+                    .draw_buffers
+                    .iter()
+                    .cloned()
+                    .map(Into::into)
+                    .collect::<Vec<_>>(),
+            );
+        }
+
+        let mut mask = 0;
+
+        if params.color {
+            mask |= GL::COLOR_BUFFER_BIT;
+        }
+
+        if params.depth {
+            mask |= GL::DEPTH_BUFFER_BIT;
+        }
+
+        if params.stencil {
+            mask |= GL::STENCIL_BUFFER_BIT;
+        }
+
+        unsafe {
+            gl.blit_framebuffer(
+                params.src_x0.unwrap_or_default(),
+                params.src_y0.unwrap_or_default(),
+                params.src_x1.unwrap_or_default(),
+                params.src_y1.unwrap_or_default(),
+                params.dst_x0.unwrap_or_default(),
+                params.dst_y0.unwrap_or_default(),
+                params.dst_x1.unwrap_or_default(),
+                params.dst_y1.unwrap_or_default(),
+                mask,
+                params.filter.into(),
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn read_pixels(
+        &mut self,
+        gl: &glow::Context,
+        pixels: &mut LocalArray,
+        params: ReadPixels,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        unsafe {
+            gl.flush();
+            gl.finish();
+        }
+
+        if let Some(framebuffer) = self.framebuffer {
+            unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(framebuffer));
+            }
+
+            cleanup.defer(|| unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
+            });
+        } else {
+            unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
+            }
+        }
+
+        unsafe {
+            gl.read_buffer(params.draw_buffer.into());
+        }
+
+        if let Some(pack) = &params.pack {
+            set_pack(gl, pack);
+        }
+
+        unsafe {
+            gl.read_pixels(
+                params.x,
+                params.y,
+                params.width,
+                params.height,
+                params.format.into(),
+                params.datatype.into(),
+                glow::PixelPackData::Slice(Some(pixels.as_mut_u8_slice())),
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn read_pixels_to_buffer(
+        &self,
+        gl: &glow::Context,
+        buffer: &mut Buffer,
+        params: ReadPixelsToBuffer,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        // if there is no framebuffer then there is nothing to copy
+        if let Some(framebuffer) = self.framebuffer {
+            unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(framebuffer));
+            }
+
+            cleanup.defer(|| unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
+            });
+        } else {
+            unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
+            }
+        }
+
+        unsafe {
+            gl.read_buffer(params.draw_buffer.into());
+        }
+
+        unsafe {
+            gl.bind_buffer(GL::PIXEL_PACK_BUFFER, Some(buffer.buffer));
+        }
+
+        cleanup.defer(|| unsafe {
+            gl.bind_buffer(GL::PIXEL_PACK_BUFFER, None);
+        });
+
+        if let Some(pack) = &params.pack {
+            set_pack(gl, pack);
+        }
+
+        unsafe {
+            gl.read_pixels(
+                params.x,
+                params.y,
+                params.width,
+                params.height,
+                params.format.into(),
+                params.datatype.into(),
+                PixelPackData::BufferOffset(params.offset),
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn copy_tex_sub_image(
+        &self,
+        gl: &glow::Context,
+        texture: &Texture,
+        params: CopyTexSubImage,
+    ) -> Result<(), BoxedError> {
+        let mut cleanup = DisposableStack::new();
+
+        // the calls we need to make differ based on the type of the tetxure
+        if let Some(framebuffer) = self.framebuffer {
+            unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(framebuffer));
+            }
+
+            cleanup.defer(|| unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
+            });
+        } else {
+            unsafe {
+                gl.bind_framebuffer(GL::READ_FRAMEBUFFER, None);
+            }
+        }
+
+        let target = texture.details.target();
+
+        unsafe {
+            gl.bind_texture(target, Some(texture.texture));
+        }
+
+        cleanup.defer(move || unsafe {
+            gl.bind_texture(target, None);
+        });
+
+        unsafe {
+            gl.read_buffer(params.buffer.into());
+        }
+
+        match &texture.details {
+            TextureDetails::Texture2D(_) => unsafe {
+                gl.copy_tex_sub_image_2d(
+                    GL::TEXTURE_2D,
+                    params.level,
+                    params.xoffset.unwrap_or_default(),
+                    params.yoffset.unwrap_or_default(),
+                    params.x,
+                    params.y,
+                    params.width,
+                    params.height,
+                );
+            },
+            TextureDetails::TextureCubeMap(_) => {
+                let face = params
+                    .face
+                    .ok_or("Face must be specified for texture cube map")?;
+                unsafe {
+                    gl.copy_tex_sub_image_2d(
+                        face.into(),
+                        params.level,
+                        params.xoffset.unwrap_or_default(),
+                        params.yoffset.unwrap_or_default(),
+                        params.x,
+                        params.y,
+                        params.width,
+                        params.height,
+                    );
+                }
+            }
+            TextureDetails::Texture3D(_) => unsafe {
+                gl.copy_tex_sub_image_3d(
+                    GL::TEXTURE_3D,
+                    params.level,
+                    params.xoffset.unwrap_or_default(),
+                    params.yoffset.unwrap_or_default(),
+                    params.zoffset.unwrap_or_default(),
+                    params.x,
+                    params.y,
+                    params.width,
+                    params.height,
+                );
+            },
+            TextureDetails::Texture2DArray(_) => unsafe {
+                gl.copy_tex_sub_image_3d(
+                    GL::TEXTURE_2D_ARRAY,
+                    params.level,
+                    params.xoffset.unwrap_or_default(),
+                    params.yoffset.unwrap_or_default(),
+                    params.zoffset.unwrap_or_default(),
+                    params.x,
+                    params.y,
+                    params.width,
+                    params.height,
+                );
+            },
+        }
+
+        Ok(())
+    }
+
     fn create_renderbuffers(
         gl: &glow::Context,
         framebuffer: glow::Framebuffer,
-        resource: &mut CreateFramebuffer<'_>,
+        params: &mut CreateFramebuffer<'_>,
         width: u32,
         height: u32,
     ) -> Result<Vec<Renderbuffer>, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
-        unsafe { gl.bind_framebuffer(GL::FRAMEBUFFER, Some(framebuffer)) };
+        unsafe {
+            gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(framebuffer));
+        }
 
-        cleanup.defer(|| {
-            unsafe { gl.bind_framebuffer(GL::FRAMEBUFFER, None) };
+        cleanup.defer(|| unsafe {
+            gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
         });
 
         let mut renderbuffers: Vec<Renderbuffer> = Vec::new();
 
-        for (index, attachment) in resource.color_attachments.iter_mut().enumerate() {
+        for (index, attachment) in params.color_attachments.iter_mut().enumerate() {
             let attachment_name = AttachmentName::Color(
                 *DRAW_BUFFERS
                     .get(index)
@@ -212,7 +640,7 @@ impl Framebuffer {
                         CreateRenderbuffer {
                             width,
                             height,
-                            samples: resource.samples,
+                            samples: params.samples,
                             attachment_name,
                             internal_format: RenderbufferInternalFormat::Color(
                                 renderbuffer.internal_format,
@@ -226,7 +654,7 @@ impl Framebuffer {
             }
         }
 
-        if let Some(depth_stencil_attachment) = &mut resource.depth_stencil_attachments {
+        if let Some(depth_stencil_attachment) = &mut params.depth_stencil_attachments {
             match depth_stencil_attachment {
                 DepthStencilAttachments::Separate(attachments) => {
                     if let Some(depth_attachment) = &mut attachments.depth {
@@ -237,7 +665,7 @@ impl Framebuffer {
                                     CreateRenderbuffer {
                                         width,
                                         height,
-                                        samples: resource.samples,
+                                        samples: params.samples,
                                         attachment_name: AttachmentName::DepthAttachment,
                                         internal_format: RenderbufferInternalFormat::Depth(
                                             renderbuffer.internal_format,
@@ -263,7 +691,7 @@ impl Framebuffer {
                                     CreateRenderbuffer {
                                         width,
                                         height,
-                                        samples: resource.samples,
+                                        samples: params.samples,
                                         attachment_name: AttachmentName::StencilAttachment,
                                         internal_format: RenderbufferInternalFormat::Stencil(
                                             renderbuffer.internal_format,
@@ -289,7 +717,7 @@ impl Framebuffer {
                             CreateRenderbuffer {
                                 width,
                                 height,
-                                samples: resource.samples,
+                                samples: params.samples,
                                 attachment_name: AttachmentName::DepthStencilAttachment,
                                 internal_format: RenderbufferInternalFormat::DepthStencil(
                                     renderbuffer.internal_format,
@@ -374,19 +802,25 @@ impl Framebuffer {
     }
 
     pub fn info(&self, gl: &glow::Context) -> FramebufferInfo {
-        let Self {
-            framebuffer,
-            renderbuffers,
-            ..
-        } = self;
         let mut cleanup = DisposableStack::new();
 
-        let active = unsafe { gl.is_framebuffer(*framebuffer) };
+        let mut active = true;
 
-        unsafe { gl.bind_framebuffer(GL::FRAMEBUFFER, Some(*framebuffer)) };
-        cleanup.defer(|| {
-            unsafe { gl.bind_framebuffer(GL::FRAMEBUFFER, None) };
-        });
+        if let Some(framebuffer) = self.framebuffer {
+            active = unsafe { gl.is_framebuffer(framebuffer) };
+
+            unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(framebuffer));
+            }
+
+            cleanup.defer(|| unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
+            });
+        } else {
+            unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
+            }
+        }
 
         let status: FramebufferStatus =
             unsafe { gl.check_framebuffer_status(GL::FRAMEBUFFER).into() };
@@ -502,7 +936,8 @@ impl Framebuffer {
             );
         }
 
-        let renderbuffer_infos = renderbuffers
+        let renderbuffer_infos = self
+            .renderbuffers
             .iter()
             .map(|renderbuffer| renderbuffer.info(gl))
             .collect();
@@ -518,18 +953,23 @@ impl Framebuffer {
 
 impl Resource for Framebuffer {
     fn delete(&mut self, gl: &glow::Context) {
+        // cannot delete the default framebuffer
+        let Some(framebuffer) = self.framebuffer else {
+            return;
+        };
+
         for renderbuffer in &mut self.renderbuffers {
             renderbuffer.delete(gl);
         }
 
-        unsafe { gl.delete_framebuffer(self.framebuffer) };
+        unsafe { gl.delete_framebuffer(framebuffer) };
         self.deleted = true;
     }
 }
 
 impl Drop for Framebuffer {
     fn drop(&mut self) {
-        if !self.deleted {
+        if !self.deleted && self.framebuffer.is_some() {
             eprintln!("Framebuffer dropped without being deleted");
         }
     }
@@ -564,7 +1004,7 @@ pub struct RenderbufferInfo {
 }
 
 impl Renderbuffer {
-    fn new(gl: &glow::Context, resource: CreateRenderbuffer) -> Result<Renderbuffer, BoxedError> {
+    fn new(gl: &glow::Context, params: CreateRenderbuffer) -> Result<Renderbuffer, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
         let renderbuffer = unsafe { gl.create_renderbuffer()? };
@@ -577,23 +1017,23 @@ impl Renderbuffer {
             unsafe { gl.bind_renderbuffer(GL::RENDERBUFFER, None) };
         });
 
-        if let Some(samples) = resource.samples {
+        if let Some(samples) = params.samples {
             unsafe {
                 gl.renderbuffer_storage_multisample(
                     GL::RENDERBUFFER,
                     samples as i32,
-                    resource.internal_format.into(),
-                    resource.width as i32,
-                    resource.height as i32,
+                    params.internal_format.into(),
+                    params.width as i32,
+                    params.height as i32,
                 );
             }
         } else {
             unsafe {
                 gl.renderbuffer_storage(
                     GL::RENDERBUFFER,
-                    resource.internal_format.into(),
-                    resource.width as i32,
-                    resource.height as i32,
+                    params.internal_format.into(),
+                    params.width as i32,
+                    params.height as i32,
                 );
             }
         }
@@ -601,7 +1041,7 @@ impl Renderbuffer {
         unsafe {
             gl.framebuffer_renderbuffer(
                 GL::FRAMEBUFFER,
-                resource.attachment_name.into(),
+                params.attachment_name.into(),
                 GL::RENDERBUFFER,
                 Some(renderbuffer),
             );

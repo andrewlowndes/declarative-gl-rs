@@ -1,6 +1,5 @@
-use std::{collections::HashMap, sync::LazyLock};
-
 use glow as GL;
+use std::{collections::HashMap, sync::LazyLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextureInternalFormat {

@@ -303,71 +303,73 @@ impl shared::Example for Demo {
         // and use the stencil buffer to accumulate the winding value for each fragment
         // this will be limited to 128 layers tho I doubt this is applicable to any vectors in practice
         // using the stencil buffer means all of the shapes can be drawn at the same time (to the depth buffer)
-        Clear {
-            framebuffer: Some(&resources.framebuffer),
-            color_attachments: Some(vec![ClearColor {
-                draw_buffer: 0,
-                color: Vec::from([0.0, 0.0, 0.0, 1.0]),
-            }]),
-            clear_depth_stencil: Some((0.0, 128)),
-            ..Default::default()
-        }
-        .run(gl)?;
+        resources.framebuffer.clear(
+            gl,
+            Clear {
+                color_attachments: Some(vec![ClearColor {
+                    draw_buffer: 0,
+                    color: Vec::from([0.0, 0.0, 0.0, 1.0]),
+                }]),
+                clear_depth_stencil: Some((0.0, 128)),
+                ..Default::default()
+            },
+        )?;
 
         // draw all of the lines in one command since the number of vertices is fixed for each line
-        Draw {
-            mode: DrawMode::TriangleStrip,
-            count: 4,
-            instance_count: Some(resources.lines.len() as u32),
-            shader: Some(&resources.line_shader),
-            bindings: Some(&resources.line_shader_bindings),
-            uniforms: HashMap::from([(
-                "iResolution".to_string(),
-                UniformBinding::LocalArray(UniformLocalArray {
-                    value: &i_resolution,
-                }),
-            )]),
-            rasterize: Some(DrawRasterize {
-                framebuffer: Some(&resources.framebuffer),
-                viewport: Viewport {
-                    x: Some(ctx.viewport.x),
-                    y: Some(ctx.viewport.y),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: false,
+        resources.line_shader_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::TriangleStrip,
+                count: 4,
+                instance_count: Some(resources.lines.len() as u32),
+                shader: Some(&resources.line_shader),
+                uniforms: HashMap::from([(
+                    "iResolution".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &i_resolution,
+                    }),
+                )]),
+                rasterize: Some(DrawRasterize {
+                    framebuffer: Some(&resources.framebuffer),
+                    viewport: Viewport {
+                        x: Some(ctx.viewport.x),
+                        y: Some(ctx.viewport.y),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: false,
+                        ..Default::default()
+                    }]),
+                    depth_test: Some(DepthTest {
+                        func: DepthFunc::Always,
+                        z_near: 0.0,
+                        z_far: 1.0,
+                        mask: true,
+                    }),
+                    stencil_test: Some(StencilTest {
+                        front: StencilFace {
+                            func: StencilFunc::Always,
+                            r#ref: 0,
+                            mask: 0xFF,
+                            fail: StencilOp::Keep,
+                            zfail: StencilOp::Keep,
+                            zpass: StencilOp::Increment,
+                        },
+                        back: StencilFace {
+                            func: StencilFunc::Always,
+                            r#ref: 0,
+                            mask: 0xFF,
+                            fail: StencilOp::Keep,
+                            zfail: StencilOp::Keep,
+                            zpass: StencilOp::Decrement,
+                        },
+                    }),
                     ..Default::default()
-                }]),
-                depth_test: Some(DepthTest {
-                    func: DepthFunc::Always,
-                    z_near: 0.0,
-                    z_far: 1.0,
-                    mask: true,
-                }),
-                stencil_test: Some(StencilTest {
-                    front: StencilFace {
-                        func: StencilFunc::Always,
-                        r#ref: 0,
-                        mask: 0xFF,
-                        fail: StencilOp::Keep,
-                        zfail: StencilOp::Keep,
-                        zpass: StencilOp::Increment,
-                    },
-                    back: StencilFace {
-                        func: StencilFunc::Always,
-                        r#ref: 0,
-                        mask: 0xFF,
-                        fail: StencilOp::Keep,
-                        zfail: StencilOp::Keep,
-                        zpass: StencilOp::Decrement,
-                    },
                 }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
         for curve in &resources.quadratic_curves {
             // guestimate the number of points just based on the height of the bounding box of the quadratic curve after transformation into screen-space (not even tight aabb)
@@ -375,103 +377,161 @@ impl shared::Example for Demo {
             //let curve_height = point_heights.iter().max() - point_heights.iter().min();
             let num_points = 10;
 
-            Draw {
-                mode: DrawMode::TriangleStrip,
-                count: num_points * 2,
-                shader: Some(&resources.quadratic_shader),
-                bindings: Some(&resources.quadratic_shader_bindings),
-                uniforms: HashMap::from([
-                    (
-                        "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
+            resources.quadratic_shader_bindings.draw(
+                gl,
+                Draw {
+                    mode: DrawMode::TriangleStrip,
+                    count: num_points * 2,
+                    shader: Some(&resources.quadratic_shader),
+                    uniforms: HashMap::from([
+                        (
+                            "iResolution".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &i_resolution,
+                            }),
+                        ),
+                        (
+                            "numPoints".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &LocalArray::Int32(Vec::from([num_points as i32])),
+                            }),
+                        ),
+                        (
+                            "curve".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &LocalArray::Float32(Vec::from(curve)),
+                            }),
+                        ),
+                    ]),
+                    rasterize: Some(DrawRasterize {
+                        framebuffer: Some(&resources.framebuffer),
+                        viewport: Viewport {
+                            x: Some(0),
+                            y: Some(0),
+                            width: Some(ctx.viewport.width),
+                            height: Some(ctx.viewport.height),
+                        },
+                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                            draw: false,
+                            ..Default::default()
+                        }]),
+                        depth_test: Some(DepthTest {
+                            func: DepthFunc::Always,
+                            z_near: 0.0,
+                            z_far: 1.0,
+                            mask: true,
                         }),
-                    ),
-                    (
-                        "numPoints".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Int32(Vec::from([num_points as i32])),
+                        stencil_test: Some(StencilTest {
+                            front: StencilFace {
+                                func: StencilFunc::Always,
+                                r#ref: 0,
+                                mask: 0xFF,
+                                fail: StencilOp::Keep,
+                                zfail: StencilOp::Keep,
+                                zpass: StencilOp::Increment,
+                            },
+                            back: StencilFace {
+                                func: StencilFunc::Always,
+                                r#ref: 0,
+                                mask: 0xFF,
+                                fail: StencilOp::Keep,
+                                zfail: StencilOp::Keep,
+                                zpass: StencilOp::Decrement,
+                            },
                         }),
-                    ),
-                    (
-                        "curve".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(Vec::from(curve)),
-                        }),
-                    ),
-                ]),
-                rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&resources.framebuffer),
-                    viewport: Viewport {
-                        x: Some(0),
-                        y: Some(0),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
-                    },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
-                        draw: false,
                         ..Default::default()
-                    }]),
-                    depth_test: Some(DepthTest {
-                        func: DepthFunc::Always,
-                        z_near: 0.0,
-                        z_far: 1.0,
-                        mask: true,
-                    }),
-                    stencil_test: Some(StencilTest {
-                        front: StencilFace {
-                            func: StencilFunc::Always,
-                            r#ref: 0,
-                            mask: 0xFF,
-                            fail: StencilOp::Keep,
-                            zfail: StencilOp::Keep,
-                            zpass: StencilOp::Increment,
-                        },
-                        back: StencilFace {
-                            func: StencilFunc::Always,
-                            r#ref: 0,
-                            mask: 0xFF,
-                            fail: StencilOp::Keep,
-                            zfail: StencilOp::Keep,
-                            zpass: StencilOp::Decrement,
-                        },
                     }),
                     ..Default::default()
-                }),
-                ..Default::default()
-            }
-            .run(gl)?;
+                },
+            )?;
         }
 
         for curve in &resources.cubic_curves {
             // TODO: guess the number of points by estimating the curve length in screen space
             let num_points = 10;
 
+            resources.cubic_shader_bindings.draw(
+                gl,
+                Draw {
+                    mode: DrawMode::TriangleStrip,
+                    count: num_points * 2,
+                    shader: Some(&resources.cubic_shader),
+                    uniforms: HashMap::from([
+                        (
+                            "iResolution".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &i_resolution,
+                            }),
+                        ),
+                        (
+                            "numPoints".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &LocalArray::Int32(Vec::from([num_points as i32])),
+                            }),
+                        ),
+                        (
+                            "curve".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &LocalArray::Float32(Vec::from(curve)),
+                            }),
+                        ),
+                    ]),
+                    rasterize: Some(DrawRasterize {
+                        framebuffer: Some(&resources.framebuffer),
+                        viewport: Viewport {
+                            x: Some(0),
+                            y: Some(0),
+                            width: Some(ctx.viewport.width),
+                            height: Some(ctx.viewport.height),
+                        },
+                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                            draw: false,
+                            ..Default::default()
+                        }]),
+                        depth_test: Some(DepthTest {
+                            func: DepthFunc::Always,
+                            z_near: 0.0,
+                            z_far: 1.0,
+                            mask: true,
+                        }),
+                        stencil_test: Some(StencilTest {
+                            front: StencilFace {
+                                func: StencilFunc::Always,
+                                r#ref: 0,
+                                mask: 0xFF,
+                                fail: StencilOp::Keep,
+                                zfail: StencilOp::Keep,
+                                zpass: StencilOp::Increment,
+                            },
+                            back: StencilFace {
+                                func: StencilFunc::Always,
+                                r#ref: 0,
+                                mask: 0xFF,
+                                fail: StencilOp::Keep,
+                                zfail: StencilOp::Keep,
+                                zpass: StencilOp::Decrement,
+                            },
+                        }),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )?;
+        }
+
+        // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
+        resources.fill_shader_bindings.draw(
+            gl,
             Draw {
-                mode: DrawMode::TriangleStrip,
-                count: num_points * 2,
-                shader: Some(&resources.cubic_shader),
-                bindings: Some(&resources.cubic_shader_bindings),
-                uniforms: HashMap::from([
-                    (
-                        "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &i_resolution,
-                        }),
-                    ),
-                    (
-                        "numPoints".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Int32(Vec::from([num_points as i32])),
-                        }),
-                    ),
-                    (
-                        "curve".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(Vec::from(curve)),
-                        }),
-                    ),
-                ]),
+                mode: DrawMode::Triangles,
+                count: 3,
+                shader: Some(&resources.fill_shader),
+                uniforms: HashMap::from([(
+                    "color".to_string(),
+                    UniformBinding::LocalArray(UniformLocalArray {
+                        value: &LocalArray::Float32(Vec::from([1.0, 1.0, 1.0])),
+                    }),
+                )]),
                 rasterize: Some(DrawRasterize {
                     framebuffer: Some(&resources.framebuffer),
                     viewport: Viewport {
@@ -480,102 +540,50 @@ impl shared::Example for Demo {
                         width: Some(ctx.viewport.width),
                         height: Some(ctx.viewport.height),
                     },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
-                        draw: false,
-                        ..Default::default()
-                    }]),
-                    depth_test: Some(DepthTest {
-                        func: DepthFunc::Always,
-                        z_near: 0.0,
-                        z_far: 1.0,
-                        mask: true,
-                    }),
                     stencil_test: Some(StencilTest {
                         front: StencilFace {
-                            func: StencilFunc::Always,
-                            r#ref: 0,
+                            r#ref: 128,
+                            func: StencilFunc::Notequal,
                             mask: 0xFF,
-                            fail: StencilOp::Keep,
+                            fail: StencilOp::Zero,
                             zfail: StencilOp::Keep,
-                            zpass: StencilOp::Increment,
+                            zpass: StencilOp::Keep,
                         },
                         back: StencilFace {
-                            func: StencilFunc::Always,
-                            r#ref: 0,
+                            r#ref: 128,
+                            func: StencilFunc::Notequal,
                             mask: 0xFF,
-                            fail: StencilOp::Keep,
+                            fail: StencilOp::Zero,
                             zfail: StencilOp::Keep,
-                            zpass: StencilOp::Decrement,
+                            zpass: StencilOp::Keep,
                         },
                     }),
                     ..Default::default()
                 }),
                 ..Default::default()
-            };
-        }
-
-        // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&resources.fill_shader),
-            bindings: Some(&resources.fill_shader_bindings),
-            uniforms: HashMap::from([(
-                "color".to_string(),
-                UniformBinding::LocalArray(UniformLocalArray {
-                    value: &LocalArray::Float32(Vec::from([1.0, 1.0, 1.0])),
-                }),
-            )]),
-            rasterize: Some(DrawRasterize {
-                framebuffer: Some(&resources.framebuffer),
-                viewport: Viewport {
-                    x: Some(0),
-                    y: Some(0),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                stencil_test: Some(StencilTest {
-                    front: StencilFace {
-                        r#ref: 128,
-                        func: StencilFunc::Notequal,
-                        mask: 0xFF,
-                        fail: StencilOp::Zero,
-                        zfail: StencilOp::Keep,
-                        zpass: StencilOp::Keep,
-                    },
-                    back: StencilFace {
-                        r#ref: 128,
-                        func: StencilFunc::Notequal,
-                        mask: 0xFF,
-                        fail: StencilOp::Zero,
-                        zfail: StencilOp::Keep,
-                        zpass: StencilOp::Keep,
-                    },
-                }),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
         // since we are using a frambuffer for demo purposes we can blit it straight to the default framebuffer
-        BlitFramebuffer {
-            read_framebuffer: Some(&resources.framebuffer),
-            read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: Vec::from([DrawBuffer::Back]),
-            src_x0: Some(0),
-            src_y0: Some(0),
-            src_x1: Some(ctx.viewport.width as i32),
-            src_y1: Some(ctx.viewport.height as i32),
-            dst_x0: Some(ctx.viewport.x),
-            dst_y0: Some(ctx.viewport.y),
-            dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
-            dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
-            color: true,
-            filter: BlitFramebufferFilter::Nearest,
-            ..Default::default()
-        }
-        .run(gl)?;
+        resources.framebuffer.blit(
+            gl,
+            &DEFAULT_FRAMEBUFFER,
+            Blit {
+                read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+                draw_buffers: Vec::from([DrawBuffer::Back]),
+                src_x0: Some(0),
+                src_y0: Some(0),
+                src_x1: Some(ctx.viewport.width as i32),
+                src_y1: Some(ctx.viewport.height as i32),
+                dst_x0: Some(ctx.viewport.x),
+                dst_y0: Some(ctx.viewport.y),
+                dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
+                dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+                color: true,
+                filter: BlitFramebufferFilter::Nearest,
+                ..Default::default()
+            },
+        )?;
 
         Ok(())
     }

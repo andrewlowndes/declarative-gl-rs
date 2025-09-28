@@ -362,97 +362,101 @@ impl shared::Example for Demo {
 
         // to fill the shape we create triangle mesh for each line making up the edge of the shape
         // and use the stencil buffer to accumulate the winding value for each fragment
-        Clear {
-            framebuffer: Some(&resources.framebuffer),
-            color_attachments: Some(vec![ClearColor {
-                draw_buffer: 0,
-                color: Vec::from([0.0, 0.0, 0.0, 1.0]),
-            }]),
-            ..Default::default()
-        }
-        .run(gl)?;
+        resources.framebuffer.clear(
+            gl,
+            Clear {
+                color_attachments: Some(vec![ClearColor {
+                    draw_buffer: 0,
+                    color: Vec::from([0.0, 0.0, 0.0, 1.0]),
+                }]),
+                ..Default::default()
+            },
+        )?;
 
         // draw all of the lines in one command since the number of vertices is fixed for each line
         // TODO: alpha blending
         for path in &resources.paths {
-            Draw {
-                mode: DrawMode::TriangleStrip,
-                count: 4,
-                shader: Some(&resources.shader),
-                bindings: Some(&path.bindings),
-                instance_count: Some(path.num_lines),
-                uniforms: HashMap::from([
-                    (
-                        "iResolution".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(vec![
-                                ctx.viewport.width as f32,
-                                ctx.viewport.height as f32,
-                            ]),
-                        }),
-                    ),
-                    (
-                        "max_width".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &path.aabb_right,
-                        }),
-                    ),
-                    (
-                        "winding".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &path.winding,
-                        }),
-                    ),
-                    (
-                        "fill_color".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray { value: &path.fill }),
-                    ),
-                ]),
-                rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&resources.framebuffer),
-                    viewport: Viewport {
-                        x: Some(0),
-                        y: Some(0),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
-                    },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
-                        draw: true,
-                        blend: Some(Blend {
-                            equation: BlendEquation::FuncAdd,
-                            func: BlendFunction {
-                                src: BlendFactor::One,
-                                dst: BlendFactor::One,
-                            },
+            path.bindings.draw(
+                gl,
+                Draw {
+                    mode: DrawMode::TriangleStrip,
+                    count: 4,
+                    shader: Some(&resources.shader),
+                    instance_count: Some(path.num_lines),
+                    uniforms: HashMap::from([
+                        (
+                            "iResolution".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &LocalArray::Float32(vec![
+                                    ctx.viewport.width as f32,
+                                    ctx.viewport.height as f32,
+                                ]),
+                            }),
+                        ),
+                        (
+                            "max_width".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &path.aabb_right,
+                            }),
+                        ),
+                        (
+                            "winding".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &path.winding,
+                            }),
+                        ),
+                        (
+                            "fill_color".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray { value: &path.fill }),
+                        ),
+                    ]),
+                    rasterize: Some(DrawRasterize {
+                        framebuffer: Some(&resources.framebuffer),
+                        viewport: Viewport {
+                            x: Some(0),
+                            y: Some(0),
+                            width: Some(ctx.viewport.width),
+                            height: Some(ctx.viewport.height),
+                        },
+                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                            draw: true,
+                            blend: Some(Blend {
+                                equation: BlendEquation::FuncAdd,
+                                func: BlendFunction {
+                                    src: BlendFactor::One,
+                                    dst: BlendFactor::One,
+                                },
+                                ..Default::default()
+                            }),
                             ..Default::default()
-                        }),
+                        }]),
                         ..Default::default()
-                    }]),
+                    }),
                     ..Default::default()
-                }),
-                ..Default::default()
-            }
-            .run(gl)?;
+                },
+            )?;
         }
 
         // blit upside down since the svg coords are from the top left
-        BlitFramebuffer {
-            read_framebuffer: Some(&resources.framebuffer),
-            read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: Vec::from([DrawBuffer::Back]),
-            src_x0: Some(0),
-            src_y0: Some(ctx.viewport.height as i32),
-            src_x1: Some(ctx.viewport.width as i32),
-            src_y1: Some(0),
-            dst_x0: Some(ctx.viewport.x),
-            dst_y0: Some(ctx.viewport.y),
-            dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
-            dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
-            color: true,
-            filter: BlitFramebufferFilter::Nearest,
-            ..Default::default()
-        }
-        .run(gl)?;
+        resources.framebuffer.blit(
+            gl,
+            &DEFAULT_FRAMEBUFFER,
+            Blit {
+                read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+                draw_buffers: Vec::from([DrawBuffer::Back]),
+                src_x0: Some(0),
+                src_y0: Some(ctx.viewport.height as i32),
+                src_x1: Some(ctx.viewport.width as i32),
+                src_y1: Some(0),
+                dst_x0: Some(ctx.viewport.x),
+                dst_y0: Some(ctx.viewport.y),
+                dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
+                dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+                color: true,
+                filter: BlitFramebufferFilter::Nearest,
+                ..Default::default()
+            },
+        )?;
 
         Ok(())
     }

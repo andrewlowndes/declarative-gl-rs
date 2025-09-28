@@ -319,167 +319,170 @@ impl shared::Example for Demo {
             ctx.viewport.height as f32,
         ]));
 
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&resources.buffer_a_shader),
-            bindings: Some(&resources.buffer_a_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &i_resolution,
-                    }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-                (
-                    "iFrame".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.frame_number,
-                    }),
-                ),
-                (
-                    "iChannel0".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &resources.texture,
-                    }),
-                ),
-                (
-                    "iChannel1".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &buffer_a_read.texture,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                framebuffer: Some(&buffer_a_write.framebuffer),
-                viewport: Viewport {
-                    x: Some(0),
-                    y: Some(0),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
+        resources.buffer_a_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                shader: Some(&resources.buffer_a_shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &i_resolution,
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                    (
+                        "iFrame".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.frame_number,
+                        }),
+                    ),
+                    (
+                        "iChannel0".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &resources.texture,
+                        }),
+                    ),
+                    (
+                        "iChannel1".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &buffer_a_read.texture,
+                        }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    framebuffer: Some(&buffer_a_write.framebuffer),
+                    viewport: Viewport {
+                        x: Some(0),
+                        y: Some(0),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
                     ..Default::default()
-                }]),
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&resources.buffer_b_shader),
-            bindings: Some(&resources.buffer_b_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &i_resolution,
-                    }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-                (
-                    "iFrame".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.frame_number,
-                    }),
-                ),
-                (
-                    "iChannel0".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &buffer_a_write.texture, // use the write here as the buffer a has just been written to
-                    }),
-                ),
-                (
-                    "iChannel1".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &buffer_b_read.texture,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                framebuffer: Some(&buffer_b_write.framebuffer),
-                viewport: Viewport {
-                    x: Some(0),
-                    y: Some(0),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
+        resources.buffer_b_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                shader: Some(&resources.buffer_b_shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &i_resolution,
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                    (
+                        "iFrame".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.frame_number,
+                        }),
+                    ),
+                    (
+                        "iChannel0".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &buffer_a_write.texture, // use the write here as the buffer a has just been written to
+                        }),
+                    ),
+                    (
+                        "iChannel1".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &buffer_b_read.texture,
+                        }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    framebuffer: Some(&buffer_b_write.framebuffer),
+                    viewport: Viewport {
+                        x: Some(0),
+                        y: Some(0),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
                     ..Default::default()
-                }]),
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&resources.image_shader),
-            bindings: Some(&resources.image_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &i_resolution,
-                    }),
-                ),
-                (
-                    "iMouse".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.mouse_pos,
-                    }),
-                ),
-                (
-                    "iTime".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray { value: &ctx.time }),
-                ),
-                (
-                    "iChannel0".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &resources.texture,
-                    }),
-                ),
-                (
-                    "iChannel1".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &buffer_b_write.texture,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                viewport: Viewport {
-                    x: Some(ctx.viewport.y),
-                    y: Some(ctx.viewport.y),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
+        resources.image_bindings.draw(
+            gl,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                shader: Some(&resources.image_shader),
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &i_resolution,
+                        }),
+                    ),
+                    (
+                        "iMouse".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray {
+                            value: &ctx.mouse_pos,
+                        }),
+                    ),
+                    (
+                        "iTime".to_string(),
+                        UniformBinding::LocalArray(UniformLocalArray { value: &ctx.time }),
+                    ),
+                    (
+                        "iChannel0".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &resources.texture,
+                        }),
+                    ),
+                    (
+                        "iChannel1".to_string(),
+                        UniformBinding::Sampler(UniformSampler {
+                            value: &buffer_b_write.texture,
+                        }),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    viewport: Viewport {
+                        x: Some(ctx.viewport.y),
+                        y: Some(ctx.viewport.y),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
+                    },
+                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
                     ..Default::default()
-                }]),
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
         Ok(())
     }

@@ -181,36 +181,32 @@ impl shared::Example for Demo {
         while let Ok(new_frame_number) = render_receiver.recv() {
             frame_start_uniform.as_mut_int32().unwrap()[0] = new_frame_number;
 
-            Draw {
-                mode: DrawMode::Points,
-                count: NUM_ITEMS as u32,
-                shader: Some(&shader),
-                bindings: Some(&bindings),
-                transform_feedback_mode: Some(DrawTransformFeedbackMode::Points),
-                uniforms: HashMap::from([
-                    (
-                        "frame_start".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &frame_start_uniform,
-                        }),
-                    ),
-                    (
-                        "sample_rate".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray {
-                            value: &LocalArray::Float32(Vec::from([SAMPLE_RATE.0 as f32])),
-                        }),
-                    ),
-                ]),
-                ..Default::default()
-            }
-            .run(gl)?;
+            bindings.draw(
+                gl,
+                Draw {
+                    mode: DrawMode::Points,
+                    count: NUM_ITEMS as u32,
+                    shader: Some(&shader),
+                    transform_feedback_mode: Some(DrawTransformFeedbackMode::Points),
+                    uniforms: HashMap::from([
+                        (
+                            "frame_start".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &frame_start_uniform,
+                            }),
+                        ),
+                        (
+                            "sample_rate".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &LocalArray::Float32(Vec::from([SAMPLE_RATE.0 as f32])),
+                            }),
+                        ),
+                    ]),
+                    ..Default::default()
+                },
+            )?;
 
-            GetBufferSubData {
-                buffer: Some(&samples_buffer),
-                dst_data: Some(&mut samples_data),
-                ..Default::default()
-            }
-            .run(gl)?;
+            samples_buffer.get_buffer_sub_data(gl, &mut samples_data, Default::default())?;
 
             // transform and write the samples to the shared buffer
             render_samples

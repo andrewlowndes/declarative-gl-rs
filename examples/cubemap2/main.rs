@@ -608,16 +608,69 @@ impl shared::Example for Demo {
         ];
 
         for (corners, framebuffer) in cubemap_draws {
+            resources.cubemap_program_bindings.draw(
+                gl,
+                Draw {
+                    mode: DrawMode::Triangles,
+                    count: 3,
+                    shader: Some(&resources.cubemap_program),
+                    uniforms: HashMap::from([
+                        (
+                            "iResolution".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &tex_resolution,
+                            }),
+                        ),
+                        (
+                            "iFrame".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray {
+                                value: &ctx.frame_number,
+                            }),
+                        ),
+                        (
+                            "corners".to_string(),
+                            UniformBinding::LocalArray(UniformLocalArray { value: corners }),
+                        ),
+                        (
+                            "iChannel0".to_string(),
+                            UniformBinding::Sampler(UniformSampler {
+                                value: &read_pass.cubemap_texture,
+                            }),
+                        ),
+                    ]),
+                    rasterize: Some(DrawRasterize {
+                        framebuffer: Some(framebuffer),
+                        viewport: Viewport {
+                            x: Some(0),
+                            y: Some(0),
+                            width: Some(self.texture_width),
+                            height: Some(self.texture_height),
+                        },
+                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                            draw: true,
+                            ..Default::default()
+                        }]),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )?;
+        }
+
+        resources.image_program_bindings.draw(
+            gl,
             Draw {
                 mode: DrawMode::Triangles,
                 count: 3,
-                shader: Some(&resources.cubemap_program),
-                bindings: Some(&resources.cubemap_program_bindings),
+                shader: Some(&resources.image_program),
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
                         UniformBinding::LocalArray(UniformLocalArray {
-                            value: &tex_resolution,
+                            value: &LocalArray::Float32(vec![
+                                ctx.viewport.width as f32,
+                                ctx.viewport.height as f32,
+                            ]),
                         }),
                     ),
                     (
@@ -627,23 +680,19 @@ impl shared::Example for Demo {
                         }),
                     ),
                     (
-                        "corners".to_string(),
-                        UniformBinding::LocalArray(UniformLocalArray { value: corners }),
-                    ),
-                    (
                         "iChannel0".to_string(),
                         UniformBinding::Sampler(UniformSampler {
-                            value: &read_pass.cubemap_texture,
+                            value: &write_pass.cubemap_texture,
                         }),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {
-                    framebuffer: Some(framebuffer),
+                    framebuffer: Some(&resources.framebuffer),
                     viewport: Viewport {
                         x: Some(0),
                         y: Some(0),
-                        width: Some(self.texture_width),
-                        height: Some(self.texture_height),
+                        width: Some(ctx.viewport.width),
+                        height: Some(ctx.viewport.height),
                     },
                     draw_buffers: Some(vec![FramebufferDrawBuffer {
                         draw: true,
@@ -652,75 +701,30 @@ impl shared::Example for Demo {
                     ..Default::default()
                 }),
                 ..Default::default()
-            }
-            .run(gl)?;
-        }
+            },
+        )?;
 
-        Draw {
-            mode: DrawMode::Triangles,
-            count: 3,
-            shader: Some(&resources.image_program),
-            bindings: Some(&resources.image_program_bindings),
-            uniforms: HashMap::from([
-                (
-                    "iResolution".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &LocalArray::Float32(vec![
-                            ctx.viewport.width as f32,
-                            ctx.viewport.height as f32,
-                        ]),
-                    }),
-                ),
-                (
-                    "iFrame".to_string(),
-                    UniformBinding::LocalArray(UniformLocalArray {
-                        value: &ctx.frame_number,
-                    }),
-                ),
-                (
-                    "iChannel0".to_string(),
-                    UniformBinding::Sampler(UniformSampler {
-                        value: &write_pass.cubemap_texture,
-                    }),
-                ),
-            ]),
-            rasterize: Some(DrawRasterize {
-                framebuffer: Some(&resources.framebuffer),
-                viewport: Viewport {
-                    x: Some(0),
-                    y: Some(0),
-                    width: Some(ctx.viewport.width),
-                    height: Some(ctx.viewport.height),
-                },
-                draw_buffers: Some(vec![FramebufferDrawBuffer {
-                    draw: true,
-                    ..Default::default()
-                }]),
+        resources.framebuffer.blit(
+            gl,
+            &DEFAULT_FRAMEBUFFER,
+            Blit {
+                read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
+                draw_buffers: Vec::from([DrawBuffer::Back]),
+                src_x0: Some(0),
+                src_y0: Some(0),
+                src_x1: Some(ctx.viewport.width as i32),
+                src_y1: Some(ctx.viewport.height as i32),
+                dst_x0: Some(ctx.viewport.x),
+                dst_y0: Some(ctx.viewport.y),
+                dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
+                dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+                color: true,
+                depth: false,
+                stencil: false,
+                filter: BlitFramebufferFilter::Nearest,
                 ..Default::default()
-            }),
-            ..Default::default()
-        }
-        .run(gl)?;
-
-        BlitFramebuffer {
-            read_framebuffer: Some(&resources.framebuffer),
-            read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
-            draw_buffers: Vec::from([DrawBuffer::Back]),
-            src_x0: Some(0),
-            src_y0: Some(0),
-            src_x1: Some(ctx.viewport.width as i32),
-            src_y1: Some(ctx.viewport.height as i32),
-            dst_x0: Some(ctx.viewport.x),
-            dst_y0: Some(ctx.viewport.y),
-            dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
-            dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
-            color: true,
-            depth: false,
-            stencil: false,
-            filter: BlitFramebufferFilter::Nearest,
-            ..Default::default()
-        }
-        .run(gl)?;
+            },
+        )?;
 
         Ok(())
     }
