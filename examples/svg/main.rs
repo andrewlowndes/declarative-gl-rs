@@ -244,8 +244,8 @@ impl Demo {
 
         let bindings = Bindings::new(
             gl,
+            &shader,
             CreateBindings {
-                shader: Some(&shader),
                 attributes: HashMap::from([(
                     "line".to_string(),
                     AttributeBinding {
@@ -365,7 +365,7 @@ impl shared::Example for Demo {
         resources.framebuffer.clear(
             gl,
             Clear {
-                color_attachments: Some(vec![ClearColor {
+                color_attachments: Vec::from([ClearColor {
                     draw_buffer: 0,
                     color: Vec::from([0.0, 0.0, 0.0, 1.0]),
                 }]),
@@ -378,11 +378,11 @@ impl shared::Example for Demo {
         for path in &resources.paths {
             path.bindings.draw(
                 gl,
+                &resources.shader,
                 Draw {
                     mode: DrawMode::TriangleStrip,
                     count: 4,
-                    shader: Some(&resources.shader),
-                    instance_count: Some(path.num_lines),
+                    instance_count: path.num_lines,
                     uniforms: HashMap::from([
                         (
                             "iResolution".to_string(),
@@ -411,14 +411,14 @@ impl shared::Example for Demo {
                         ),
                     ]),
                     rasterize: Some(DrawRasterize {
-                        framebuffer: Some(&resources.framebuffer),
+                        framebuffer: &resources.framebuffer,
                         viewport: Viewport {
-                            x: Some(0),
-                            y: Some(0),
-                            width: Some(ctx.viewport.width),
-                            height: Some(ctx.viewport.height),
+                            x: 0,
+                            y: 0,
+                            width: ctx.viewport.width,
+                            height: ctx.viewport.height,
                         },
-                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw_buffers: Vec::from([FramebufferDrawBuffer {
                             draw: true,
                             blend: Some(Blend {
                                 equation: BlendEquation::FuncAdd,
@@ -444,14 +444,14 @@ impl shared::Example for Demo {
             Blit {
                 read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
                 draw_buffers: Vec::from([DrawBuffer::Back]),
-                src_x0: Some(0),
-                src_y0: Some(ctx.viewport.height as i32),
-                src_x1: Some(ctx.viewport.width as i32),
-                src_y1: Some(0),
-                dst_x0: Some(ctx.viewport.x),
-                dst_y0: Some(ctx.viewport.y),
-                dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
-                dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+                src_x0: 0,
+                src_y0: ctx.viewport.height as i32,
+                src_x1: ctx.viewport.width as i32,
+                src_y1: 0,
+                dst_x0: ctx.viewport.x,
+                dst_y0: ctx.viewport.y,
+                dst_x1: ctx.viewport.x + ctx.viewport.width as i32,
+                dst_y1: ctx.viewport.y + ctx.viewport.height as i32,
                 color: true,
                 filter: BlitFramebufferFilter::Nearest,
                 ..Default::default()

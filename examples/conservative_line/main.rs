@@ -74,8 +74,8 @@ impl shared::Example for Demo {
 
         let line_edge_bindings = Bindings::new(
             gl,
+            &line_edge_shader,
             CreateBindings {
-                shader: Some(&line_edge_shader),
                 attributes: HashMap::from([(
                     "line".to_string(),
                     AttributeBinding {
@@ -110,8 +110,8 @@ impl shared::Example for Demo {
 
         let line_bindings = Bindings::new(
             gl,
+            &line_shader,
             CreateBindings {
-                shader: Some(&line_shader),
                 attributes: HashMap::from([(
                     "line".to_string(),
                     AttributeBinding {
@@ -182,7 +182,7 @@ impl shared::Example for Demo {
         resources.framebuffer.clear(
             gl,
             Clear {
-                color_attachments: Some(vec![ClearColor {
+                color_attachments: Vec::from([ClearColor {
                     draw_buffer: 0,
                     color: Vec::from([0.0, 0.0, 0.0, 1.0]),
                 }]),
@@ -192,11 +192,11 @@ impl shared::Example for Demo {
 
         resources.line_edge_bindings.draw(
             gl,
+            &resources.line_edge_shader,
             Draw {
                 mode: DrawMode::TriangleStrip,
                 count: 4,
-                instance_count: Some(self.num_lines),
-                shader: Some(&resources.line_edge_shader),
+                instance_count: self.num_lines,
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
@@ -221,12 +221,12 @@ impl shared::Example for Demo {
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&resources.framebuffer),
+                    framebuffer: &resources.framebuffer,
                     viewport: Viewport {
-                        x: Some(0),
-                        y: Some(0),
-                        width: Some(framebuffer_width),
-                        height: Some(framebuffer_height),
+                        x: 0,
+                        y: 0,
+                        width: framebuffer_width,
+                        height: framebuffer_height,
                     },
                     ..Default::default()
                 }),
@@ -241,17 +241,13 @@ impl shared::Example for Demo {
             Blit {
                 read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
                 draw_buffers: Vec::from([DrawBuffer::Back]),
-                src_x0: Some(0),
-                src_y0: Some(0),
-                src_x1: Some(framebuffer_width as i32),
-                src_y1: Some(framebuffer_height as i32),
-                dst_x0: Some(ctx.viewport.x),
-                dst_y0: Some(ctx.viewport.y),
-                dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
-                dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+                src_x1: framebuffer_width as i32,
+                src_y1: framebuffer_height as i32,
+                dst_x0: ctx.viewport.x,
+                dst_y0: ctx.viewport.y,
+                dst_x1: ctx.viewport.x + ctx.viewport.width as i32,
+                dst_y1: ctx.viewport.y + ctx.viewport.height as i32,
                 color: true,
-                depth: false,
-                stencil: false,
                 filter: BlitFramebufferFilter::Nearest,
                 ..Default::default()
             },
@@ -260,11 +256,11 @@ impl shared::Example for Demo {
         // draw a line on top so we can see if what pixels go through
         resources.line_bindings.draw(
             gl,
+            &resources.line_shader,
             Draw {
                 mode: DrawMode::Lines,
                 count: 2,
-                instance_count: Some(self.num_lines),
-                shader: Some(&resources.line_shader),
+                instance_count: self.num_lines,
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
@@ -281,10 +277,10 @@ impl shared::Example for Demo {
                 ]),
                 rasterize: Some(DrawRasterize {
                     viewport: Viewport {
-                        x: Some(ctx.viewport.x),
-                        y: Some(ctx.viewport.y),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
                     ..Default::default()
                 }),

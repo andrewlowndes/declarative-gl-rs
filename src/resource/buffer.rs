@@ -47,7 +47,7 @@ pub struct CopyBuffer {
 // Downloads a GPU buffer data to a CPU array
 #[derive(Default)]
 pub struct GetBufferSubData {
-    pub src_byte_offset: Option<i32>,
+    pub src_byte_offset: i32,
 }
 
 // Updates a portion of a GPU buffer with a CPU array
@@ -146,7 +146,7 @@ impl Buffer {
         unsafe {
             gl.get_buffer_sub_data(
                 GL::ARRAY_BUFFER,
-                params.src_byte_offset.unwrap_or_default(),
+                params.src_byte_offset,
                 dst_data.as_mut_u8_slice(),
             );
         }

@@ -10,7 +10,7 @@ use crate::{
 use glow::{self as GL, HasContext, PixelUnpackData};
 
 pub enum TextureSource<'a> {
-    LocalArray(Option<&'a LocalArray>),
+    LocalArray(&'a LocalArray),
     //Image(TexImageSource),
     TypedArray(Vec<u8>),
 }
@@ -20,8 +20,8 @@ pub struct TextureLevelBase<'a> {
     pub internalformat: TextureInternalFormat,
     //pub format: TextureFormat, // infer the format from the internal format
     pub datatype: TextureDataType,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
+    pub width: u32,
+    pub height: u32,
     pub source: Option<TextureSource<'a>>,
     pub unpack: Option<Unpack>,
 }
@@ -48,14 +48,10 @@ impl<'a> TextureLevelBase<'a> {
         if let Some(source) = &self.source {
             match source {
                 TextureSource::LocalArray(local_array) => {
-                    if let Some(local_array) = local_array {
-                        func(
-                            texture_format_info.format,
-                            PixelUnpackData::Slice(Some(local_array.as_u8_slice())),
-                        );
-                    } else {
-                        func(texture_format_info.format, PixelUnpackData::Slice(None));
-                    }
+                    func(
+                        texture_format_info.format,
+                        PixelUnpackData::Slice(Some(local_array.as_u8_slice())),
+                    );
                 }
                 TextureSource::TypedArray(items) => {
                     func(
@@ -116,7 +112,7 @@ pub struct Texture2DBase<'a> {
 #[derive(Default)]
 pub struct Texture3DLevel<'a> {
     pub base: TextureLevelBase<'a>,
-    pub depth: Option<i32>,
+    pub depth: u32,
 }
 
 #[derive(Default)]
@@ -299,12 +295,12 @@ pub struct CopyFromBuffer {
     pub level: i32,
     pub xoffset: i32,
     pub yoffset: i32,
-    pub width: i32,
-    pub height: i32,
+    pub width: u32,
+    pub height: u32,
 
     // 3D/2DArray textures only
-    pub zoffset: Option<i32>,
-    pub depth: Option<i32>,
+    pub zoffset: i32,
+    pub depth: u32,
 
     // Cubemap texture only
     pub face: Option<TextureCubeMapFace>,
@@ -315,12 +311,12 @@ pub struct CopyFromArray {
     pub level: i32,
     pub xoffset: i32,
     pub yoffset: i32,
-    pub width: i32,
-    pub height: i32,
+    pub width: u32,
+    pub height: u32,
 
     // 3D/2DArray textures only
-    pub zoffset: Option<i32>,
-    pub depth: Option<i32>,
+    pub zoffset: i32,
+    pub depth: u32,
 
     // Cubemap texture only
     pub face: Option<TextureCubeMapFace>,
@@ -363,9 +359,8 @@ impl Texture {
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());
 
-                    let width = level.base.width.unwrap_or_default();
-
-                    let height = level.base.height.unwrap_or_default();
+                    let width = level.base.width;
+                    let height = level.base.height;
 
                     level.base.texture_data(1, |format, data| unsafe {
                         gl.tex_image_2d(
@@ -417,13 +412,10 @@ impl Texture {
 
                                     let width = level
                                         .base
-                                        .width
-                                        .unwrap_or_default();
-
+                                        .width;
                                     let height = level
                                         .base
-                                        .height
-                                        .unwrap_or_default();
+                                        .height;
 
                                     level.base.texture_data(1, |format, data| {
                                         unsafe {
@@ -504,13 +496,11 @@ impl Texture {
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());
 
-                    let depth = level.depth.unwrap_or_default();
+                    let depth = level.depth;
+                    let width = level.base.width;
+                    let height = level.base.height;
 
-                    let width = level.base.width.unwrap_or_default();
-
-                    let height = level.base.height.unwrap_or_default();
-
-                    level.base.texture_data(depth as u32, |format, data| {
+                    level.base.texture_data(depth, |format, data| {
                         unsafe {
                             gl.tex_image_3d(
                                 GL::TEXTURE_3D,
@@ -518,7 +508,7 @@ impl Texture {
                                 u32::from(level.base.internalformat) as i32,
                                 width as i32,
                                 height as i32,
-                                depth,
+                                depth as i32,
                                 0,
                                 format.into(),
                                 level.base.datatype.into(),
@@ -550,13 +540,11 @@ impl Texture {
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
                     set_unpack(gl, level.base.unpack.as_ref());
 
-                    let depth = level.depth.unwrap_or_default();
+                    let depth = level.depth;
+                    let width = level.base.width;
+                    let height = level.base.height;
 
-                    let width = level.base.width.unwrap_or_default();
-
-                    let height = level.base.height.unwrap_or_default();
-
-                    level.base.texture_data(depth as u32, |format, data| {
+                    level.base.texture_data(depth, |format, data| {
                         unsafe {
                             gl.tex_image_3d(
                                 GL::TEXTURE_2D_ARRAY,
@@ -564,7 +552,7 @@ impl Texture {
                                 u32::from(level.base.internalformat) as i32,
                                 width as i32,
                                 height as i32,
-                                depth,
+                                depth as i32,
                                 0,
                                 format.into(),
                                 level.base.datatype.into(),
@@ -754,8 +742,8 @@ impl Texture {
                         params.level,
                         params.xoffset,
                         params.yoffset,
-                        params.width,
-                        params.height,
+                        params.width as i32,
+                        params.height as i32,
                         format_mapping.format.into(),
                         level.base.datatype.into(),
                         PixelUnpackData::BufferOffset(params.offset),
@@ -782,8 +770,8 @@ impl Texture {
                         params.level,
                         params.xoffset,
                         params.yoffset,
-                        params.width,
-                        params.height,
+                        params.width as i32,
+                        params.height as i32,
                         format_mapping.format.into(),
                         level.base.datatype.into(),
                         PixelUnpackData::BufferOffset(params.offset),
@@ -806,10 +794,10 @@ impl Texture {
                         params.level,
                         params.xoffset,
                         params.yoffset,
-                        params.zoffset.unwrap_or_default(),
-                        params.width,
-                        params.height,
-                        params.depth.unwrap_or_default(),
+                        params.zoffset,
+                        params.width as i32,
+                        params.height as i32,
+                        params.depth as i32,
                         format_mapping.format.into(),
                         level.base.datatype.into(),
                         PixelUnpackData::BufferOffset(params.offset),
@@ -832,10 +820,10 @@ impl Texture {
                         params.level,
                         params.xoffset,
                         params.yoffset,
-                        params.zoffset.unwrap_or_default(),
-                        params.width,
-                        params.height,
-                        params.depth.unwrap_or_default(),
+                        params.zoffset,
+                        params.width as i32,
+                        params.height as i32,
+                        params.depth as i32,
                         format_mapping.format.into(),
                         level.base.datatype.into(),
                         PixelUnpackData::BufferOffset(params.offset),
@@ -891,8 +879,8 @@ impl Texture {
                         params.level,
                         params.xoffset,
                         params.yoffset,
-                        params.width,
-                        params.height,
+                        params.width as i32,
+                        params.height as i32,
                         format_mapping.format.into(),
                         level.base.datatype.into(),
                         pixels,
@@ -919,8 +907,8 @@ impl Texture {
                         params.level,
                         params.xoffset,
                         params.yoffset,
-                        params.width,
-                        params.height,
+                        params.width as i32,
+                        params.height as i32,
                         format_mapping.format.into(),
                         level.base.datatype.into(),
                         pixels,
@@ -943,10 +931,10 @@ impl Texture {
                         params.level,
                         params.xoffset,
                         params.yoffset,
-                        params.zoffset.unwrap_or_default(),
-                        params.width,
-                        params.height,
-                        params.depth.unwrap_or_default(),
+                        params.zoffset,
+                        params.width as i32,
+                        params.height as i32,
+                        params.depth as i32,
                         format_mapping.format.into(),
                         level.base.datatype.into(),
                         pixels,
@@ -969,10 +957,10 @@ impl Texture {
                         params.level,
                         params.xoffset,
                         params.yoffset,
-                        params.zoffset.unwrap_or_default(),
-                        params.width,
-                        params.height,
-                        params.depth.unwrap_or_default(),
+                        params.zoffset,
+                        params.width as i32,
+                        params.height as i32,
+                        params.depth as i32,
                         format_mapping.format.into(),
                         level.base.datatype.into(),
                         pixels,

@@ -108,8 +108,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgb,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: Some(img.width()),
-                                height: Some(img.height()),
+                                width: img.width(),
+                                height: img.height(),
                                 source: Some(TextureSource::TypedArray(img.into_bytes())),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
@@ -125,8 +125,8 @@ impl shared::Example for Demo {
 
         let scene_shader_bindings = Bindings::new(
             gl,
+            &scene_shader,
             CreateBindings {
-                shader: Some(&scene_shader),
                 uniform_samplers: HashMap::from([(
                     "iChannel0".to_string(),
                     CreateSampler {
@@ -141,8 +141,8 @@ impl shared::Example for Demo {
 
         let render_shader_bindings = Bindings::new(
             gl,
+            &render_shader,
             CreateBindings {
-                shader: Some(&render_shader),
                 uniform_samplers: HashMap::from([
                     (
                         "iChannel0".to_string(),
@@ -213,8 +213,8 @@ impl shared::Example for Demo {
                                     base: TextureLevelBase {
                                         internalformat: TextureInternalFormat::Rgba,
                                         datatype: TextureDataType::UnsignedByte,
-                                        width: Some(ctx.viewport.width),
-                                        height: Some(ctx.viewport.height),
+                                        width: ctx.viewport.width,
+                                        height: ctx.viewport.height,
                                         ..Default::default()
                                     },
                                 }],
@@ -233,10 +233,10 @@ impl shared::Example for Demo {
 
         resources.scene_shader_bindings.draw(
             gl,
+            &resources.scene_shader,
             Draw {
                 mode: DrawMode::Triangles,
                 count: 3,
-                shader: Some(&resources.scene_shader),
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
@@ -258,14 +258,14 @@ impl shared::Example for Demo {
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&resources.framebuffer),
+                    framebuffer: &resources.framebuffer,
                     viewport: Viewport {
-                        x: Some(0),
-                        y: Some(0),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: 0,
+                        y: 0,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
-                    draw_buffers: Some(vec![
+                    draw_buffers: Vec::from([
                         FramebufferDrawBuffer {
                             draw: true,
                             ..Default::default()
@@ -287,10 +287,10 @@ impl shared::Example for Demo {
 
         resources.render_shader_bindings.draw(
             gl,
+            &resources.render_shader,
             Draw {
                 mode: DrawMode::Triangles,
                 count: 3,
-                shader: Some(&resources.render_shader),
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
@@ -325,12 +325,12 @@ impl shared::Example for Demo {
                 ]),
                 rasterize: Some(DrawRasterize {
                     viewport: Viewport {
-                        x: Some(ctx.viewport.x),
-                        y: Some(ctx.viewport.y),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
                         draw: true,
                         ..Default::default()
                     }]),

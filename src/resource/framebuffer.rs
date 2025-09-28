@@ -45,7 +45,7 @@ pub struct TextureAttachment<'a> {
     pub face: Option<TextureCubeMapFace>,
 
     // texture 2d array / 3d only
-    pub layer: Option<i32>,
+    pub layer: i32,
 }
 
 pub enum ColorAttachment<'a> {
@@ -142,7 +142,7 @@ pub struct ClearColor {
 
 #[derive(Default)]
 pub struct Clear {
-    pub color_attachments: Option<Vec<ClearColor>>,
+    pub color_attachments: Vec<ClearColor>,
     pub clear_depth: Option<f32>,
     pub clear_stencil: Option<i32>,
     pub clear_depth_stencil: Option<(f32, i32)>,
@@ -152,14 +152,14 @@ pub struct Clear {
 pub struct Blit {
     pub read_buffer: DrawBuffer,
     pub draw_buffers: Vec<DrawBuffer>,
-    pub src_x0: Option<i32>,
-    pub src_y0: Option<i32>,
-    pub src_x1: Option<i32>,
-    pub src_y1: Option<i32>,
-    pub dst_x0: Option<i32>,
-    pub dst_y0: Option<i32>,
-    pub dst_x1: Option<i32>,
-    pub dst_y1: Option<i32>,
+    pub src_x0: i32,
+    pub src_y0: i32,
+    pub src_x1: i32,
+    pub src_y1: i32,
+    pub dst_x0: i32,
+    pub dst_y0: i32,
+    pub dst_x1: i32,
+    pub dst_y1: i32,
     pub color: bool,
     pub depth: bool,
     pub stencil: bool,
@@ -201,18 +201,18 @@ pub struct CopyTexSubImage {
     pub y: i32,
     pub width: i32,
     pub height: i32,
-    pub xoffset: Option<i32>,
-    pub yoffset: Option<i32>,
+    pub xoffset: i32,
+    pub yoffset: i32,
 
     // 3D/2DArray textures only
-    pub zoffset: Option<i32>,
+    pub zoffset: i32,
 
     // Cubemap only
     pub face: Option<TextureCubeMapFace>,
 }
 
 // The default framebuffer is special and refers to the frambuffer that renders directly to the screen
-pub const DEFAULT_FRAMEBUFFER: Framebuffer = Framebuffer {
+pub const DEFAULT_FRAMEBUFFER: &Framebuffer = &Framebuffer {
     framebuffer: None,
     renderbuffers: Vec::new(),
     width: 0,
@@ -237,6 +237,10 @@ impl Framebuffer {
             height,
             deleted: false,
         })
+    }
+
+    pub fn is_default(&self) -> bool {
+        self.framebuffer.is_none()
     }
 
     pub fn update(
@@ -290,15 +294,9 @@ impl Framebuffer {
             }
         }
 
-        if let Some(attachments) = &params.color_attachments {
-            for clear_color in attachments {
-                unsafe {
-                    gl.clear_buffer_f32_slice(
-                        GL::COLOR,
-                        clear_color.draw_buffer,
-                        &clear_color.color,
-                    );
-                }
+        for clear_color in &params.color_attachments {
+            unsafe {
+                gl.clear_buffer_f32_slice(GL::COLOR, clear_color.draw_buffer, &clear_color.color);
             }
         }
 
@@ -389,14 +387,14 @@ impl Framebuffer {
 
         unsafe {
             gl.blit_framebuffer(
-                params.src_x0.unwrap_or_default(),
-                params.src_y0.unwrap_or_default(),
-                params.src_x1.unwrap_or_default(),
-                params.src_y1.unwrap_or_default(),
-                params.dst_x0.unwrap_or_default(),
-                params.dst_y0.unwrap_or_default(),
-                params.dst_x1.unwrap_or_default(),
-                params.dst_y1.unwrap_or_default(),
+                params.src_x0,
+                params.src_y0,
+                params.src_x1,
+                params.src_y1,
+                params.dst_x0,
+                params.dst_y0,
+                params.dst_x1,
+                params.dst_y1,
                 mask,
                 params.filter.into(),
             );
@@ -551,8 +549,8 @@ impl Framebuffer {
                 gl.copy_tex_sub_image_2d(
                     GL::TEXTURE_2D,
                     params.level,
-                    params.xoffset.unwrap_or_default(),
-                    params.yoffset.unwrap_or_default(),
+                    params.xoffset,
+                    params.yoffset,
                     params.x,
                     params.y,
                     params.width,
@@ -567,8 +565,8 @@ impl Framebuffer {
                     gl.copy_tex_sub_image_2d(
                         face.into(),
                         params.level,
-                        params.xoffset.unwrap_or_default(),
-                        params.yoffset.unwrap_or_default(),
+                        params.xoffset,
+                        params.yoffset,
                         params.x,
                         params.y,
                         params.width,
@@ -580,9 +578,9 @@ impl Framebuffer {
                 gl.copy_tex_sub_image_3d(
                     GL::TEXTURE_3D,
                     params.level,
-                    params.xoffset.unwrap_or_default(),
-                    params.yoffset.unwrap_or_default(),
-                    params.zoffset.unwrap_or_default(),
+                    params.xoffset,
+                    params.yoffset,
+                    params.zoffset,
                     params.x,
                     params.y,
                     params.width,
@@ -593,9 +591,9 @@ impl Framebuffer {
                 gl.copy_tex_sub_image_3d(
                     GL::TEXTURE_2D_ARRAY,
                     params.level,
-                    params.xoffset.unwrap_or_default(),
-                    params.yoffset.unwrap_or_default(),
-                    params.zoffset.unwrap_or_default(),
+                    params.xoffset,
+                    params.yoffset,
+                    params.zoffset,
                     params.x,
                     params.y,
                     params.width,
@@ -793,7 +791,7 @@ impl Framebuffer {
                     attachment_name.into(),
                     Some(texture.texture),
                     attachment.level,
-                    attachment.layer.unwrap_or_default(),
+                    attachment.layer,
                 );
             },
         }

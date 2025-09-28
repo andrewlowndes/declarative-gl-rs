@@ -38,8 +38,8 @@ impl shared::Example for Demo {
 
         let bindings = Bindings::new(
             gl,
+            &shader,
             CreateBindings {
-                shader: Some(&shader),
                 uniform_samplers: HashMap::from([(
                     "iChannel0".to_string(),
                     CreateSampler {
@@ -82,8 +82,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: Some(right_image.width()),
-                                height: Some(right_image.height()),
+                                width: right_image.width(),
+                                height: right_image.height(),
                                 source: Some(TextureSource::TypedArray(right_image.into_bytes())),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
@@ -97,8 +97,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: Some(left_image.width()),
-                                height: Some(left_image.height()),
+                                width: left_image.width(),
+                                height: left_image.height(),
                                 source: Some(TextureSource::TypedArray(left_image.into_bytes())),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
@@ -112,8 +112,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: Some(top_image.width()),
-                                height: Some(top_image.height()),
+                                width: top_image.width(),
+                                height: top_image.height(),
                                 source: Some(TextureSource::TypedArray(top_image.into_bytes())),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
@@ -127,8 +127,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: Some(bottom_image.width()),
-                                height: Some(bottom_image.height()),
+                                width: bottom_image.width(),
+                                height: bottom_image.height(),
                                 source: Some(TextureSource::TypedArray(bottom_image.into_bytes())),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
@@ -142,8 +142,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: Some(back_image.width()),
-                                height: Some(back_image.height()),
+                                width: back_image.width(),
+                                height: back_image.height(),
                                 source: Some(TextureSource::TypedArray(back_image.into_bytes())),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
@@ -157,8 +157,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: Some(front_image.width()),
-                                height: Some(front_image.height()),
+                                width: front_image.width(),
+                                height: front_image.height(),
                                 source: Some(TextureSource::TypedArray(front_image.into_bytes())),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
@@ -189,10 +189,10 @@ impl shared::Example for Demo {
 
         resources.bindings.draw(
             gl,
+            &resources.shader,
             Draw {
                 mode: DrawMode::Triangles,
                 count: 3,
-                shader: Some(&resources.shader),
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
@@ -218,12 +218,12 @@ impl shared::Example for Demo {
                 ]),
                 rasterize: Some(DrawRasterize {
                     viewport: Viewport {
-                        x: Some(ctx.viewport.x),
-                        y: Some(ctx.viewport.y),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
                         draw: true,
                         ..Default::default()
                     }]),

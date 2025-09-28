@@ -1,4 +1,5 @@
 use crate::{
+    DEFAULT_FRAMEBUFFER,
     constants::{
         ActiveUniformType, AttributeBindingFloatType, AttributeBindingIntType,
         AttributeBindingUintType, BlendEquation, BlendFactor, ColorAttachmentName, CullFaceMode,
@@ -30,10 +31,10 @@ pub struct SampleCoverage {
 
 #[derive(Default)]
 pub struct ScissorTest {
-    pub x: Option<i32>,
-    pub y: Option<i32>,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -52,7 +53,7 @@ pub struct StencilTest {
     pub back: StencilFace,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DepthTest {
     pub func: DepthFunc,
     pub z_near: f32,
@@ -60,12 +61,23 @@ pub struct DepthTest {
     pub mask: bool,
 }
 
+impl Default for DepthTest {
+    fn default() -> Self {
+        Self {
+            func: Default::default(),
+            z_near: 0.0,
+            z_far: 1.0,
+            mask: true,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Viewport {
-    pub x: Option<i32>,
-    pub y: Option<i32>,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -147,11 +159,9 @@ pub struct UniformBlockBinding<'a> {
     pub offset: i32,
     pub size: i32,
 }
-
-#[derive(Default)]
 pub struct DrawRasterize<'a> {
-    pub framebuffer: Option<&'a Framebuffer>,
-    pub draw_buffers: Option<Vec<FramebufferDrawBuffer>>,
+    pub framebuffer: &'a Framebuffer,
+    pub draw_buffers: Vec<FramebufferDrawBuffer>,
 
     pub cull_face: Option<CullFaceMode>,
     pub dither: Option<bool>,
@@ -165,19 +175,38 @@ pub struct DrawRasterize<'a> {
     pub front_face: Option<FrontFace>,
 }
 
+impl<'a> Default for DrawRasterize<'a> {
+    fn default() -> Self {
+        Self {
+            framebuffer: DEFAULT_FRAMEBUFFER,
+            draw_buffers: Default::default(),
+            cull_face: Default::default(),
+            dither: Default::default(),
+            polygon_offset_fill: Default::default(),
+            sample_coverage: Default::default(),
+            scissor_test: Default::default(),
+            stencil_test: Default::default(),
+            depth_test: Default::default(),
+            sample_alpha_to_coverage: Default::default(),
+            viewport: Default::default(),
+            front_face: Default::default(),
+        }
+    }
+}
+
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct AttributeDefaultFloat {
-    pub value: Option<Vec<f32>>,
+    pub value: Vec<f32>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct AttributeDefaultInt {
-    pub value: Option<[i32; 4]>,
+    pub value: [i32; 4],
 }
 
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct AttributeDefaultUint {
-    pub value: Option<[u32; 4]>,
+    pub value: [u32; 4],
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -230,7 +259,7 @@ pub struct AttributeBinding<'a> {
 #[derive(Default)]
 pub struct TransformFeedbackVaryingsBinding<'a> {
     pub buffer: Option<&'a Buffer>,
-    pub offset: Option<i32>,
+    pub offset: i32,
     pub size: isize,
 }
 
@@ -247,7 +276,6 @@ impl<'a> Default for TransformFeedbackVaryings<'a> {
 
 #[derive(Default)]
 pub struct CreateBindings<'a> {
-    pub shader: Option<&'a Shader>,
     pub transform_feedback_varyings: Option<TransformFeedbackVaryings<'a>>,
     pub uniform_samplers: HashMap<String, CreateSampler>,
     pub attributes: HashMap<String, AttributeBinding<'a>>,
@@ -257,16 +285,14 @@ pub struct CreateBindings<'a> {
 pub struct Bindings {
     pub samplers: HashMap<String, Sampler>,
     pub vertex_array: VertexArray, // groups all of the attributes so we can just do one call at runtime
-    pub transform_feedback: Option<TransformFeedback>,
+    pub transform_feedback: TransformFeedback,
 }
 
-#[derive(Default)]
 pub struct Draw<'a> {
     pub mode: DrawMode,
     pub count: u32,
-    pub offset: Option<u32>,
-    pub instance_count: Option<u32>, // only applicable where a range is not specified
-    pub shader: Option<&'a Shader>,
+    pub offset: u32,
+    pub instance_count: u32, // only applicable where a range is not specified
 
     pub attribute_defaults: HashMap<String, AttributeDefault>,
     pub uniforms: HashMap<String, UniformBinding<'a>>,
@@ -277,18 +303,38 @@ pub struct Draw<'a> {
     pub rasterize: Option<DrawRasterize<'a>>,
 }
 
+impl<'a> Default for Draw<'a> {
+    fn default() -> Self {
+        Self {
+            mode: Default::default(),
+            count: Default::default(),
+            offset: Default::default(),
+            instance_count: 1,
+
+            attribute_defaults: Default::default(),
+            uniforms: Default::default(),
+            uniform_blocks: Default::default(),
+            transform_feedback_mode: Default::default(),
+            element_type: Default::default(),
+            rasterize: Default::default(),
+        }
+    }
+}
+
 impl Bindings {
-    pub fn new(gl: &glow::Context, mut params: CreateBindings<'_>) -> Result<Self, BoxedError> {
+    pub fn new(
+        gl: &glow::Context,
+        shader: &Shader,
+        mut params: CreateBindings<'_>,
+    ) -> Result<Self, BoxedError> {
         let mut cleanup = DisposableStack::new();
 
         let mut samplers = HashMap::<String, Sampler>::new();
 
-        let mut transform_feedback: Option<TransformFeedback> = None;
-
         let vertex_array = VertexArray::new(gl)?;
 
         unsafe {
-            gl.bind_vertex_array(Some(vertex_array.vertex_array));
+            gl.bind_vertex_array(vertex_array.vertex_array);
         }
 
         cleanup.defer(|| unsafe {
@@ -299,178 +345,168 @@ impl Bindings {
 
         let uniform_sampler_types = &UNIFORM_SAMPLER_TYPES;
 
-        if let Some(program) = &params.shader {
-            for (name, active_uniform) in &program.active_uniforms {
-                if uniform_sampler_types.contains(&active_uniform.ty) {
-                    let create_sampler = params.uniform_samplers.remove(name).unwrap_or_default();
+        for (name, active_uniform) in &shader.active_uniforms {
+            if uniform_sampler_types.contains(&active_uniform.ty) {
+                let create_sampler = params.uniform_samplers.remove(name).unwrap_or_default();
 
-                    let sampler = Sampler::new(gl, create_sampler)?;
+                let sampler = Sampler::new(gl, create_sampler)?;
 
-                    samplers.insert(name.to_string(), sampler);
-                }
+                samplers.insert(name.to_string(), sampler);
             }
+        }
 
-            if !program.active_transform_feedback.is_empty() {
-                let transform_feedback_obj = TransformFeedback::new(gl)?;
+        let transform_feedback = TransformFeedback::new(gl)?;
 
-                unsafe {
-                    gl.bind_transform_feedback(
-                        GL::TRANSFORM_FEEDBACK,
-                        Some(transform_feedback_obj.transform_feedback),
-                    );
+        if !shader.active_transform_feedback.is_empty() {
+            unsafe {
+                gl.bind_transform_feedback(
+                    GL::TRANSFORM_FEEDBACK,
+                    transform_feedback.transform_feedback,
+                );
+            };
+
+            cleanup.defer(|| unsafe {
+                gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, None);
+            });
+
+            let Some(transform_feedback_varyings) = &params.transform_feedback_varyings else {
+                Err("No transform feedbacks varyings defined")?
+            };
+
+            let Some(program_transform_feedback) = &shader.transform_feedback else {
+                Err("Transform feedback config not present in shader program")?
+            };
+
+            // the buffers we bind for the varyings differ based on if the mode is interleaved or separate
+            // since there are small limits on separate using interleaved is probably more useful
+            // for interleaved we just allocate one buffer
+            if program_transform_feedback.buffer_mode
+                == ShaderTransformFeedbackBufferMode::SeparateAttribs
+            {
+                let TransformFeedbackVaryings::Separate(varyings_bindings) =
+                    &transform_feedback_varyings
+                else {
+                    Err("Expected separate attributes but they were interleaved in the bindings")?
                 };
 
-                transform_feedback = Some(transform_feedback_obj);
+                for (name, varying) in &shader.active_transform_feedback {
+                    let varying_resource = varyings_bindings.get(name).ok_or_else(|| {
+                        format!("Could not obtain transform feedback varying resource for '{name}'")
+                    })?;
 
-                cleanup.defer(|| unsafe {
-                    gl.bind_transform_feedback(GL::TRANSFORM_FEEDBACK, None);
-                });
-
-                let Some(transform_feedback_varyings) = &params.transform_feedback_varyings else {
-                    Err("No transform feedbacks varyings defined")?
-                };
-
-                let Some(program_transform_feedback) = &program.transform_feedback else {
-                    Err("Transform feedback config not present in shader program")?
-                };
-
-                // the buffers we bind for the varyings differ based on if the mode is interleaved or separate
-                // since there are small limits on separate using interleaved is probably more useful
-                // for interleaved we just allocate one buffer
-                if program_transform_feedback.buffer_mode
-                    == ShaderTransformFeedbackBufferMode::SeparateAttribs
-                {
-                    let TransformFeedbackVaryings::Separate(varyings_bindings) =
-                        &transform_feedback_varyings
-                    else {
-                        Err(
-                            "Expected separate attributes but they were interleaved in the bindings",
-                        )?
-                    };
-
-                    for (name, varying) in &program.active_transform_feedback {
-                        let varying_resource = varyings_bindings.get(name).ok_or_else(|| {
-                            format!(
-                                "Could not obtain transform feedback varying resource for '{name}'"
-                            )
-                        })?;
-
-                        if let Some(buffer) = varying_resource.buffer.as_ref() {
-                            unsafe {
-                                gl.bind_buffer_range(
-                                    GL::TRANSFORM_FEEDBACK_BUFFER,
-                                    varying.index,
-                                    Some(buffer.buffer),
-                                    varying_resource.offset.unwrap_or_default(),
-                                    varying_resource.size as i32,
-                                );
-                            }
-                        } else {
-                            unsafe {
-                                gl.bind_buffer_range(
-                                    GL::TRANSFORM_FEEDBACK_BUFFER,
-                                    varying.index,
-                                    None,
-                                    varying_resource.offset.unwrap_or_default(),
-                                    varying_resource.size as i32,
-                                );
-                            }
-                        }
-                    }
-                } else {
-                    let TransformFeedbackVaryings::Interleaved(varyings_bindings) =
-                        &transform_feedback_varyings
-                    else {
-                        Err(
-                            "Expected interleaved attributes but they were seperate in the bindings",
-                        )?
-                    };
-
-                    if let Some(buffer) = varyings_bindings.buffer.as_ref() {
+                    if let Some(buffer) = varying_resource.buffer.as_ref() {
                         unsafe {
                             gl.bind_buffer_range(
                                 GL::TRANSFORM_FEEDBACK_BUFFER,
-                                0,
+                                varying.index,
                                 Some(buffer.buffer),
-                                varyings_bindings.offset.unwrap_or_default(),
-                                varyings_bindings.size as i32,
+                                varying_resource.offset,
+                                varying_resource.size as i32,
                             );
                         }
                     } else {
                         unsafe {
                             gl.bind_buffer_range(
                                 GL::TRANSFORM_FEEDBACK_BUFFER,
-                                0,
+                                varying.index,
                                 None,
-                                varyings_bindings.offset.unwrap_or_default(),
-                                varyings_bindings.size as i32,
+                                varying_resource.offset,
+                                varying_resource.size as i32,
                             );
                         }
                     }
                 }
+            } else {
+                let TransformFeedbackVaryings::Interleaved(varyings_bindings) =
+                    &transform_feedback_varyings
+                else {
+                    Err("Expected interleaved attributes but they were seperate in the bindings")?
+                };
+
+                if let Some(buffer) = varyings_bindings.buffer.as_ref() {
+                    unsafe {
+                        gl.bind_buffer_range(
+                            GL::TRANSFORM_FEEDBACK_BUFFER,
+                            0,
+                            Some(buffer.buffer),
+                            varyings_bindings.offset,
+                            varyings_bindings.size as i32,
+                        );
+                    }
+                } else {
+                    unsafe {
+                        gl.bind_buffer_range(
+                            GL::TRANSFORM_FEEDBACK_BUFFER,
+                            0,
+                            None,
+                            varyings_bindings.offset,
+                            varyings_bindings.size as i32,
+                        );
+                    }
+                }
+            }
+        }
+
+        for (name, active_attribute) in &shader.active_attributes {
+            let attrib_resource = params
+                .attributes
+                .get(name)
+                .ok_or_else(|| format!("Could not obtain attrib resource for '{name}'"))?;
+
+            if let Some(buffer) = attrib_resource.buffer.as_ref() {
+                unsafe {
+                    gl.bind_buffer(GL::ARRAY_BUFFER, Some(buffer.buffer));
+                }
+            } else {
+                unsafe {
+                    gl.bind_buffer(GL::ARRAY_BUFFER, None);
+                }
             }
 
-            for (name, active_attribute) in &program.active_attributes {
-                let attrib_resource = params
-                    .attributes
-                    .get(name)
-                    .ok_or_else(|| format!("Could not obtain attrib resource for '{name}'"))?;
-
-                if let Some(buffer) = attrib_resource.buffer.as_ref() {
-                    unsafe {
-                        gl.bind_buffer(GL::ARRAY_BUFFER, Some(buffer.buffer));
-                    }
-                } else {
-                    unsafe {
-                        gl.bind_buffer(GL::ARRAY_BUFFER, None);
-                    }
-                }
-
-                if attrib_resource.enabled {
-                    unsafe {
-                        gl.enable_vertex_attrib_array(active_attribute.location);
-                    }
-                } else {
-                    unsafe {
-                        gl.disable_vertex_attrib_array(active_attribute.location);
-                    }
-                }
-
-                // use integer variant if specified
-                match &attrib_resource.data {
-                    AttributeBindingData::Float(data) => unsafe {
-                        gl.vertex_attrib_pointer_f32(
-                            active_attribute.location,
-                            attrib_resource.size as i32,
-                            u32::from(data.datatype),
-                            data.normalized.unwrap_or_default(),
-                            attrib_resource.stride as i32,
-                            attrib_resource.offset,
-                        );
-                    },
-                    AttributeBindingData::Int(data) => unsafe {
-                        gl.vertex_attrib_pointer_i32(
-                            active_attribute.location,
-                            attrib_resource.size as i32,
-                            u32::from(data.datatype),
-                            attrib_resource.stride as i32,
-                            attrib_resource.offset,
-                        );
-                    },
-                    AttributeBindingData::Uint(data) => unsafe {
-                        gl.vertex_attrib_pointer_i32(
-                            active_attribute.location,
-                            attrib_resource.size as i32,
-                            u32::from(data.datatype),
-                            attrib_resource.stride as i32,
-                            attrib_resource.offset,
-                        );
-                    },
-                }
-
+            if attrib_resource.enabled {
                 unsafe {
-                    gl.vertex_attrib_divisor(active_attribute.location, attrib_resource.divisor);
+                    gl.enable_vertex_attrib_array(active_attribute.location);
                 }
+            } else {
+                unsafe {
+                    gl.disable_vertex_attrib_array(active_attribute.location);
+                }
+            }
+
+            // use integer variant if specified
+            match &attrib_resource.data {
+                AttributeBindingData::Float(data) => unsafe {
+                    gl.vertex_attrib_pointer_f32(
+                        active_attribute.location,
+                        attrib_resource.size as i32,
+                        u32::from(data.datatype),
+                        data.normalized.unwrap_or_default(),
+                        attrib_resource.stride as i32,
+                        attrib_resource.offset,
+                    );
+                },
+                AttributeBindingData::Int(data) => unsafe {
+                    gl.vertex_attrib_pointer_i32(
+                        active_attribute.location,
+                        attrib_resource.size as i32,
+                        u32::from(data.datatype),
+                        attrib_resource.stride as i32,
+                        attrib_resource.offset,
+                    );
+                },
+                AttributeBindingData::Uint(data) => unsafe {
+                    gl.vertex_attrib_pointer_i32(
+                        active_attribute.location,
+                        attrib_resource.size as i32,
+                        u32::from(data.datatype),
+                        attrib_resource.stride as i32,
+                        attrib_resource.offset,
+                    );
+                },
+            }
+
+            unsafe {
+                gl.vertex_attrib_divisor(active_attribute.location, attrib_resource.divisor);
             }
         }
 
@@ -492,11 +528,12 @@ impl Bindings {
         })
     }
 
-    pub fn draw(&self, gl: &glow::Context, params: Draw<'_>) -> Result<(), BoxedError> {
-        let Some(shader) = &params.shader else {
-            Err("Draw command is missing a shader program")?
-        };
-
+    pub fn draw(
+        &self,
+        gl: &glow::Context,
+        shader: &Shader,
+        params: Draw<'_>,
+    ) -> Result<(), BoxedError> {
         let mut cleanup = DisposableStack::new();
 
         if let Some(rasterize) = params.rasterize.as_ref() {
@@ -549,10 +586,10 @@ impl Bindings {
                 unsafe {
                     gl.enable(GL::SCISSOR_TEST);
                     gl.scissor(
-                        scissor.x.unwrap_or_default(),
-                        scissor.y.unwrap_or_default(),
-                        scissor.width.unwrap_or_default() as i32,
-                        scissor.height.unwrap_or_default() as i32,
+                        scissor.x,
+                        scissor.y,
+                        scissor.width as i32,
+                        scissor.height as i32,
                     );
                 }
 
@@ -611,10 +648,10 @@ impl Bindings {
             //gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             unsafe {
                 gl.viewport(
-                    rasterize.viewport.x.unwrap_or_default(),
-                    rasterize.viewport.y.unwrap_or_default(),
-                    rasterize.viewport.width.unwrap_or_default() as i32,
-                    rasterize.viewport.height.unwrap_or_default() as i32,
+                    rasterize.viewport.x,
+                    rasterize.viewport.y,
+                    rasterize.viewport.width as i32,
+                    rasterize.viewport.height as i32,
                 );
             }
 
@@ -630,34 +667,31 @@ impl Bindings {
                 });
             }
 
-            if let Some(framebuffer) = rasterize.framebuffer {
-                unsafe {
-                    gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, framebuffer.framebuffer);
-                }
-
-                cleanup.defer(|| unsafe {
-                    gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
-                });
+            unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, rasterize.framebuffer.framebuffer);
             }
+
+            cleanup.defer(|| unsafe {
+                gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, None);
+            });
 
             let mut draw_buffers = Vec::<DrawBuffer>::new();
 
-            if rasterize.framebuffer.is_none() {
+            if rasterize.framebuffer.is_default() {
                 // for the default framebuffer only consider the first
-                if rasterize.draw_buffers.is_none()
+                if rasterize.draw_buffers.is_empty()
                     || rasterize
                         .draw_buffers
-                        .as_ref()
-                        .and_then(|draw_buffers| draw_buffers.first())
+                        .first()
                         .is_some_and(|draw_buffer| draw_buffer.draw)
                 {
                     draw_buffers.push(DrawBuffer::Back);
                 } else {
                     draw_buffers.push(DrawBuffer::None);
                 }
-            } else if let Some(framebuffer_draw_buffers) = &rasterize.draw_buffers {
+            } else if !rasterize.draw_buffers.is_empty() {
                 // otherwise go through each color draw buffer and enable / setup the blending
-                for (index, draw_buffer) in framebuffer_draw_buffers.iter().enumerate() {
+                for (index, draw_buffer) in rasterize.draw_buffers.iter().enumerate() {
                     if draw_buffer.draw {
                         draw_buffers.push(DrawBuffer::Color(DRAW_BUFFERS[index]));
                     } else {
@@ -735,65 +769,56 @@ impl Bindings {
 
             match attrib {
                 AttributeDefault::Float(val) => {
-                    if let Some(default_val) = &val.value {
-                        if active_attribute.size != default_val.len() as u32 {
-                            Err(format!(
-                                "Default value provided for attribute {name} must be of size {} but data with size {} was given",
-                                active_attribute.size,
-                                default_val.len()
-                            ))?
-                        }
+                    let default_val = &val.value;
 
-                        match active_attribute.size {
-                            1 => unsafe {
-                                gl.vertex_attrib_1_f32_slice(
-                                    active_attribute.location,
-                                    default_val.as_slice(),
-                                );
-                            },
-                            2 => unsafe {
-                                gl.vertex_attrib_2_f32_slice(
-                                    active_attribute.location,
-                                    default_val,
-                                );
-                            },
-                            3 => unsafe {
-                                gl.vertex_attrib_3_f32_slice(
-                                    active_attribute.location,
-                                    default_val,
-                                );
-                            },
-                            4 => unsafe {
-                                gl.vertex_attrib_4_f32_slice(
-                                    active_attribute.location,
-                                    default_val,
-                                );
-                            },
-                            other => Err(format!(
-                                "Attribute resource size must be 1-4 only, received '{other}'"
-                            ))?,
-                        }
+                    if active_attribute.size != default_val.len() as u32 {
+                        Err(format!(
+                            "Default value provided for attribute {name} must be of size {} but data with size {} was given",
+                            active_attribute.size,
+                            default_val.len()
+                        ))?
+                    }
+
+                    match active_attribute.size {
+                        1 => unsafe {
+                            gl.vertex_attrib_1_f32_slice(
+                                active_attribute.location,
+                                default_val.as_slice(),
+                            );
+                        },
+                        2 => unsafe {
+                            gl.vertex_attrib_2_f32_slice(active_attribute.location, default_val);
+                        },
+                        3 => unsafe {
+                            gl.vertex_attrib_3_f32_slice(active_attribute.location, default_val);
+                        },
+                        4 => unsafe {
+                            gl.vertex_attrib_4_f32_slice(active_attribute.location, default_val);
+                        },
+                        other => Err(format!(
+                            "Attribute resource size must be 1-4 only, received '{other}'"
+                        ))?,
                     }
                 }
                 AttributeDefault::Int(val) => {
-                    if let Some([x, y, z, w]) = val.value {
-                        unsafe {
-                            gl.vertex_attrib_4_i32(active_attribute.location, x, y, z, w);
-                        }
+                    let [x, y, z, w] = val.value;
+
+                    unsafe {
+                        gl.vertex_attrib_4_i32(active_attribute.location, x, y, z, w);
                     }
                 }
                 AttributeDefault::Uint(val) => {
-                    if let Some([x, y, z, w]) = val.value {
-                        unsafe {
-                            gl.vertex_attrib_4_u32(active_attribute.location, x, y, z, w);
-                        }
+                    let [x, y, z, w] = val.value;
+
+                    unsafe {
+                        gl.vertex_attrib_4_u32(active_attribute.location, x, y, z, w);
                     }
                 }
             }
         }
 
         unsafe {
-            gl.bind_vertex_array(Some(self.vertex_array.vertex_array));
+            gl.bind_vertex_array(self.vertex_array.vertex_array);
         }
 
         cleanup.defer(|| unsafe {
@@ -1333,14 +1358,11 @@ impl Bindings {
             }
         }
 
-        if let (Some(transform_feedback), Some(transform_feedback_mode)) = (
-            self.transform_feedback.as_ref(),
-            params.transform_feedback_mode,
-        ) {
+        if let Some(transform_feedback_mode) = params.transform_feedback_mode {
             unsafe {
                 gl.bind_transform_feedback(
                     GL::TRANSFORM_FEEDBACK,
-                    Some(transform_feedback.transform_feedback),
+                    self.transform_feedback.transform_feedback,
                 );
                 gl.begin_transform_feedback(transform_feedback_mode.into());
             }
@@ -1361,8 +1383,8 @@ impl Bindings {
                     params.mode.into(),
                     params.count as i32,
                     element_type.into(),
-                    params.offset.unwrap_or_default() as i32,
-                    params.instance_count.unwrap_or(1) as i32,
+                    params.offset as i32,
+                    params.instance_count as i32,
                 );
             }
             //}
@@ -1370,9 +1392,9 @@ impl Bindings {
             unsafe {
                 gl.draw_arrays_instanced(
                     params.mode.into(),
-                    params.offset.unwrap_or_default() as i32,
+                    params.offset as i32,
                     params.count as i32,
-                    params.instance_count.unwrap_or(1) as i32,
+                    params.instance_count as i32,
                 );
             }
         }
@@ -1387,10 +1409,7 @@ impl Resource for Bindings {
             sampler.delete(gl);
         }
 
-        if let Some(transform_feedback) = &mut self.transform_feedback {
-            transform_feedback.delete(gl);
-        }
-
+        self.transform_feedback.delete(gl);
         self.vertex_array.delete(gl);
     }
 }

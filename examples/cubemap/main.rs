@@ -74,8 +74,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: Some(self.texture_width),
-                                height: Some(self.texture_height),
+                                width: self.texture_width,
+                                height: self.texture_height,
                                 ..Default::default()
                             },
                         }],
@@ -85,8 +85,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: Some(self.texture_width),
-                                height: Some(self.texture_height),
+                                width: self.texture_width,
+                                height: self.texture_height,
                                 ..Default::default()
                             },
                         }],
@@ -96,8 +96,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: Some(self.texture_width),
-                                height: Some(self.texture_height),
+                                width: self.texture_width,
+                                height: self.texture_height,
                                 ..Default::default()
                             },
                         }],
@@ -107,8 +107,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: Some(self.texture_width),
-                                height: Some(self.texture_height),
+                                width: self.texture_width,
+                                height: self.texture_height,
                                 ..Default::default()
                             },
                         }],
@@ -118,8 +118,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: Some(self.texture_width),
-                                height: Some(self.texture_height),
+                                width: self.texture_width,
+                                height: self.texture_height,
                                 ..Default::default()
                             },
                         }],
@@ -129,8 +129,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: Some(self.texture_width),
-                                height: Some(self.texture_height),
+                                width: self.texture_width,
+                                height: self.texture_height,
                                 ..Default::default()
                             },
                         }],
@@ -185,8 +185,8 @@ impl shared::Example for Demo {
 
         let image_shader_bindings = Bindings::new(
             gl,
+            &image_shader,
             CreateBindings {
-                shader: Some(&image_shader),
                 uniform_samplers: HashMap::from([(
                     "iChannel0".to_string(),
                     CreateSampler {
@@ -199,20 +199,15 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let cubemap_shader_bindings = Bindings::new(
-            gl,
-            CreateBindings {
-                shader: Some(&cubemap_shader),
-                ..Default::default()
-            },
-        )?;
+        let cubemap_shader_bindings =
+            Bindings::new(gl, &cubemap_shader, CreateBindings::default())?;
 
         cubemap_shader_bindings.draw(
             gl,
+            &cubemap_shader,
             Draw {
                 mode: DrawMode::Triangles,
                 count: 3,
-                shader: Some(&cubemap_shader),
                 uniforms: HashMap::from([(
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
@@ -223,14 +218,14 @@ impl shared::Example for Demo {
                     }),
                 )]),
                 rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&cubemap_framebuffer),
+                    framebuffer: &cubemap_framebuffer,
                     viewport: Viewport {
-                        x: Some(0),
-                        y: Some(0),
-                        width: Some(self.texture_width),
-                        height: Some(self.texture_height),
+                        x: 0,
+                        y: 0,
+                        width: self.texture_width,
+                        height: self.texture_height,
                     },
-                    draw_buffers: Some(vec![
+                    draw_buffers: Vec::from([
                         FramebufferDrawBuffer {
                             draw: true,
                             ..Default::default()
@@ -281,10 +276,10 @@ impl shared::Example for Demo {
 
         resources.image_shader_bindings.draw(
             gl,
+            &resources.image_shader,
             Draw {
                 mode: DrawMode::Triangles,
                 count: 3,
-                shader: Some(&resources.image_shader),
                 uniforms: HashMap::from([
                     (
                         "iResolution".to_string(),
@@ -310,12 +305,12 @@ impl shared::Example for Demo {
                 ]),
                 rasterize: Some(DrawRasterize {
                     viewport: Viewport {
-                        x: Some(ctx.viewport.x),
-                        y: Some(ctx.viewport.y),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
                         draw: true,
                         ..Default::default()
                     }]),

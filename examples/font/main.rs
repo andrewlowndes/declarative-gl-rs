@@ -199,18 +199,12 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let fill_shader_bindings = Bindings::new(
-            gl,
-            CreateBindings {
-                shader: Some(&fill_shader),
-                ..Default::default()
-            },
-        )?;
+        let fill_shader_bindings = Bindings::new(gl, &fill_shader, CreateBindings::default())?;
 
         let line_shader_bindings = Bindings::new(
             gl,
+            &line_shader,
             CreateBindings {
-                shader: Some(&line_shader),
                 attributes: HashMap::from([(
                     "line".to_string(),
                     AttributeBinding {
@@ -230,21 +224,10 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let quadratic_shader_bindings = Bindings::new(
-            gl,
-            CreateBindings {
-                shader: Some(&quadratic_shader),
-                ..Default::default()
-            },
-        )?;
+        let quadratic_shader_bindings =
+            Bindings::new(gl, &quadratic_shader, CreateBindings::default())?;
 
-        let cubic_shader_bindings = Bindings::new(
-            gl,
-            CreateBindings {
-                shader: Some(&cubic_shader),
-                ..Default::default()
-            },
-        )?;
+        let cubic_shader_bindings = Bindings::new(gl, &cubic_shader, CreateBindings::default())?;
 
         self.resources = Some(Resources {
             framebuffer,
@@ -306,7 +289,7 @@ impl shared::Example for Demo {
         resources.framebuffer.clear(
             gl,
             Clear {
-                color_attachments: Some(vec![ClearColor {
+                color_attachments: Vec::from([ClearColor {
                     draw_buffer: 0,
                     color: Vec::from([0.0, 0.0, 0.0, 1.0]),
                 }]),
@@ -318,11 +301,11 @@ impl shared::Example for Demo {
         // draw all of the lines in one command since the number of vertices is fixed for each line
         resources.line_shader_bindings.draw(
             gl,
+            &resources.line_shader,
             Draw {
                 mode: DrawMode::TriangleStrip,
                 count: 4,
-                instance_count: Some(resources.lines.len() as u32),
-                shader: Some(&resources.line_shader),
+                instance_count: resources.lines.len() as u32,
                 uniforms: HashMap::from([(
                     "iResolution".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
@@ -330,14 +313,14 @@ impl shared::Example for Demo {
                     }),
                 )]),
                 rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&resources.framebuffer),
+                    framebuffer: &resources.framebuffer,
                     viewport: Viewport {
-                        x: Some(ctx.viewport.x),
-                        y: Some(ctx.viewport.y),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: 0,
+                        y: 0,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
                         draw: false,
                         ..Default::default()
                     }]),
@@ -379,10 +362,10 @@ impl shared::Example for Demo {
 
             resources.quadratic_shader_bindings.draw(
                 gl,
+                &resources.quadratic_shader,
                 Draw {
                     mode: DrawMode::TriangleStrip,
                     count: num_points * 2,
-                    shader: Some(&resources.quadratic_shader),
                     uniforms: HashMap::from([
                         (
                             "iResolution".to_string(),
@@ -404,14 +387,14 @@ impl shared::Example for Demo {
                         ),
                     ]),
                     rasterize: Some(DrawRasterize {
-                        framebuffer: Some(&resources.framebuffer),
+                        framebuffer: &resources.framebuffer,
                         viewport: Viewport {
-                            x: Some(0),
-                            y: Some(0),
-                            width: Some(ctx.viewport.width),
-                            height: Some(ctx.viewport.height),
+                            x: 0,
+                            y: 0,
+                            width: ctx.viewport.width,
+                            height: ctx.viewport.height,
                         },
-                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw_buffers: Vec::from([FramebufferDrawBuffer {
                             draw: false,
                             ..Default::default()
                         }]),
@@ -452,10 +435,10 @@ impl shared::Example for Demo {
 
             resources.cubic_shader_bindings.draw(
                 gl,
+                &resources.cubic_shader,
                 Draw {
                     mode: DrawMode::TriangleStrip,
                     count: num_points * 2,
-                    shader: Some(&resources.cubic_shader),
                     uniforms: HashMap::from([
                         (
                             "iResolution".to_string(),
@@ -477,14 +460,14 @@ impl shared::Example for Demo {
                         ),
                     ]),
                     rasterize: Some(DrawRasterize {
-                        framebuffer: Some(&resources.framebuffer),
+                        framebuffer: &resources.framebuffer,
                         viewport: Viewport {
-                            x: Some(0),
-                            y: Some(0),
-                            width: Some(ctx.viewport.width),
-                            height: Some(ctx.viewport.height),
+                            x: 0,
+                            y: 0,
+                            width: ctx.viewport.width,
+                            height: ctx.viewport.height,
                         },
-                        draw_buffers: Some(vec![FramebufferDrawBuffer {
+                        draw_buffers: Vec::from([FramebufferDrawBuffer {
                             draw: false,
                             ..Default::default()
                         }]),
@@ -522,10 +505,10 @@ impl shared::Example for Demo {
         // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
         resources.fill_shader_bindings.draw(
             gl,
+            &resources.fill_shader,
             Draw {
                 mode: DrawMode::Triangles,
                 count: 3,
-                shader: Some(&resources.fill_shader),
                 uniforms: HashMap::from([(
                     "color".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray {
@@ -533,12 +516,12 @@ impl shared::Example for Demo {
                     }),
                 )]),
                 rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&resources.framebuffer),
+                    framebuffer: &resources.framebuffer,
                     viewport: Viewport {
-                        x: Some(0),
-                        y: Some(0),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: 0,
+                        y: 0,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
                     stencil_test: Some(StencilTest {
                         front: StencilFace {
@@ -571,14 +554,12 @@ impl shared::Example for Demo {
             Blit {
                 read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
                 draw_buffers: Vec::from([DrawBuffer::Back]),
-                src_x0: Some(0),
-                src_y0: Some(0),
-                src_x1: Some(ctx.viewport.width as i32),
-                src_y1: Some(ctx.viewport.height as i32),
-                dst_x0: Some(ctx.viewport.x),
-                dst_y0: Some(ctx.viewport.y),
-                dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
-                dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+                src_x1: ctx.viewport.width as i32,
+                src_y1: ctx.viewport.height as i32,
+                dst_x0: ctx.viewport.x,
+                dst_y0: ctx.viewport.y,
+                dst_x1: ctx.viewport.x + ctx.viewport.width as i32,
+                dst_y1: ctx.viewport.y + ctx.viewport.height as i32,
                 color: true,
                 filter: BlitFramebufferFilter::Nearest,
                 ..Default::default()

@@ -71,8 +71,8 @@ impl shared::Example for Demo {
 
         let bindings = Bindings::new(
             gl,
+            &shader,
             CreateBindings {
-                shader: Some(&shader),
                 transform_feedback_varyings: Some(TransformFeedbackVaryings::Separate(
                     HashMap::from([(
                         "samples".to_string(),
@@ -183,10 +183,10 @@ impl shared::Example for Demo {
 
             bindings.draw(
                 gl,
+                &shader,
                 Draw {
                     mode: DrawMode::Points,
                     count: NUM_ITEMS as u32,
-                    shader: Some(&shader),
                     transform_feedback_mode: Some(DrawTransformFeedbackMode::Points),
                     uniforms: HashMap::from([
                         (

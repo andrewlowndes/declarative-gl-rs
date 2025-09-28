@@ -123,13 +123,7 @@ impl Example {
             },
         )?;
 
-        let bindings = Bindings::new(
-            gl,
-            CreateBindings {
-                shader: Some(&shader),
-                ..Default::default()
-            },
-        )?;
+        let bindings = Bindings::new(gl, &shader, CreateBindings::default())?;
 
         Ok(Example {
             angle,
@@ -173,27 +167,27 @@ impl Example {
 
         self.bindings.draw(
             gl,
+            &self.shader,
             Draw {
                 count: 3,
-                shader: Some(&self.shader),
                 uniforms: HashMap::from([(
                     "u_angle".to_string(),
                     UniformBinding::LocalArray(UniformLocalArray { value: &self.angle }),
                 )]),
                 rasterize: Some(DrawRasterize {
                     viewport: Viewport {
-                        x: Some(viewport_x),
-                        y: Some(viewport_y),
-                        width: Some(viewport_width),
-                        height: Some(viewport_height),
+                        x: viewport_x,
+                        y: viewport_y,
+                        width: viewport_width,
+                        height: viewport_height,
                     },
                     scissor_test: Some(ScissorTest {
-                        x: Some(clip_x),
-                        y: Some(clip_y),
-                        width: Some(clip_width),
-                        height: Some(clip_height),
+                        x: clip_x,
+                        y: clip_y,
+                        width: clip_width,
+                        height: clip_height,
                     }),
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
                         draw: true,
                         ..Default::default()
                     }]),

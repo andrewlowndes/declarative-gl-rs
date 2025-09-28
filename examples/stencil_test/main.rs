@@ -121,8 +121,8 @@ impl shared::Example for Demo {
 
         let shape_shader_bindings = Bindings::new(
             gl,
+            &shape_shader,
             CreateBindings {
-                shader: Some(&shape_shader),
                 attributes: HashMap::from([(
                     "pos".to_string(),
                     AttributeBinding {
@@ -142,13 +142,8 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let fullscreen_shader_bindings = Bindings::new(
-            gl,
-            CreateBindings {
-                shader: Some(&fullscreen_shader),
-                ..Default::default()
-            },
-        )?;
+        let fullscreen_shader_bindings =
+            Bindings::new(gl, &fullscreen_shader, CreateBindings::default())?;
 
         self.resources = Some(Resources {
             framebuffer,
@@ -199,7 +194,7 @@ impl shared::Example for Demo {
         resources.framebuffer.clear(
             gl,
             Clear {
-                color_attachments: Some(vec![ClearColor {
+                color_attachments: Vec::from([ClearColor {
                     draw_buffer: 0,
                     color: Vec::from([0.0, 0.0, 0.0, 0.0]),
                 }]),
@@ -211,19 +206,19 @@ impl shared::Example for Demo {
         // render our shapes to the stencil buffer only
         resources.shape_shader_bindings.draw(
             gl,
+            &resources.shape_shader,
             Draw {
                 mode: DrawMode::Triangles,
                 count: (resources.pos_buffer.size / 2) as u32,
-                shader: Some(&resources.shape_shader),
                 rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&&resources.framebuffer),
+                    framebuffer: &resources.framebuffer,
                     viewport: Viewport {
-                        x: Some(ctx.viewport.x),
-                        y: Some(ctx.viewport.y),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
                         draw: false,
                         ..Default::default()
                     }]),
@@ -260,17 +255,17 @@ impl shared::Example for Demo {
         // fill the whole screen with a solid color but perform a stencil test so only the triangle excluding the backfaces are rendered
         resources.fullscreen_shader_bindings.draw(
             gl,
+            &resources.fullscreen_shader,
             Draw {
                 mode: DrawMode::Triangles,
                 count: 3,
-                shader: Some(&resources.fullscreen_shader),
                 rasterize: Some(DrawRasterize {
-                    framebuffer: Some(&&resources.framebuffer),
+                    framebuffer: &resources.framebuffer,
                     viewport: Viewport {
-                        x: Some(ctx.viewport.x),
-                        y: Some(ctx.viewport.y),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
                     stencil_test: Some(StencilTest {
                         front: StencilFace {
@@ -302,14 +297,12 @@ impl shared::Example for Demo {
             Blit {
                 read_buffer: DrawBuffer::Color(ColorAttachmentName::ColorAttachment0),
                 draw_buffers: Vec::from([DrawBuffer::Back]),
-                src_x0: Some(0),
-                src_y0: Some(0),
-                src_x1: Some(ctx.viewport.width as i32),
-                src_y1: Some(ctx.viewport.height as i32),
-                dst_x0: Some(ctx.viewport.x),
-                dst_y0: Some(ctx.viewport.y),
-                dst_x1: Some(ctx.viewport.x + ctx.viewport.width as i32),
-                dst_y1: Some(ctx.viewport.y + ctx.viewport.height as i32),
+                src_x1: ctx.viewport.width as i32,
+                src_y1: ctx.viewport.height as i32,
+                dst_x0: ctx.viewport.x,
+                dst_y0: ctx.viewport.y,
+                dst_x1: ctx.viewport.x + ctx.viewport.width as i32,
+                dst_y1: ctx.viewport.y + ctx.viewport.height as i32,
                 color: true,
                 filter: BlitFramebufferFilter::Nearest,
                 ..Default::default()

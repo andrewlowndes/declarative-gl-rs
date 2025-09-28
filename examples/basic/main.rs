@@ -32,13 +32,7 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let bindings = Bindings::new(
-            gl,
-            CreateBindings {
-                shader: Some(&shader),
-                ..Default::default()
-            },
-        )?;
+        let bindings = Bindings::new(gl, &shader, CreateBindings::default())?;
 
         self.resources = Some(Resources { shader, bindings });
 
@@ -53,7 +47,7 @@ impl shared::Example for Demo {
         DEFAULT_FRAMEBUFFER.clear(
             gl,
             Clear {
-                color_attachments: Some(vec![ClearColor {
+                color_attachments: Vec::from([ClearColor {
                     draw_buffer: 0,
                     color: Vec::from([0.1, 0.2, 0.3, 1.0]),
                 }]),
@@ -63,17 +57,17 @@ impl shared::Example for Demo {
 
         resources.bindings.draw(
             gl,
+            &resources.shader,
             Draw {
                 count: 3,
-                shader: Some(&resources.shader),
                 rasterize: Some(DrawRasterize {
                     viewport: Viewport {
-                        x: Some(ctx.viewport.x),
-                        y: Some(ctx.viewport.y),
-                        width: Some(ctx.viewport.width),
-                        height: Some(ctx.viewport.height),
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
                     },
-                    draw_buffers: Some(vec![FramebufferDrawBuffer {
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
                         draw: true,
                         ..Default::default()
                     }]),
