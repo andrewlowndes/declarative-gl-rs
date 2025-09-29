@@ -35,7 +35,7 @@ pub trait Example {
 }
 
 struct App {
-    example: Arc<Mutex<Box<dyn Example + Send + Sync>>>,
+    example: Arc<Mutex<Box<dyn Example + Send>>>,
     mouse_previously_down: Arc<Mutex<bool>>,
     mouse_pos: Arc<Mutex<[f32; 4]>>,
     frame_number: Arc<Mutex<u32>>,
@@ -50,7 +50,7 @@ struct App {
 impl App {
     fn new(
         cc: &eframe::CreationContext<'_>,
-        mut example: Box<dyn Example + Send + Sync>,
+        mut example: Box<dyn Example + Send>,
     ) -> Result<Self, BoxedError> {
         let gl = cc
             .gl
@@ -386,7 +386,7 @@ fn key_code(key: egui::Key) -> Option<u8> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn init<E: Example + Send + Sync + 'static>(example: E) {
+pub fn init<E: Example + Send + 'static>(example: E) {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([800.0, 600.0]),
         multisampling: 0,

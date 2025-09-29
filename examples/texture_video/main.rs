@@ -15,9 +15,135 @@ impl Resources {
     }
 }
 
-#[derive(Default)]
+struct VideoFramePlayer {
+    input: ffmpeg_next::format::context::input::Input,
+    //packet_iterator: ffmpeg_next::format::context::input::PacketIter<'a>,
+    video_stream_index: usize,
+    decoder: ffmpeg_next::codec::decoder::video::Video,
+    //scaler: ffmpeg_next::software::scaling::context::Context,
+    packet: ffmpeg_next::codec::packet::packet::Packet,
+}
+
+impl VideoFramePlayer {
+    fn new(path: impl AsRef<Path>) -> Result<Self, BoxedError> {
+        let input = ffmpeg_next::format::input(&path)?;
+
+        let streams = input
+            .streams()
+            .best(ffmpeg_next::media::Type::Video)
+            .ok_or("No video stream found")?;
+
+        let video_stream_index = streams.index();
+
+        let context_decoder =
+            ffmpeg_next::codec::context::Context::from_parameters(streams.parameters())?;
+
+        let decoder = context_decoder.decoder().video()?;
+
+        dbg!(decoder.format());
+
+        let packet = ffmpeg_next::codec::packet::packet::Packet::empty();
+
+        Ok(Self {
+            video_stream_index,
+            decoder,
+            //scaler,
+            input,
+            packet,
+        })
+    }
+
+    fn width(&self) -> u32 {
+        self.decoder.width()
+    }
+
+    fn height(&self) -> u32 {
+        self.decoder.height()
+    }
+
+    fn next_frame(&mut self) -> Result<Option<ffmpeg_next::util::frame::Video>, BoxedError> {
+        // looks like the scalar cannot be stored on this structure as it does not implement Send so just fetch the cached context each frame
+        let mut scaler = ffmpeg_next::software::scaling::Context::get(
+            self.decoder.format(),
+            self.decoder.width(),
+            self.decoder.height(),
+            ffmpeg_next::format::Pixel::RGB24,
+            self.decoder.width(),
+            self.decoder.height(),
+            ffmpeg_next::software::scaling::Flags::BILINEAR,
+        )?;
+
+        let stream: ffmpeg_next::format::stream::Stream;
+        let input_ref = &mut self.input;
+
+        loop {
+            match self.packet.read(input_ref) {
+                Ok(..) => unsafe {
+                    stream = ffmpeg_next::format::stream::Stream::wrap(
+                        std::mem::transmute_copy(&input_ref),
+                        self.packet.stream(),
+                    );
+                    break;
+                },
+                Err(ffmpeg_next::util::error::Error::Eof) => return Ok(None),
+                Err(..) => (),
+            }
+        }
+
+        //for (stream, packet) in &mut self.packet_iterator {
+        if stream.index() != self.video_stream_index {
+            return Ok(None);
+        }
+
+        //packet.duration()
+
+        // use the packet duration to see if we need to fetch the next frame Z
+        self.decoder.send_packet(&self.packet)?;
+
+        let mut decoded = ffmpeg_next::util::frame::Video::empty();
+
+        if self.decoder.receive_frame(&mut decoded).is_ok() {
+            let mut frame = ffmpeg_next::util::frame::Video::empty();
+            scaler.run(&decoded, &mut frame)?;
+            return Ok(Some(frame));
+        }
+        //}
+
+        Ok(None)
+    }
+}
+
 struct Demo {
+    //video_time: i64,
+    //video_frame_time: i64,
+    video_frame_player: VideoFramePlayer,
     resources: Option<Resources>,
+}
+
+impl Default for Demo {
+    fn default() -> Self {
+        let example_dir = Path::new(file!())
+            .parent()
+            .ok_or("Could not find example dir")
+            .unwrap();
+
+        // just hard-code the video fps for now
+        //let video_fps = 25.0; // frames
+        //let video_duration = 180.0; // seconds
+
+        //self.video_frame_time = (1000.0 / video_fps) as i64;
+        //self.video_time = Utc::now().timestamp_millis();
+
+        let path = example_dir.join("../shared/assets/britney_spears.webm");
+
+        let video_frame_player = VideoFramePlayer::new(path).unwrap();
+
+        Self {
+            //input,
+            video_frame_player,
+            resources: None,
+        }
+    }
 }
 
 impl shared::Example for Demo {
@@ -51,55 +177,6 @@ impl shared::Example for Demo {
             },
         )?;
 
-        let example_dir = Path::new(file!())
-            .parent()
-            .ok_or("Could not find example dir")?;
-
-        // load the video
-        ffmpeg_next::init().unwrap();
-
-        let mut ictx =
-            ffmpeg_next::format::input(&example_dir.join("../shared/assets/britney_spears.webm"))?;
-
-        let input = ictx
-            .streams()
-            .best(ffmpeg_next::media::Type::Video)
-            .ok_or("No video stream found")?;
-
-        let video_stream_index = input.index();
-
-        let context_decoder =
-            ffmpeg_next::codec::context::Context::from_parameters(input.parameters())?;
-        let mut decoder = context_decoder.decoder().video()?;
-
-        let mut scaler = ffmpeg_next::software::scaling::Context::get(
-            decoder.format(),
-            decoder.width(),
-            decoder.height(),
-            ffmpeg_next::format::Pixel::RGB24,
-            decoder.width(),
-            decoder.height(),
-            ffmpeg_next::software::scaling::Flags::BILINEAR,
-        )?;
-
-        // just read the first frame and exit
-        let mut frame = ffmpeg_next::util::frame::Video::empty();
-
-        for (stream, packet) in ictx.packets() {
-            if stream.index() == video_stream_index {
-                decoder.send_packet(&packet)?;
-
-                let mut decoded = ffmpeg_next::util::frame::Video::empty();
-
-                if decoder.receive_frame(&mut decoded).is_ok() {
-                    scaler.run(&decoded, &mut frame)?;
-                    break;
-                }
-            }
-        }
-
-        decoder.send_eof()?;
-
         // just sample one frame for now
         let texture = Texture::new(
             gl,
@@ -110,13 +187,13 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgb,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: frame.width(),
-                                height: frame.height(),
-                                source: Some(frame.data(0)),
+                                width: self.video_frame_player.width(),
+                                height: self.video_frame_player.height(),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
                                 }),
+                                ..Default::default()
                             },
                         }],
                     },
@@ -136,11 +213,40 @@ impl shared::Example for Demo {
     }
 
     fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
+        // take the frame of the video if it has progressed (use time to extract the suitable frame) and update the texture
+
+        // just take the next frame and render it for now
+        if let Some(frame) = self.video_frame_player.next_frame()? {
+            self.resources.as_ref().unwrap().texture.copy_from_array(
+                gl,
+                frame.data(0),
+                CopyFromArray {
+                    width: frame.width(),
+                    height: frame.height(),
+                    ..Default::default()
+                },
+            )?;
+        }
+
+        /*
+        let new_time = Utc::now().timestamp_millis();
+
+        if new_time - self.video_time > self.video_frame_time {
+            self.video_time = new_time;
+
+            if let Some(frame) = self.next_frame()? {
+                self.resources.as_ref().unwrap().texture.copy_from_array(gl, frame.data(0), CopyFromArray {
+                    width: frame.width(),
+                    height: frame.height(),
+                    ..Default::default()
+                })?;
+            }
+        }
+        */
+
         let Some(resources) = self.resources.as_ref() else {
             return Ok(());
         };
-
-        // take the frame of the video if it has progressed (use time to extract the suitable frame) and update the texture
 
         resources.bindings.draw(
             gl,
@@ -190,5 +296,7 @@ impl shared::Example for Demo {
 }
 
 fn main() {
+    ffmpeg_next::init().unwrap();
+
     shared::init(Demo::default());
 }
