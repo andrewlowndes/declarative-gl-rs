@@ -4,24 +4,28 @@ use std::{collections::HashMap, path::Path};
 struct Resources {
     shader: Shader,
     bindings: Bindings,
-    texture: Texture,
+    luminance_texture: Texture,
+    u_texture: Texture,
+    v_texture: Texture,
 }
 
 impl Resources {
     fn delete(&mut self, gl: &glow::Context) {
         self.shader.delete(gl);
         self.bindings.delete(gl);
-        self.texture.delete(gl);
+        self.luminance_texture.delete(gl);
+        self.u_texture.delete(gl);
+        self.v_texture.delete(gl);
     }
 }
 
 struct VideoFramePlayer {
     input: ffmpeg_next::format::context::input::Input,
-    //packet_iterator: ffmpeg_next::format::context::input::PacketIter<'a>,
     video_stream_index: usize,
     decoder: ffmpeg_next::codec::decoder::video::Video,
     //scaler: ffmpeg_next::software::scaling::context::Context,
     packet: ffmpeg_next::codec::packet::packet::Packet,
+    time: i64,
 }
 
 impl VideoFramePlayer {
@@ -40,8 +44,6 @@ impl VideoFramePlayer {
 
         let decoder = context_decoder.decoder().video()?;
 
-        dbg!(decoder.format());
-
         let packet = ffmpeg_next::codec::packet::packet::Packet::empty();
 
         Ok(Self {
@@ -50,20 +52,18 @@ impl VideoFramePlayer {
             //scaler,
             input,
             packet,
+            time: 0,
         })
     }
 
-    fn width(&self) -> u32 {
-        self.decoder.width()
-    }
-
-    fn height(&self) -> u32 {
-        self.decoder.height()
-    }
-
-    fn next_frame(&mut self) -> Result<Option<ffmpeg_next::util::frame::Video>, BoxedError> {
+    // time is in milliseconds
+    fn next_frame_at(
+        &mut self,
+        time: i64,
+    ) -> Result<Option<ffmpeg_next::util::frame::Video>, BoxedError> {
         // looks like the scalar cannot be stored on this structure as it does not implement Send so just fetch the cached context each frame
-        let mut scaler = ffmpeg_next::software::scaling::Context::get(
+        // TODO: handle the format conversion on the gpu instead
+        /*let mut scaler = ffmpeg_next::software::scaling::Context::get(
             self.decoder.format(),
             self.decoder.width(),
             self.decoder.height(),
@@ -71,18 +71,39 @@ impl VideoFramePlayer {
             self.decoder.width(),
             self.decoder.height(),
             ffmpeg_next::software::scaling::Flags::BILINEAR,
-        )?;
+        )?;*/
 
-        let stream: ffmpeg_next::format::stream::Stream;
         let input_ref = &mut self.input;
 
         loop {
             match self.packet.read(input_ref) {
                 Ok(..) => unsafe {
-                    stream = ffmpeg_next::format::stream::Stream::wrap(
+                    let stream = ffmpeg_next::format::stream::Stream::wrap(
                         std::mem::transmute_copy(&input_ref),
                         self.packet.stream(),
                     );
+
+                    if stream.index() != self.video_stream_index {
+                        continue;
+                    }
+
+                    self.time += self.packet.duration();
+
+                    // skip the frame if the frame end time has already elapsed
+                    self.decoder.send_packet(&self.packet)?;
+
+                    let mut decoded = ffmpeg_next::util::frame::Video::empty();
+
+                    if self.decoder.receive_frame(&mut decoded).is_ok() {
+                        if time > self.time {
+                            continue;
+                        }
+
+                        //let mut frame = ffmpeg_next::util::frame::Video::empty();
+                        //scaler.run(&decoded, &mut frame)?;
+                        return Ok(Some(decoded));
+                    }
+
                     break;
                 },
                 Err(ffmpeg_next::util::error::Error::Eof) => return Ok(None),
@@ -90,32 +111,11 @@ impl VideoFramePlayer {
             }
         }
 
-        //for (stream, packet) in &mut self.packet_iterator {
-        if stream.index() != self.video_stream_index {
-            return Ok(None);
-        }
-
-        //packet.duration()
-
-        // use the packet duration to see if we need to fetch the next frame Z
-        self.decoder.send_packet(&self.packet)?;
-
-        let mut decoded = ffmpeg_next::util::frame::Video::empty();
-
-        if self.decoder.receive_frame(&mut decoded).is_ok() {
-            let mut frame = ffmpeg_next::util::frame::Video::empty();
-            scaler.run(&decoded, &mut frame)?;
-            return Ok(Some(frame));
-        }
-        //}
-
         Ok(None)
     }
 }
 
 struct Demo {
-    //video_time: i64,
-    //video_frame_time: i64,
     video_frame_player: VideoFramePlayer,
     resources: Option<Resources>,
 }
@@ -127,19 +127,11 @@ impl Default for Demo {
             .ok_or("Could not find example dir")
             .unwrap();
 
-        // just hard-code the video fps for now
-        //let video_fps = 25.0; // frames
-        //let video_duration = 180.0; // seconds
-
-        //self.video_frame_time = (1000.0 / video_fps) as i64;
-        //self.video_time = Utc::now().timestamp_millis();
-
         let path = example_dir.join("../shared/assets/britney_spears.webm");
 
         let video_frame_player = VideoFramePlayer::new(path).unwrap();
 
         Self {
-            //input,
             video_frame_player,
             resources: None,
         }
@@ -165,30 +157,62 @@ impl shared::Example for Demo {
             gl,
             &shader,
             CreateBindings {
-                uniform_samplers: HashMap::from([(
-                    "iChannel0".to_string(),
-                    CreateSampler {
-                        min_filter: SamplerMinFilter::LinearMipmapLinear,
-                        mag_filter: SamplerMagFilter::Nearest,
-                        ..Default::default()
-                    },
-                )]),
+                uniform_samplers: HashMap::from([
+                    (
+                        "luminanceSampler".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Linear,
+                            mag_filter: SamplerMagFilter::Nearest,
+                            wrap_r: SamplerWrap::ClampToEdge,
+                            wrap_s: SamplerWrap::ClampToEdge,
+                            wrap_t: SamplerWrap::ClampToEdge,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "uSampler".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Linear,
+                            mag_filter: SamplerMagFilter::Nearest,
+                            wrap_r: SamplerWrap::ClampToEdge,
+                            wrap_s: SamplerWrap::ClampToEdge,
+                            wrap_t: SamplerWrap::ClampToEdge,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "vSampler".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Linear,
+                            mag_filter: SamplerMagFilter::Nearest,
+                            wrap_r: SamplerWrap::ClampToEdge,
+                            wrap_s: SamplerWrap::ClampToEdge,
+                            wrap_t: SamplerWrap::ClampToEdge,
+                            ..Default::default()
+                        },
+                    ),
+                ]),
                 ..Default::default()
             },
         )?;
 
         // just sample one frame for now
-        let texture = Texture::new(
+        let Some(frame) = self.video_frame_player.next_frame_at(0)? else {
+            Err("No video frame")?
+        };
+
+        let luminance_texture = Texture::new(
             gl,
             CreateTexture {
                 ty: TextureType::Texture2D(Texture2D {
                     base: Texture2DBase {
                         levels: vec![Texture2DLevel {
                             base: TextureLevelBase {
-                                internalformat: TextureInternalFormat::Rgb,
+                                internalformat: TextureInternalFormat::R8,
                                 datatype: TextureDataType::UnsignedByte,
-                                width: self.video_frame_player.width(),
-                                height: self.video_frame_player.height(),
+                                width: frame.width(),
+                                height: frame.height(),
+                                source: Some(frame.data(0)),
                                 unpack: Some(Unpack {
                                     alignment: Some(UnpackAlignment::One),
                                     ..Default::default()
@@ -198,7 +222,56 @@ impl shared::Example for Demo {
                         }],
                     },
                 }),
-                generate_mipmap: Some(MipmapHint::Nicest),
+                ..Default::default()
+            },
+        )?;
+
+        let u_texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::Texture2D(Texture2D {
+                    base: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::R8,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: frame.width() / 2,
+                                height: frame.height() / 2,
+                                source: Some(frame.data(1)),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            },
+                        }],
+                    },
+                }),
+                ..Default::default()
+            },
+        )?;
+
+        let v_texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::Texture2D(Texture2D {
+                    base: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::R8,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: frame.width() / 2,
+                                height: frame.height() / 2,
+                                source: Some(frame.data(2)),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            },
+                        }],
+                    },
+                }),
                 ..Default::default()
             },
         )?;
@@ -206,7 +279,9 @@ impl shared::Example for Demo {
         self.resources = Some(Resources {
             shader,
             bindings,
-            texture,
+            luminance_texture,
+            u_texture,
+            v_texture,
         });
 
         Ok(())
@@ -214,35 +289,43 @@ impl shared::Example for Demo {
 
     fn paint(&mut self, gl: &glow::Context, ctx: shared::PaintContext) -> Result<(), BoxedError> {
         // take the frame of the video if it has progressed (use time to extract the suitable frame) and update the texture
+        let next_t = (ctx.time * 1000.0) as i64;
 
-        // just take the next frame and render it for now
-        if let Some(frame) = self.video_frame_player.next_frame()? {
-            self.resources.as_ref().unwrap().texture.copy_from_array(
-                gl,
-                frame.data(0),
-                CopyFromArray {
-                    width: frame.width(),
-                    height: frame.height(),
-                    ..Default::default()
-                },
-            )?;
-        }
+        if next_t > self.video_frame_player.time {
+            if let Some(frame) = self.video_frame_player.next_frame_at(next_t)? {
+                let Some(resources) = self.resources.as_ref() else {
+                    return Ok(());
+                };
 
-        /*
-        let new_time = Utc::now().timestamp_millis();
-
-        if new_time - self.video_time > self.video_frame_time {
-            self.video_time = new_time;
-
-            if let Some(frame) = self.next_frame()? {
-                self.resources.as_ref().unwrap().texture.copy_from_array(gl, frame.data(0), CopyFromArray {
-                    width: frame.width(),
-                    height: frame.height(),
-                    ..Default::default()
-                })?;
+                resources.luminance_texture.copy_from_array(
+                    gl,
+                    frame.data(0),
+                    CopyFromArray {
+                        width: frame.width(),
+                        height: frame.height(),
+                        ..Default::default()
+                    },
+                )?;
+                resources.u_texture.copy_from_array(
+                    gl,
+                    frame.data(1),
+                    CopyFromArray {
+                        width: frame.width() / 2,
+                        height: frame.height() / 2,
+                        ..Default::default()
+                    },
+                )?;
+                resources.v_texture.copy_from_array(
+                    gl,
+                    frame.data(2),
+                    CopyFromArray {
+                        width: frame.width() / 2,
+                        height: frame.height() / 2,
+                        ..Default::default()
+                    },
+                )?;
             }
         }
-        */
 
         let Some(resources) = self.resources.as_ref() else {
             return Ok(());
@@ -264,8 +347,16 @@ impl shared::Example for Demo {
                     ),
                     ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
                     (
-                        "iChannel0".to_string(),
-                        UniformBinding::Sampler(&resources.texture),
+                        "luminanceSampler".to_string(),
+                        UniformBinding::Sampler(&resources.luminance_texture),
+                    ),
+                    (
+                        "uSampler".to_string(),
+                        UniformBinding::Sampler(&resources.u_texture),
+                    ),
+                    (
+                        "vSampler".to_string(),
+                        UniformBinding::Sampler(&resources.v_texture),
                     ),
                 ]),
                 rasterize: Some(DrawRasterize {
