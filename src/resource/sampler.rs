@@ -43,6 +43,15 @@ impl Sampler {
     pub fn new(gl: &glow::Context, params: CreateSampler) -> Result<Self, BoxedError> {
         let sampler = unsafe { gl.create_sampler()? };
 
+        Self::update_sampler_params(gl, sampler, params);
+
+        Ok(Self {
+            sampler,
+            deleted: false,
+        })
+    }
+
+    fn update_sampler_params(gl: &glow::Context, sampler: glow::Sampler, params: CreateSampler) {
         // TODO: only effective with multiple levels (mipmaps)
         if let Some(max_lod) = &params.max_lod {
             unsafe {
@@ -98,11 +107,10 @@ impl Sampler {
                 gl.sampler_parameter_f32(sampler, GL::TEXTURE_MAX_ANISOTROPY_EXT, max_anisotropy);
             }
         }
+    }
 
-        Ok(Self {
-            sampler,
-            deleted: false,
-        })
+    pub fn update(&self, gl: &glow::Context, params: CreateSampler) {
+        Self::update_sampler_params(gl, self.sampler, params);
     }
 
     pub fn info(&self, gl: &glow::Context) -> SamplerInfo {
