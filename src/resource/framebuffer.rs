@@ -10,10 +10,48 @@ use crate::{
         Buffer, Resource,
         texture::{Texture, TextureDetails},
     },
-    utils::{BoxedError, DisposableStack, Pack, set_pack},
+    utils::{BoxedError, DisposableStack},
 };
 use glow::{self as GL, HasContext, PixelPackData};
 use std::collections::HashMap;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub enum PackAlignment {
+    One,
+    Two,
+    #[default]
+    Four,
+    Eight,
+}
+
+impl From<PackAlignment> for u32 {
+    fn from(value: PackAlignment) -> Self {
+        match value {
+            PackAlignment::One => 1,
+            PackAlignment::Two => 2,
+            PackAlignment::Four => 4,
+            PackAlignment::Eight => 8,
+        }
+    }
+}
+
+// Downloads framebuffer contents from the GPU to a CPU array
+#[derive(Default, Debug, Clone)]
+pub struct Pack {
+    pub alignment: PackAlignment,
+    pub row_length: u32,
+    pub skip_pixels: u32,
+    pub skip_rows: u32,
+}
+
+pub fn set_pack(gl: &glow::Context, pack: &Pack) {
+    unsafe {
+        gl.pixel_store_i32(GL::PACK_ALIGNMENT, u32::from(pack.alignment) as i32);
+        gl.pixel_store_i32(GL::PACK_ROW_LENGTH, pack.row_length as i32);
+        gl.pixel_store_i32(GL::PACK_SKIP_PIXELS, pack.skip_pixels as i32);
+        gl.pixel_store_i32(GL::PACK_SKIP_ROWS, pack.skip_rows as i32);
+    }
+}
 
 #[derive(Default)]
 pub struct RenderbufferColor {
@@ -435,6 +473,10 @@ impl Framebuffer {
 
         if let Some(pack) = &params.pack {
             set_pack(gl, pack);
+
+            cleanup.defer(|| {
+                set_pack(gl, &Pack::default());
+            });
         }
 
         unsafe {
@@ -489,6 +531,10 @@ impl Framebuffer {
 
         if let Some(pack) = &params.pack {
             set_pack(gl, pack);
+
+            cleanup.defer(|| {
+                set_pack(gl, &Pack::default());
+            });
         }
 
         unsafe {

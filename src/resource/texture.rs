@@ -4,9 +4,68 @@ use crate::{
         TextureInternalFormat,
     },
     resource::{Buffer, Resource},
-    utils::{BoxedError, DisposableStack, Unpack, set_unpack},
+    utils::{BoxedError, DisposableStack},
 };
 use glow::{self as GL, HasContext, PixelUnpackData};
+
+#[derive(Debug, Clone, Copy, Default)]
+pub enum UnpackAlignment {
+    One,
+    Two,
+    #[default]
+    Four,
+    Eight,
+}
+
+impl From<UnpackAlignment> for u32 {
+    fn from(value: UnpackAlignment) -> Self {
+        match value {
+            UnpackAlignment::One => 1,
+            UnpackAlignment::Two => 2,
+            UnpackAlignment::Four => 4,
+            UnpackAlignment::Eight => 8,
+        }
+    }
+}
+
+#[derive(Default, Debug, Clone)]
+pub struct Unpack {
+    pub alignment: Option<UnpackAlignment>,
+    pub row_length: Option<u32>,
+    pub image_height: Option<u32>,
+    pub skip_pixels: Option<u32>,
+    pub skip_rows: Option<u32>,
+    pub skip_images: Option<u32>,
+}
+
+pub fn set_unpack(gl: &glow::Context, unpack: &Unpack) {
+    unsafe {
+        gl.pixel_store_i32(
+            GL::UNPACK_ALIGNMENT,
+            unpack.alignment.map(u32::from).unwrap_or(4) as i32,
+        );
+        gl.pixel_store_i32(
+            GL::UNPACK_ROW_LENGTH,
+            unpack.row_length.unwrap_or_default() as i32,
+        );
+        gl.pixel_store_i32(
+            GL::UNPACK_IMAGE_HEIGHT,
+            unpack.image_height.unwrap_or_default() as i32,
+        );
+        gl.pixel_store_i32(
+            GL::UNPACK_SKIP_PIXELS,
+            unpack.skip_pixels.unwrap_or_default() as i32,
+        );
+        gl.pixel_store_i32(
+            GL::UNPACK_SKIP_ROWS,
+            unpack.skip_rows.unwrap_or_default() as i32,
+        );
+        gl.pixel_store_i32(
+            GL::UNPACK_SKIP_IMAGES,
+            unpack.skip_images.unwrap_or_default() as i32,
+        );
+    }
+}
 
 #[derive(Default)]
 pub struct TextureLevelBase<'a> {
@@ -22,7 +81,6 @@ pub struct TextureLevelBase<'a> {
 impl<'a> TextureLevelBase<'a> {
     fn texture_data(
         &self,
-        _depth: u32,
         func: impl Fn(TextureFormat, PixelUnpackData<'_>),
     ) -> Result<(), BoxedError> {
         let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
@@ -44,37 +102,6 @@ impl<'a> TextureLevelBase<'a> {
                 PixelUnpackData::Slice(Some(source)),
             );
         } else {
-            // intensive creating many large vectors so just lazy init them instead and take the warning
-            /*
-
-            let byte_mapping = &BYTE_SIZE_MAPPING;
-            let Some(item_size) = byte_mapping.get(&(texture_format_info.format, self.datatype)) else {
-                Err(format!("Could not determine byte size requirements from internal format: {:?} {:?}", texture_format_info.format, self.datatype))?
-            };
-
-            let size = *item_size as usize * self.width.as_ref().map(clone_value).unwrap_or_default() as usize * self.height.as_ref().map(clone_value).unwrap_or_default() as usize * depth as usize;
-
-            let data = match self.datatype {
-                TextureDataType::UnsignedByte |
-                TextureDataType::Byte => Some(zeros::<u8>(size as u32)),
-                TextureDataType::UnsignedShort565 |
-                TextureDataType::UnsignedShort4444 |
-                TextureDataType::UnsignedShort5551 |
-                TextureDataType::UnsignedShort |
-                TextureDataType::HalfFloat |
-                TextureDataType::Short => Some(zeros::<u8>((size * 2) as u32)),
-                TextureDataType::Float |
-                TextureDataType::Int |
-                TextureDataType::UnsignedInt |
-                TextureDataType::UnsignedInt2101010Rev |
-                TextureDataType::UnsignedInt10f11f11fRev |
-                TextureDataType::UnsignedInt5999Rev |
-                TextureDataType::UnsignedInt248 => Some(zeros::<u8>((size * 4) as u32)),
-                TextureDataType::Float32UnsignedInt248Rev => None,
-            };
-
-            func(texture_format_info.format, PixelUnpackData::Slice(data.as_ref().map(|data| data.as_slice())));
-            */
             func(texture_format_info.format, PixelUnpackData::Slice(None));
         }
 
@@ -331,6 +358,7 @@ impl Texture {
 
         cleanup.defer(move || {
             unsafe { gl.bind_texture(target, None) };
+            set_unpack(gl, &Unpack::default());
         });
 
         let details;
@@ -340,12 +368,14 @@ impl Texture {
                 let mut level_details = Vec::new();
 
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
-                    set_unpack(gl, level.base.unpack.as_ref());
+                    if let Some(unpack) = level.base.unpack.as_ref() {
+                        set_unpack(gl, unpack);
+                    }
 
                     let width = level.base.width;
                     let height = level.base.height;
 
-                    level.base.texture_data(1, |format, data| unsafe {
+                    level.base.texture_data(|format, data| unsafe {
                         gl.tex_image_2d(
                             GL::TEXTURE_2D,
                             index as i32,
@@ -391,7 +421,9 @@ impl Texture {
                                 let mut level_details = Vec::new();
 
                                 for (index, level) in $base.levels.into_iter().enumerate() {
-                                    set_unpack(gl, level.base.unpack.as_ref());
+                                    if let Some(unpack) = level.base.unpack.as_ref() {
+                                        set_unpack(gl, unpack);
+                                    }
 
                                     let width = level
                                         .base
@@ -400,7 +432,7 @@ impl Texture {
                                         .base
                                         .height;
 
-                                    level.base.texture_data(1, |format, data| {
+                                    level.base.texture_data(|format, data| {
                                         unsafe {
                                             gl.tex_image_2d(
                                                 $target,
@@ -477,13 +509,15 @@ impl Texture {
                 let mut level_details = Vec::new();
 
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
-                    set_unpack(gl, level.base.unpack.as_ref());
+                    if let Some(unpack) = level.base.unpack.as_ref() {
+                        set_unpack(gl, unpack);
+                    }
 
                     let depth = level.depth;
                     let width = level.base.width;
                     let height = level.base.height;
 
-                    level.base.texture_data(depth, |format, data| {
+                    level.base.texture_data(|format, data| {
                         unsafe {
                             gl.tex_image_3d(
                                 GL::TEXTURE_3D,
@@ -521,13 +555,15 @@ impl Texture {
                 let mut level_details = Vec::new();
 
                 for (index, level) in tex.base.levels.into_iter().enumerate() {
-                    set_unpack(gl, level.base.unpack.as_ref());
+                    if let Some(unpack) = level.base.unpack.as_ref() {
+                        set_unpack(gl, unpack);
+                    }
 
                     let depth = level.depth;
                     let width = level.base.width;
                     let height = level.base.height;
 
-                    level.base.texture_data(depth, |format, data| {
+                    level.base.texture_data(|format, data| {
                         unsafe {
                             gl.tex_image_3d(
                                 GL::TEXTURE_2D_ARRAY,
@@ -702,6 +738,7 @@ impl Texture {
         cleanup.defer(|| unsafe {
             gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, None);
             gl.bind_texture(GL::TEXTURE_2D, None);
+            set_unpack(gl, &Unpack::default());
         });
 
         let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
@@ -718,7 +755,10 @@ impl Texture {
                     .get(&level.base.internalformat)
                     .ok_or("Invalid texture level internal format, no mapping")?;
 
-                set_unpack(gl, level.base.unpack.as_ref());
+                if let Some(unpack) = level.base.unpack.as_ref() {
+                    set_unpack(gl, unpack);
+                }
+
                 unsafe {
                     gl.tex_sub_image_2d(
                         GL::TEXTURE_2D,
@@ -746,7 +786,10 @@ impl Texture {
                     .get(&level.base.internalformat)
                     .ok_or("Invalid texture level internal format, no mapping")?;
 
-                set_unpack(gl, level.base.unpack.as_ref());
+                if let Some(unpack) = level.base.unpack.as_ref() {
+                    set_unpack(gl, unpack);
+                }
+
                 unsafe {
                     gl.tex_sub_image_2d(
                         face.into(),
@@ -770,7 +813,10 @@ impl Texture {
                     .get(&level.base.internalformat)
                     .ok_or("Invalid texture level internal format, no mapping")?;
 
-                set_unpack(gl, level.base.unpack.as_ref());
+                if let Some(unpack) = level.base.unpack.as_ref() {
+                    set_unpack(gl, unpack);
+                }
+
                 unsafe {
                     gl.tex_sub_image_3d(
                         GL::TEXTURE_3D,
@@ -796,7 +842,10 @@ impl Texture {
                     .get(&level.base.internalformat)
                     .ok_or("Invalid texture level internal format, no mapping")?;
 
-                set_unpack(gl, level.base.unpack.as_ref());
+                if let Some(unpack) = level.base.unpack.as_ref() {
+                    set_unpack(gl, unpack);
+                }
+
                 unsafe {
                     gl.tex_sub_image_3d(
                         GL::TEXTURE_2D_ARRAY,
@@ -837,6 +886,7 @@ impl Texture {
 
         cleanup.defer(|| unsafe {
             gl.bind_texture(GL::TEXTURE_2D, None);
+            set_unpack(gl, &Unpack::default());
         });
 
         let texture_format_mapping = &TEXTURE_FORMAT_MAPPING;
@@ -855,7 +905,10 @@ impl Texture {
                     .get(&level.base.internalformat)
                     .ok_or("Invalid texture level internal format, no mapping")?;
 
-                set_unpack(gl, level.base.unpack.as_ref());
+                if let Some(unpack) = level.base.unpack.as_ref() {
+                    set_unpack(gl, unpack);
+                }
+
                 unsafe {
                     gl.tex_sub_image_2d(
                         GL::TEXTURE_2D,
@@ -883,7 +936,10 @@ impl Texture {
                     .get(&level.base.internalformat)
                     .ok_or("Invalid texture level internal format, no mapping")?;
 
-                set_unpack(gl, level.base.unpack.as_ref());
+                if let Some(unpack) = level.base.unpack.as_ref() {
+                    set_unpack(gl, unpack);
+                }
+
                 unsafe {
                     gl.tex_sub_image_2d(
                         face.into(),
@@ -907,7 +963,10 @@ impl Texture {
                     .get(&level.base.internalformat)
                     .ok_or("Invalid texture level internal format, no mapping")?;
 
-                set_unpack(gl, level.base.unpack.as_ref());
+                if let Some(unpack) = level.base.unpack.as_ref() {
+                    set_unpack(gl, unpack);
+                }
+
                 unsafe {
                     gl.tex_sub_image_3d(
                         GL::TEXTURE_3D,
@@ -933,7 +992,10 @@ impl Texture {
                     .get(&level.base.internalformat)
                     .ok_or("Invalid texture level internal format, no mapping")?;
 
-                set_unpack(gl, level.base.unpack.as_ref());
+                if let Some(unpack) = level.base.unpack.as_ref() {
+                    set_unpack(gl, unpack);
+                }
+
                 unsafe {
                     gl.tex_sub_image_3d(
                         GL::TEXTURE_2D_ARRAY,

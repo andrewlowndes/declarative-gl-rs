@@ -200,6 +200,7 @@ impl Example {
 
     fn delete(&mut self, gl: &glow::Context) {
         self.shader.delete(gl);
+        self.bindings.delete(gl);
     }
 }
 
