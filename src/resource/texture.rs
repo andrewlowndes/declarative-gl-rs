@@ -196,8 +196,6 @@ impl<'a> TextureType<'a> {
 pub struct TextureLevelBaseDetails {
     pub internalformat: TextureInternalFormat,
     pub datatype: TextureDataType,
-    pub width: u32,
-    pub height: u32,
     pub unpack: Option<Unpack>,
 }
 
@@ -391,8 +389,6 @@ impl Texture {
 
                     level_details.push(Texture2DLevelDetails {
                         base: TextureLevelBaseDetails {
-                            width,
-                            height,
                             internalformat: level.base.internalformat,
                             datatype: level.base.datatype,
                             unpack: level.base.unpack,
@@ -450,7 +446,7 @@ impl Texture {
 
                                     level_details.push(Texture2DLevelDetails {
                                         base: TextureLevelBaseDetails {
-                                           width, height, internalformat: level.base.internalformat, datatype: level.base.datatype, unpack: level.base.unpack
+                                           internalformat: level.base.internalformat, datatype: level.base.datatype, unpack: level.base.unpack
                                         }
                                     });
                                 }
@@ -536,8 +532,6 @@ impl Texture {
 
                     level_details.push(Texture3DLevelDetails {
                         base: TextureLevelBaseDetails {
-                            width,
-                            height,
                             internalformat: level.base.internalformat,
                             datatype: level.base.datatype,
                             unpack: level.base.unpack,
@@ -582,8 +576,6 @@ impl Texture {
 
                     level_details.push(Texture3DLevelDetails {
                         base: TextureLevelBaseDetails {
-                            width,
-                            height,
                             internalformat: level.base.internalformat,
                             datatype: level.base.datatype,
                             unpack: level.base.unpack,
@@ -607,11 +599,8 @@ impl Texture {
         Ok(details)
     }
 
-    pub fn update(
-        &mut self,
-        gl: &glow::Context,
-        params: CreateTexture<'_>,
-    ) -> Result<(), BoxedError> {
+    // making this mutable for flexibility - the 'details' should already be set on construction (exclude the dimensions)
+    pub fn update(&self, gl: &glow::Context, params: CreateTexture<'_>) -> Result<(), BoxedError> {
         // if the dimensions of any of the texture levels has changed then resize the texture
         // only do this where the source is empty for now otherwise the source will also need updating
         /*
@@ -716,8 +705,7 @@ impl Texture {
             return Ok(());
         }*/
 
-        let new_details = Self::load_texture(gl, self.texture, params)?;
-        self.details = new_details;
+        Self::load_texture(gl, self.texture, params)?;
 
         Ok(())
     }
