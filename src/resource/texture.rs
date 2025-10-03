@@ -214,6 +214,7 @@ pub struct Texture2DBaseDetails {
 #[derive(Debug, Default)]
 pub struct Texture3DLevelDetails {
     pub base: TextureLevelBaseDetails,
+    pub depth: u32,
 }
 
 #[derive(Debug, Default)]
@@ -346,31 +347,31 @@ impl Texture {
     }
 
     // extracts the top-level texture resolution for a texture
-    pub fn resolution(&self) -> (u32, u32) {
+    pub fn resolution(&self) -> (u32, u32, u32) {
         match &self.details {
             TextureDetails::Texture2D(tex) => tex
                 .base
                 .levels
                 .first()
-                .map(|level| (level.base.width, level.base.height))
+                .map(|level| (level.base.width, level.base.height, 1))
                 .unwrap_or_default(),
             TextureDetails::TextureCubeMap(tex) => tex
                 .positive_x
                 .levels
                 .first()
-                .map(|level| (level.base.width, level.base.height))
+                .map(|level| (level.base.width, level.base.height, 1))
                 .unwrap_or_default(),
             TextureDetails::Texture3D(tex) => tex
                 .base
                 .levels
                 .first()
-                .map(|level| (level.base.width, level.base.height))
+                .map(|level| (level.base.width, level.base.height, level.depth))
                 .unwrap_or_default(),
             TextureDetails::Texture2DArray(tex) => tex
                 .base
                 .levels
                 .first()
-                .map(|level| (level.base.width, level.base.height))
+                .map(|level| (level.base.width, level.base.height, level.depth))
                 .unwrap_or_default(),
         }
     }
@@ -576,6 +577,7 @@ impl Texture {
                             width,
                             height,
                         },
+                        depth,
                     });
                 }
 
@@ -622,6 +624,7 @@ impl Texture {
                             width,
                             height,
                         },
+                        depth,
                     });
                 }
 
