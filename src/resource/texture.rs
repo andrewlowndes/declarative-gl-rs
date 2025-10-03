@@ -600,7 +600,11 @@ impl Texture {
     }
 
     // making this mutable for flexibility - the 'details' should already be set on construction (exclude the dimensions)
-    pub fn update(&self, gl: &glow::Context, params: CreateTexture<'_>) -> Result<(), BoxedError> {
+    pub fn update(
+        &mut self,
+        gl: &glow::Context,
+        params: CreateTexture<'_>,
+    ) -> Result<(), BoxedError> {
         // if the dimensions of any of the texture levels has changed then resize the texture
         // only do this where the source is empty for now otherwise the source will also need updating
         /*
@@ -705,7 +709,7 @@ impl Texture {
             return Ok(());
         }*/
 
-        Self::load_texture(gl, self.texture, params)?;
+        self.details = Self::load_texture(gl, self.texture, params)?;
 
         Ok(())
     }

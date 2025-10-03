@@ -1,4 +1,3 @@
-use concat_arrays::concat_arrays;
 use declarative_gl::*;
 use std::collections::HashMap;
 
@@ -48,84 +47,40 @@ impl Resources {
     }
 }
 
-const LEFT_TOP_FRONT: [f32; 3] = [-1.0, 1.0, -1.0];
-const LEFT_TOP_BACK: [f32; 3] = [-1.0, 1.0, 1.0];
-const RIGHT_TOP_FRONT: [f32; 3] = [1.0, 1.0, -1.0];
-const RIGHT_TOP_BACK: [f32; 3] = [1.0, 1.0, 1.0];
-const LEFT_BOTTOM_FRONT: [f32; 3] = [-1.0, -1.0, -1.0];
-const LEFT_BOTTOM_BACK: [f32; 3] = [-1.0, -1.0, 1.0];
-const RIGHT_BOTTOM_FRONT: [f32; 3] = [1.0, -1.0, -1.0];
-const RIGHT_BOTTOM_BACK: [f32; 3] = [1.0, -1.0, 1.0];
+const POSITIVE_X_POINTS: [f32; 12] = [
+    1.0, 1.0, 1.0, 1.0, 1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, -1.0,
+];
+
+const NEGATIVE_X_POINTS: [f32; 12] = [
+    -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 1.0,
+];
+
+const POSITIVE_Y_POINTS: [f32; 12] = [
+    -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+];
+
+const NEGATIVE_Y_POINTS: [f32; 12] = [
+    -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, -1.0, -1.0, -1.0, 1.0, -1.0, -1.0,
+];
+
+const POSITIVE_Z_POINTS: [f32; 12] = [
+    -1.0, 1.0, 1.0, 1.0, 1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0,
+];
+
+const NEGATIVE_Z_POINTS: [f32; 12] = [
+    1.0, 1.0, -1.0, -1.0, 1.0, -1.0, 1.0, -1.0, -1.0, -1.0, -1.0, -1.0,
+];
+
+const TEXTURE_WIDTH: u32 = 1024;
+const TEXTURE_HEIGHT: u32 = 1024;
 
 struct Demo {
-    texture_width: u32,
-    texture_height: u32,
-    positive_x_points: [f32; 12],
-    negative_x_points: [f32; 12],
-    positive_y_points: [f32; 12],
-    negative_y_points: [f32; 12],
-    positive_z_points: [f32; 12],
-    negative_z_points: [f32; 12],
     resources: Option<Resources>,
 }
 
 impl Default for Demo {
     fn default() -> Self {
-        let positive_x_points = concat_arrays![
-            RIGHT_TOP_BACK,
-            RIGHT_TOP_FRONT,
-            RIGHT_BOTTOM_BACK,
-            RIGHT_BOTTOM_FRONT,
-        ];
-
-        let negative_x_points = concat_arrays![
-            LEFT_TOP_FRONT,
-            LEFT_TOP_BACK,
-            LEFT_BOTTOM_FRONT,
-            LEFT_BOTTOM_BACK,
-        ];
-
-        let positive_y_points = concat_arrays![
-            LEFT_TOP_FRONT,
-            RIGHT_TOP_FRONT,
-            LEFT_TOP_BACK,
-            RIGHT_TOP_BACK,
-        ];
-
-        let negative_y_points = concat_arrays![
-            LEFT_BOTTOM_BACK,
-            RIGHT_BOTTOM_BACK,
-            LEFT_BOTTOM_FRONT,
-            RIGHT_BOTTOM_FRONT,
-        ];
-
-        let positive_z_points = concat_arrays![
-            LEFT_TOP_BACK,
-            RIGHT_TOP_BACK,
-            LEFT_BOTTOM_BACK,
-            RIGHT_BOTTOM_BACK,
-        ];
-
-        let negative_z_points = concat_arrays![
-            RIGHT_TOP_FRONT,
-            LEFT_TOP_FRONT,
-            RIGHT_BOTTOM_FRONT,
-            LEFT_BOTTOM_FRONT,
-        ];
-
-        Self {
-            texture_width: 1024,
-            texture_height: 1024,
-
-            positive_x_points,
-            negative_x_points,
-            positive_y_points,
-            negative_y_points,
-            positive_z_points,
-            negative_z_points,
-
-            resources: None,
-        }
+        Self { resources: None }
     }
 }
 
@@ -207,8 +162,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -218,8 +173,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -229,8 +184,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -240,8 +195,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -251,8 +206,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -262,8 +217,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -282,8 +237,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -293,8 +248,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -304,8 +259,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -315,8 +270,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -326,8 +281,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -337,8 +292,8 @@ impl shared::Example for Demo {
                             base: TextureLevelBase {
                                 internalformat: TextureInternalFormat::Rgba16f,
                                 datatype: TextureDataType::HalfFloat,
-                                width: self.texture_width,
-                                height: self.texture_height,
+                                width: TEXTURE_WIDTH,
+                                height: TEXTURE_HEIGHT,
                                 ..Default::default()
                             },
                         }],
@@ -357,8 +312,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::PositiveX),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -371,8 +326,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::NegativeX),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -385,8 +340,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::PositiveY),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -399,8 +354,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::NegativeY),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -413,8 +368,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::PositiveZ),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -427,8 +382,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::NegativeZ),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -441,8 +396,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::PositiveX),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -455,8 +410,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::NegativeX),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -469,8 +424,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::PositiveY),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -483,8 +438,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::NegativeY),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -497,8 +452,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::PositiveZ),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -511,8 +466,8 @@ impl shared::Example for Demo {
                     face: Some(TextureCubeMapFace::NegativeZ),
                     ..Default::default()
                 })],
-                width: Some(self.texture_width),
-                height: Some(self.texture_height),
+                width: Some(TEXTURE_WIDTH),
+                height: Some(TEXTURE_HEIGHT),
                 ..Default::default()
             },
         )?;
@@ -551,7 +506,7 @@ impl shared::Example for Demo {
             return Ok(());
         };
 
-        let tex_resolution = [self.texture_width as f32, self.texture_height as f32];
+        let tex_resolution = [TEXTURE_WIDTH as f32, TEXTURE_HEIGHT as f32];
 
         // resize the framebuffer to fit the viewport
         resources.framebuffer.update(
@@ -573,12 +528,12 @@ impl shared::Example for Demo {
         };
 
         let cubemap_draws = [
-            (&self.positive_x_points, &write_pass.positive_x),
-            (&self.negative_x_points, &write_pass.negative_x),
-            (&self.positive_y_points, &write_pass.positive_y),
-            (&self.negative_y_points, &write_pass.negative_y),
-            (&self.positive_z_points, &write_pass.positive_z),
-            (&self.negative_z_points, &write_pass.negative_z),
+            (&POSITIVE_X_POINTS, &write_pass.positive_x),
+            (&NEGATIVE_X_POINTS, &write_pass.negative_x),
+            (&POSITIVE_Y_POINTS, &write_pass.positive_y),
+            (&NEGATIVE_Y_POINTS, &write_pass.negative_y),
+            (&POSITIVE_Z_POINTS, &write_pass.positive_z),
+            (&NEGATIVE_Z_POINTS, &write_pass.negative_z),
         ];
 
         for (corners, framebuffer) in cubemap_draws {
@@ -608,8 +563,8 @@ impl shared::Example for Demo {
                         viewport: Viewport {
                             x: 0,
                             y: 0,
-                            width: self.texture_width,
-                            height: self.texture_height,
+                            width: TEXTURE_WIDTH,
+                            height: TEXTURE_HEIGHT,
                         },
                         draw_buffers: Vec::from([FramebufferDrawBuffer {
                             draw: true,
