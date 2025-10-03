@@ -197,6 +197,8 @@ pub struct TextureLevelBaseDetails {
     pub internalformat: TextureInternalFormat,
     pub datatype: TextureDataType,
     pub unpack: Option<Unpack>,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Default)]
@@ -343,6 +345,36 @@ impl Texture {
         })
     }
 
+    // extracts the top-level texture resolution for a texture
+    pub fn resolution(&self) -> (u32, u32) {
+        match &self.details {
+            TextureDetails::Texture2D(tex) => tex
+                .base
+                .levels
+                .first()
+                .map(|level| (level.base.width, level.base.height))
+                .unwrap_or_default(),
+            TextureDetails::TextureCubeMap(tex) => tex
+                .positive_x
+                .levels
+                .first()
+                .map(|level| (level.base.width, level.base.height))
+                .unwrap_or_default(),
+            TextureDetails::Texture3D(tex) => tex
+                .base
+                .levels
+                .first()
+                .map(|level| (level.base.width, level.base.height))
+                .unwrap_or_default(),
+            TextureDetails::Texture2DArray(tex) => tex
+                .base
+                .levels
+                .first()
+                .map(|level| (level.base.width, level.base.height))
+                .unwrap_or_default(),
+        }
+    }
+
     fn load_texture(
         gl: &glow::Context,
         texture: glow::Texture,
@@ -392,6 +424,8 @@ impl Texture {
                             internalformat: level.base.internalformat,
                             datatype: level.base.datatype,
                             unpack: level.base.unpack,
+                            width,
+                            height,
                         },
                     });
                 }
@@ -446,7 +480,11 @@ impl Texture {
 
                                     level_details.push(Texture2DLevelDetails {
                                         base: TextureLevelBaseDetails {
-                                           internalformat: level.base.internalformat, datatype: level.base.datatype, unpack: level.base.unpack
+                                           internalformat: level.base.internalformat,
+                                           datatype: level.base.datatype,
+                                           unpack: level.base.unpack,
+                                           width,
+                                           height,
                                         }
                                     });
                                 }
@@ -535,6 +573,8 @@ impl Texture {
                             internalformat: level.base.internalformat,
                             datatype: level.base.datatype,
                             unpack: level.base.unpack,
+                            width,
+                            height,
                         },
                     });
                 }
@@ -579,6 +619,8 @@ impl Texture {
                             internalformat: level.base.internalformat,
                             datatype: level.base.datatype,
                             unpack: level.base.unpack,
+                            width,
+                            height,
                         },
                     });
                 }
