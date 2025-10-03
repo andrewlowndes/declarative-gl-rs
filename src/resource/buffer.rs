@@ -58,8 +58,18 @@ pub struct BufferSubData {
 
 impl Buffer {
     pub fn new(gl: &glow::Context, params: CreateBuffer) -> Result<Buffer, BoxedError> {
-        let mut cleanup = DisposableStack::new();
         let buffer = unsafe { gl.create_buffer()? };
+
+        Self::create_buffer(gl, buffer, params);
+
+        Ok(Self {
+            buffer,
+            deleted: false,
+        })
+    }
+
+    fn create_buffer(gl: &glow::Context, buffer: glow::Buffer, params: CreateBuffer) {
+        let mut cleanup = DisposableStack::new();
 
         unsafe { gl.bind_buffer(GL::ARRAY_BUFFER, Some(buffer)) };
 
@@ -77,11 +87,10 @@ impl Buffer {
                 gl.buffer_data_size(GL::ARRAY_BUFFER, size as i32, usage.into());
             },
         }
+    }
 
-        Ok(Self {
-            buffer,
-            deleted: false,
-        })
+    pub fn update(&self, gl: &glow::Context, params: CreateBuffer) {
+        Self::create_buffer(gl, self.buffer, params);
     }
 
     pub fn copy_buffer(
