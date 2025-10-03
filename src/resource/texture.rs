@@ -767,14 +767,16 @@ impl Texture {
     ) -> Result<(), BoxedError> {
         let mut cleanup = DisposableStack::new();
 
+        let target = self.details.target();
+
         unsafe {
             gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, Some(buffer.buffer));
-            gl.bind_texture(GL::TEXTURE_2D, Some(self.texture));
+            gl.bind_texture(target, Some(self.texture));
         }
 
-        cleanup.defer(|| unsafe {
+        cleanup.defer(move || unsafe {
             gl.bind_buffer(GL::PIXEL_UNPACK_BUFFER, None);
-            gl.bind_texture(GL::TEXTURE_2D, None);
+            gl.bind_texture(target, None);
             set_unpack(gl, &Unpack::default());
         });
 
@@ -917,12 +919,14 @@ impl Texture {
             gl.finish();
         }
 
+        let target = self.details.target();
+
         unsafe {
-            gl.bind_texture(GL::TEXTURE_2D, Some(self.texture));
+            gl.bind_texture(target, Some(self.texture));
         }
 
-        cleanup.defer(|| unsafe {
-            gl.bind_texture(GL::TEXTURE_2D, None);
+        cleanup.defer(move || unsafe {
+            gl.bind_texture(target, None);
             set_unpack(gl, &Unpack::default());
         });
 
