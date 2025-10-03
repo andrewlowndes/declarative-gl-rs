@@ -26,6 +26,7 @@ pub struct PaintContext<'a> {
     pub keys_down: &'a [bool; 256],
     pub keys_toggle: &'a [bool; 256],
     pub keys_changed: bool,
+    pub has_focus: bool,
 }
 
 pub trait Example {
@@ -209,6 +210,8 @@ impl eframe::App for App {
                         let keys_changed = keys_changed.lock();
 
                         if response.is_pointer_button_down_on() {
+                            response.request_focus();
+
                             let cursor_pos = response.interact_pointer_pos().unwrap_or_default()
                                 * info.pixels_per_point;
 
@@ -225,6 +228,16 @@ impl eframe::App for App {
                             *mouse_previously_down = false;
                         }
 
+                        // capture the keys that would otherwise shift focus
+                        if response.has_focus() {
+                            response.ctx.memory_mut(|mem| mem.set_focus_lock_filter(response.id, egui::EventFilter {
+                                tab: true,
+                                horizontal_arrows: true,
+                                vertical_arrows: true,
+                                escape: false, // need this to escape fullscreen still
+                            }));
+                        }
+
                         let time =
                             (Utc::now().timestamp_millis() - *start_time.lock()) as f32 / 1000.0;
 
@@ -236,6 +249,7 @@ impl eframe::App for App {
                             keys_down: &keys_down,
                             keys_toggle: &keys_toggle,
                             keys_changed: *keys_changed,
+                            has_focus: response.has_focus(),
                         };
 
                         let mut example = example.lock();

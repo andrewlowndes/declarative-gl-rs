@@ -147,7 +147,7 @@ impl shared::Example for Demo {
 
         // the keyboard texture is pretty custom so build it from the keys down and keys toggle when a key is pressed
         // only need to do this once a key is changed so this is tracked too
-        if ctx.keys_changed {
+        if ctx.has_focus && ctx.keys_changed {
             // don't bother implementing keys pressed since it is not useful being based on frames - could base on time instead but the time would need to be controlled
             let mut keyboard_values = [
                 as_u8_slice(ctx.keys_down),
@@ -158,17 +158,17 @@ impl shared::Example for Demo {
 
             self.keyboard_data
                 .swap_with_slice(keyboard_values.as_mut_slice());
-        }
 
-        resources.keyboard_texture.copy_from_array(
-            gl,
-            &self.keyboard_data,
-            CopyFromArray {
-                width: 256,
-                height: 3,
-                ..Default::default()
-            },
-        )?;
+            resources.keyboard_texture.copy_from_array(
+                gl,
+                &self.keyboard_data,
+                CopyFromArray {
+                    width: 256,
+                    height: 3,
+                    ..Default::default()
+                },
+            )?;
+        }
 
         resources.bindings.draw(
             gl,
