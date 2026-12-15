@@ -127,7 +127,7 @@ impl Default for Demo {
             .ok_or("Could not find example dir")
             .unwrap();
 
-        let path = example_dir.join("../shared/assets/britney_spears.webm");
+        let path = example_dir.join("../shared/assets/video.webm");
 
         let video_frame_player = VideoFramePlayer::new(path).unwrap();
 

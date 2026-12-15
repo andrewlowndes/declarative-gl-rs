@@ -1,5 +1,7 @@
 precision highp float;
 
+// port of 3D Flame by wyatt: https://www.shadertoy.com/view/tc2XRw
+
 uniform vec2 iResolution;
 uniform samplerCube iChannel0;
 uniform int iFrame;
