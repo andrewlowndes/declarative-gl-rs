@@ -8,40 +8,9 @@ repository = "https://github.com/andrewlowndes/declarative-gl-rs"
 license = "MIT OR Apache-2.0"
 keywords = ["OpenGL", "Glow"]
 categories = ["graphics"]
-include = ["/src", "LICENSE", "readme.md"]
+include = ["/src", "/LICENSE", "/readme.md"]
 
 [lib]
 
 [dependencies]
-glow = "0.16.0"
-parking_lot = "0.12.4"
-chrono = { version = "0.4.42", optional = true }
-image = { version = "0.25.8", optional = true }
-usvg = { version = "0.45.1", optional = true }
-eframe = { version = "0.32.3", optional = true }
-glutin = { version = "0.32.3", optional = true }
-glutin-winit = { version = "0.5.0", optional = true }
-winit = { version = "0.30.12", features = ["rwh_06"], optional = true }
-raw-window-handle = { version = "0.6.2", optional = true }
-cpal = { version = "0.16.0", optional = true }
-egui = { version = "0.32.3", optional = true }
-egui_glow = { version = "0.32.3", features = ["winit"], optional = true }
-ffmpeg-next = { version = "8.0.0", optional = true }
-freetype-rs = { version = "0.38.0", optional = true }
-
-[dev-dependencies]
-shared = { path = "./examples/shared" }
-
-[features]
-usvg = ["dep:usvg"]
-image = ["dep:image"]
-chrono = ["dep:chrono"]
-cpal = ["dep:cpal"]
-window = ["glutin", "glutin-winit", "winit", "raw-window-handle"]
-egui = ["window", "dep:eframe", "dep:egui", "dep:egui_glow"]
-ffmpeg = ["dep:ffmpeg-next"]
-freetype = ["dep:freetype-rs"]
-
-[[example]]
-name = "audio"
-features = ["cpal", "egui"]
+glow = "0.17.0"

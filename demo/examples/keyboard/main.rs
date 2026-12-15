@@ -1,0 +1,226 @@
+use declarative_gl::*;
+use image::ImageReader;
+use std::{collections::HashMap, path::Path};
+
+struct Resources {
+    shader: Shader,
+    bindings: Bindings,
+    keyboard_texture: Texture,
+    texture: Texture,
+}
+
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.shader.delete(gl);
+        self.bindings.delete(gl);
+        self.keyboard_texture.delete(gl);
+        self.texture.delete(gl);
+    }
+}
+
+struct Demo {
+    keyboard_data: [u8; 256 * 3],
+    resources: Option<Resources>,
+}
+
+impl Default for Demo {
+    fn default() -> Self {
+        let keyboard_data = [0; 256 * 3];
+
+        Self {
+            keyboard_data,
+            resources: None,
+        }
+    }
+}
+
+impl demo::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let shader = Shader::new(
+            gl,
+            CreateShader {
+                vertex_shader: ShaderStage {
+                    source: include_str!("../../assets/fullscreen_triangle.vert").to_string(),
+                },
+                fragment_shader: ShaderStage {
+                    source: include_str!("keyboard.frag").to_string(),
+                },
+                ..Default::default()
+            },
+        )?;
+
+        let bindings = Bindings::new(
+            gl,
+            &shader,
+            CreateBindings {
+                uniform_samplers: HashMap::from([
+                    (
+                        "iChannel0".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Linear,
+                            mag_filter: SamplerMagFilter::Linear,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "iChannel1".to_string(),
+                        CreateSampler {
+                            min_filter: SamplerMinFilter::Nearest,
+                            mag_filter: SamplerMagFilter::Nearest,
+                            wrap_r: SamplerWrap::ClampToEdge,
+                            wrap_s: SamplerWrap::ClampToEdge,
+                            wrap_t: SamplerWrap::ClampToEdge,
+                            ..Default::default()
+                        },
+                    ),
+                ]),
+                ..Default::default()
+            },
+        )?;
+
+        let keyboard_texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::Texture2D(Texture2D {
+                    base: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::R8,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: 256,
+                                height: 3,
+                                ..Default::default()
+                            },
+                        }],
+                    },
+                }),
+                ..Default::default()
+            },
+        )?;
+
+        let example_dir = Path::new(file!())
+            .parent()
+            .ok_or("Could not find example dir")?;
+
+        let mut img = ImageReader::open(example_dir.join("../../assets/font.png"))?.decode()?;
+        img.apply_orientation(image::metadata::Orientation::FlipVertical);
+
+        let texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::Texture2D(Texture2D {
+                    base: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: img.width(),
+                                height: img.height(),
+                                source: Some(img.as_bytes()),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                }),
+                generate_mipmap: Some(MipmapHint::Nicest),
+                ..Default::default()
+            },
+        )?;
+
+        self.resources = Some(Resources {
+            shader,
+            bindings,
+            keyboard_texture,
+            texture,
+        });
+
+        Ok(())
+    }
+
+    fn paint(&mut self, gl: &glow::Context, ctx: demo::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_ref() else {
+            return Ok(());
+        };
+
+        // the keyboard texture is pretty custom so build it from the keys down and keys toggle when a key is pressed
+        // only need to do this once a key is changed so this is tracked too
+        if ctx.has_focus && ctx.keys_changed {
+            // don't bother implementing keys pressed since it is not useful being based on frames - could base on time instead but the time would need to be controlled
+            let mut keyboard_values = [
+                as_u8_slice(ctx.keys_down),
+                &[0; 256],
+                as_u8_slice(ctx.keys_toggle),
+            ]
+            .concat();
+
+            self.keyboard_data
+                .swap_with_slice(keyboard_values.as_mut_slice());
+
+            resources.keyboard_texture.copy_from_array(
+                gl,
+                &self.keyboard_data,
+                CopyFromArray {
+                    width: 256,
+                    height: 3,
+                    ..Default::default()
+                },
+            )?;
+        }
+
+        resources.bindings.draw(
+            gl,
+            &resources.shader,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::Float(&[
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
+                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
+                    (
+                        "iChannel0".to_string(),
+                        UniformBinding::Sampler(&resources.texture),
+                    ),
+                    (
+                        "iChannel1".to_string(),
+                        UniformBinding::Sampler(&resources.keyboard_texture),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    viewport: Viewport {
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
+                    },
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )?;
+
+        Ok(())
+    }
+
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    demo::init(Demo::default());
+}

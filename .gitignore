@@ -1,4 +1,4 @@
 target
 dist
-/*.dll
-/*.lib
+/demo/*.dll
+/demo/*.lib

@@ -18,31 +18,34 @@ The graphics primitives are managed in wrapped structures that map naturally to 
 Note the structures used are NOT designed to be generalised over multiple graphics APIs such as re-using parts of WebGPU APIs - this is because OpenGL has different features from modern APIs such as transform feedback and lack of compute shaders.
 
 ## Example demos
-All dependencies for example demos have been marked as optional since they vary between examples and some are large and difficult to setup in some environments (ffmpeg / freetype).
+All dependencies for example demos have been marked as optional since they vary between examples and some are large and difficult to setup in some environments (ffmpeg / freetype). The native demos reside in the `demo` directory, each example can then be ran from that directory:
 
 | Demo | Command |
 | --- | --- |
-| Basic | `cargo run --example basic --features egui` |
-| Audio | `cargo run --example audio --features egui,cpal` |
-| Conservative line | `cargo run --example conservative_line --features egui` |
-| Cubemap | `cargo run --example cubemap --features egui` |
-| Cubemap2 | `cargo run --example cubemap --features egui` |
-| Egui | `cargo run --example egui --features egui` |
-| Font | `cargo run --example font --features egui,freetype` |
-| Font2 | `cargo run --example font2 --features egui,freetype` |
-| Framebuffer | `cargo run --example framebuffer --features egui,image` |
-| Geometry | `cargo run --example geometry --features egui` |
-| Keyboard | `cargo run --example keyboard --features egui,image` |
-| Multiple render targets | `cargo run --example multiple_render_targets --features egui,image` |
-| Stencil test | `cargo run --example stencil_test --features egui ` |
-| SVG | `cargo run --example svg --features egui,usvg` |
-| Texture | `cargo run --example texture --features egui,image` |
-| Texture cubemap | `cargo run --example texture_cubemap --features egui,image` |
-| Texture video | `cargo run --example texture_video --features egui,ffmpeg` |
-| Texture volume | `cargo run --example texture_volume --features egui,image` |
-| WASM | Install via `rustup target add wasm32-unknown-unknown & cargo install trunk`, run via `cd examples/wasm & trunk serve` |
+| Basic | `cargo run --example basic` |
+| Audio | `cargo run --example audio --features cpal` |
+| Conservative line | `cargo run --example conservative_line` |
+| Cubemap | `cargo run --example cubemap` |
+| Cubemap2 | `cargo run --example cubemap2` |
+| Egui | `cargo run --example egui` |
+| Font | `cargo run --example font --features freetype` |
+| Font2 | `cargo run --example font2 --features freetype` |
+| Framebuffer | `cargo run --example framebuffer` |
+| Geometry | `cargo run --example geometry` |
+| Keyboard | `cargo run --example keyboard` |
+| Multiple render targets | `cargo run --example multiple_render_targets` |
+| Stencil test | `cargo run --example stencil_test` |
+| SVG | `cargo run --example svg --features usvg` |
+| Texture | `cargo run --example texture` |
+| Texture cubemap | `cargo run --example texture_cubemap` |
+| Texture video | `cargo run --example texture_video --features ffmpeg` |
+| Texture volume | `cargo run --example texture_volume` |
 
 Note: some demos use shaders and resources that have their own licences and should only be used in accordance with each individual licence.
+
+### WASM demo
+
+A WebAssembly demos is also available in the `demo_wasm` directory. Install prerequisites first via `rustup target add wasm32-unknown-unknown & cargo install trunk` and then run via `trunk serve`.
 
 ## Q/A
 - Can we use `drop` to auto dispose resources?

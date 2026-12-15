@@ -1,0 +1,239 @@
+use declarative_gl::*;
+use image::{DynamicImage, ImageReader};
+use std::{collections::HashMap, path::Path};
+
+struct Resources {
+    shader: Shader,
+    bindings: Bindings,
+    texture: Texture,
+}
+
+impl Resources {
+    fn delete(&mut self, gl: &glow::Context) {
+        self.shader.delete(gl);
+        self.bindings.delete(gl);
+        self.texture.delete(gl);
+    }
+}
+
+#[derive(Default)]
+struct Demo {
+    resources: Option<Resources>,
+}
+
+impl demo::Example for Demo {
+    fn init(&mut self, _egui_ctx: egui::Context, gl: &glow::Context) -> Result<(), BoxedError> {
+        let shader = Shader::new(
+            gl,
+            CreateShader {
+                vertex_shader: ShaderStage {
+                    source: include_str!("../../assets/fullscreen_triangle.vert").to_string(),
+                },
+                fragment_shader: ShaderStage {
+                    source: include_str!("cubemap.frag").to_string(),
+                },
+                ..Default::default()
+            },
+        )?;
+
+        let bindings = Bindings::new(
+            gl,
+            &shader,
+            CreateBindings {
+                uniform_samplers: HashMap::from([(
+                    "iChannel0".to_string(),
+                    CreateSampler {
+                        min_filter: SamplerMinFilter::LinearMipmapLinear,
+                        mag_filter: SamplerMagFilter::Linear,
+                        wrap_r: SamplerWrap::ClampToEdge,
+                        wrap_s: SamplerWrap::ClampToEdge,
+                        wrap_t: SamplerWrap::ClampToEdge,
+                        max_anisotropy: Some(16.0),
+                        ..Default::default()
+                    },
+                )]),
+                ..Default::default()
+            },
+        )?;
+
+        let example_dir = Path::new(file!())
+            .parent()
+            .ok_or("Could not find example dir")?;
+
+        let texture_dir = example_dir.join("textures");
+
+        let load_img = |url| -> Result<DynamicImage, BoxedError> {
+            Ok(ImageReader::open(texture_dir.join(url))?.decode()?)
+        };
+
+        let right_image = load_img("right.png")?;
+        let left_image = load_img("left.png")?;
+        let top_image = load_img("top.png")?;
+        let bottom_image = load_img("bottom.png")?;
+        let back_image = load_img("back.png")?;
+        let front_image = load_img("front.png")?;
+
+        let texture = Texture::new(
+            gl,
+            CreateTexture {
+                ty: TextureType::TextureCubeMap(TextureCubeMap {
+                    positive_x: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: right_image.width(),
+                                height: right_image.height(),
+                                source: Some(right_image.as_bytes()),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                    negative_x: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: left_image.width(),
+                                height: left_image.height(),
+                                source: Some(left_image.as_bytes()),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                    positive_y: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: top_image.width(),
+                                height: top_image.height(),
+                                source: Some(top_image.as_bytes()),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                    negative_y: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: bottom_image.width(),
+                                height: bottom_image.height(),
+                                source: Some(bottom_image.as_bytes()),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                    positive_z: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: back_image.width(),
+                                height: back_image.height(),
+                                source: Some(back_image.as_bytes()),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                    negative_z: Texture2DBase {
+                        levels: vec![Texture2DLevel {
+                            base: TextureLevelBase {
+                                internalformat: TextureInternalFormat::Rgba,
+                                datatype: TextureDataType::UnsignedByte,
+                                width: front_image.width(),
+                                height: front_image.height(),
+                                source: Some(front_image.as_bytes()),
+                                unpack: Some(Unpack {
+                                    alignment: Some(UnpackAlignment::One),
+                                    ..Default::default()
+                                }),
+                            },
+                        }],
+                    },
+                }),
+                generate_mipmap: Some(MipmapHint::Nicest),
+                ..Default::default()
+            },
+        )?;
+
+        self.resources = Some(Resources {
+            shader,
+            bindings,
+            texture,
+        });
+
+        Ok(())
+    }
+
+    fn paint(&mut self, gl: &glow::Context, ctx: demo::PaintContext) -> Result<(), BoxedError> {
+        let Some(resources) = self.resources.as_ref() else {
+            return Ok(());
+        };
+
+        resources.bindings.draw(
+            gl,
+            &resources.shader,
+            Draw {
+                mode: DrawMode::Triangles,
+                count: 3,
+                uniforms: HashMap::from([
+                    (
+                        "iResolution".to_string(),
+                        UniformBinding::Float(&[
+                            ctx.viewport.width as f32,
+                            ctx.viewport.height as f32,
+                        ]),
+                    ),
+                    ("iMouse".to_string(), UniformBinding::Float(ctx.mouse_pos)),
+                    (
+                        "iChannel0".to_string(),
+                        UniformBinding::Sampler(&resources.texture),
+                    ),
+                ]),
+                rasterize: Some(DrawRasterize {
+                    viewport: Viewport {
+                        x: ctx.viewport.x,
+                        y: ctx.viewport.y,
+                        width: ctx.viewport.width,
+                        height: ctx.viewport.height,
+                    },
+                    draw_buffers: Vec::from([FramebufferDrawBuffer {
+                        draw: true,
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )?;
+
+        Ok(())
+    }
+
+    fn delete(&mut self, gl: &glow::Context) {
+        self.resources
+            .as_mut()
+            .map(|resources| resources.delete(gl));
+    }
+}
+
+fn main() {
+    demo::init(Demo::default());
+}

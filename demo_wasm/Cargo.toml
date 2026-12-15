@@ -1,0 +1,28 @@
+[package]
+name = "demo_wasm"
+version = "0.1.0"
+authors = ["Andrew Lowndes"]
+edition = "2024"
+
+[dependencies]
+declarative_gl = { path = ".." }
+egui = "0.38.0"
+eframe = { version = "0.38.0", default-features = false, features = [
+    "accesskit",
+    "default_fonts",
+    "glow",
+    "persistence",
+    "wayland",
+    "x11",
+]}
+parking_lot = "0.13.0"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = "0.4.50"
+web-sys = "0.3.70"
+
+[profile.release]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2
